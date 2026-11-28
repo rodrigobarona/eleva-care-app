@@ -72,7 +72,8 @@ describe('booking refunds', () => {
     createRefund
       .mockRejectedValueOnce(
         Object.assign(new Error('Insufficient funds in the connected account'), {
-          type: 'invalid_request_error',
+          type: 'StripeInvalidRequestError',
+          rawType: 'invalid_request_error',
           code: 'insufficient_funds',
         }),
       )
@@ -116,8 +117,46 @@ describe('booking refunds', () => {
     expect(result).toMatchObject({ alreadyRefunded: true, refund: { id: 're_race' } });
   });
 
+  it('rethrows transient Stripe errors instead of making Eleva pay', async () => {
+    createRefund.mockRejectedValueOnce(
+      Object.assign(new Error('Request timed out'), { type: 'StripeConnectionError' }),
+    );
+
+    await expect(
+      refundUnfulfilledBooking({
+        paymentIntentId: 'pi_1',
+        reason: 'duplicate',
+        idempotencyKey: 'k',
+      }),
+    ).rejects.toThrow('Request timed out');
+    expect(createRefund).toHaveBeenCalledTimes(1);
+  });
+
+  it('rethrows idempotency conflicts instead of making Eleva pay', async () => {
+    createRefund.mockRejectedValueOnce(
+      Object.assign(
+        new Error('Keys for idempotent requests can only be used with the same parameters'),
+        {
+          type: 'StripeIdempotencyError',
+          rawType: 'idempotency_error',
+        },
+      ),
+    );
+
+    await expect(
+      refundUnfulfilledBooking({
+        paymentIntentId: 'pi_1',
+        reason: 'duplicate',
+        idempotencyKey: 'k',
+      }),
+    ).rejects.toThrow('idempotent');
+    expect(createRefund).toHaveBeenCalledTimes(1);
+  });
+
   it('throws when neither refund works, so the webhook is retried', async () => {
-    createRefund.mockRejectedValue(new Error('stripe down'));
+    createRefund.mockRejectedValue(
+      Object.assign(new Error('stripe down'), { type: 'StripeInvalidRequestError' }),
+    );
 
     await expect(
       refundUnfulfilledBooking({
@@ -144,7 +183,7 @@ describe('booking refunds', () => {
       metadata: { conflict_type: 'expert_blocked_date', refund_percentage: '100' },
     });
     expect(params).not.toHaveProperty('amount');
-    expect(options).toEqual({ idempotencyKey: 'conflict-refund:pi_9' });
+    expect(options).toEqual({ idempotencyKey: 'conflict-refund:pi_9:expert_blocked_date' });
   });
 
   it('double-booking refunds reverse the transfer with their own key', async () => {

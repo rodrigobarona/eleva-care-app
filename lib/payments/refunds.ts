@@ -49,6 +49,21 @@ async function findCompletedRefund(paymentIntentId: string): Promise<Stripe.Refu
   );
 }
 
+/**
+ * True for a request Stripe understood and refused (HTTP 4xx
+ * `invalid_request_error`), excluding idempotency conflicts. Read structurally
+ * so it works with any Stripe SDK error instance.
+ */
+function isRejectedRequest(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { type, rawType } = error as { type?: unknown; rawType?: unknown };
+  return (
+    rawType === 'invalid_request_error' ||
+    type === 'invalid_request_error' ||
+    type === 'StripeInvalidRequestError'
+  );
+}
+
 /** Stripe error code, read structurally (works for any Stripe SDK error). */
 function stripeErrorCode(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null) return undefined;
@@ -100,6 +115,12 @@ export async function refundUnfulfilledBooking({
       if (refund) return { refund, alreadyRefunded: true, reversedExpertShare: true };
     }
 
+    // Only a request Stripe rejected (e.g. the expert's balance can't cover the
+    // reversal, or their account is restricted) falls back to Eleva paying.
+    // Network, rate-limit, API and idempotency errors are rethrown so the
+    // webhook retries the reversal instead of letting the expert keep the share.
+    if (!isRejectedRequest(error)) throw error;
+
     console.error(
       `🚨 Could not reverse the expert share for ${paymentIntentId}; refunding the client from Eleva's balance instead. Recover the expert share manually.`,
       {
@@ -142,8 +163,11 @@ export function refundConflictingBooking({
   return refundUnfulfilledBooking({
     paymentIntentId: paymentIntent.id,
     reason: 'requested_by_customer',
-    // One conflict refund per payment, whatever the conflict type on a retry.
-    idempotencyKey: `conflict-refund:${paymentIntent.id}`,
+    // The key covers the whole request, so it includes everything that can
+    // change the request between webhook retries (the conflict type drives
+    // `reason`). A second refund is still impossible: the charge is checked
+    // for an existing full refund first.
+    idempotencyKey: `conflict-refund:${paymentIntent.id}:${conflictType}`,
     metadata: {
       reason,
       conflict_type: conflictType,
