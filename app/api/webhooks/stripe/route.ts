@@ -60,6 +60,7 @@ import {
 import type { StripeWebhookPayload } from '@/lib/integrations/novu/utils';
 import { stripe } from '@/lib/integrations/stripe';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
+import { refundUnfulfilledBooking } from '@/lib/payments/refunds';
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
 import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
 import { createMeetingRecord } from '@/server/meetings';
@@ -1120,9 +1121,11 @@ async function handleDoubleBookingRefund(paymentIntentId: string) {
 
   if (existing.data.length === 0) {
     console.log('Initiating refund for double booking:', paymentIntentId);
-    await stripe.refunds.create({
-      payment_intent: paymentIntentId,
+    // Also reverses the expert's share and Eleva's fee (no session happens).
+    await refundUnfulfilledBooking({
+      paymentIntentId,
       reason: 'duplicate',
+      idempotencyKey: `double-booking-refund:${paymentIntentId}`,
     });
   } else {
     console.log('Refund already exists for payment intent:', paymentIntentId);

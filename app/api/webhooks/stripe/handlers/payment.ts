@@ -26,6 +26,7 @@ import { elevaEmailService } from '@/lib/integrations/novu/email-service';
 import { stripe, withRetry } from '@/lib/integrations/stripe';
 import { createUserNotification } from '@/lib/notifications/core';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
+import { refundUnfulfilledBooking } from '@/lib/payments/refunds';
 import { extractLocaleFromPaymentIntent } from '@/lib/utils/locale';
 import { logAuditEvent } from '@/lib/utils/server/audit';
 import { format, toZonedTime } from 'date-fns-tz';
@@ -665,14 +666,17 @@ async function processPartialRefund(
       `\n  - Reason: ${reason}`,
     );
 
-    const refund = await stripe.refunds.create({
-      payment_intent: paymentIntent.id,
-      amount: refundAmount,
+    // Full refund that also takes back the expert's share and Eleva's fee:
+    // the session will not happen, so nobody keeps money for it.
+    const refund = await refundUnfulfilledBooking({
+      paymentIntentId: paymentIntent.id,
       reason: 'requested_by_customer',
+      idempotencyKey: `conflict-refund:${paymentIntent.id}`,
       metadata: {
         reason: reason,
         conflict_type: conflictType,
         original_amount: originalAmount.toString(),
+        refund_amount: refundAmount.toString(),
         processing_fee: processingFee.toString(),
         refund_percentage: refundPercentage,
         policy_version: '3.0', // Customer-first: Always 100% refund
