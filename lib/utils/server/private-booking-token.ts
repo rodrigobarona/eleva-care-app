@@ -52,10 +52,13 @@ export function createPrivateBookingToken(payload: PrivateBookingTokenPayload): 
 
 /**
  * Verifies a private-booking token. Returns the payload when the signature is
- * valid and the token has not expired, otherwise `null`.
+ * valid and the token had not expired at `at` (default: now), otherwise `null`.
+ * Webhooks pass the checkout's creation time: a link that was valid when the
+ * guest checked out stays honoured for that checkout's (late) payment.
  */
 export function verifyPrivateBookingToken(
   token: string | null | undefined,
+  { at = new Date() }: { at?: Date } = {},
 ): PrivateBookingTokenPayload | null {
   if (!token || !SECRET) return null;
 
@@ -88,7 +91,7 @@ export function verifyPrivateBookingToken(
       return null;
     }
 
-    if (Date.now() / 1000 > payload.exp) return null;
+    if (at.getTime() / 1000 > payload.exp) return null;
 
     return payload;
   } catch {
