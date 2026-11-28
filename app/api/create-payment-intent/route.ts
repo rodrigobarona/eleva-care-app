@@ -15,6 +15,7 @@ import {
 } from '@/lib/integrations/stripe';
 import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { FormCache, RateLimitCache } from '@/lib/redis/manager';
+import { isValidPrivateBookingInvite, validateBookingSlot } from '@/server/meetings';
 import { and, eq, gt, lt } from 'drizzle-orm';
 import { getTranslations } from 'next-intl/server';
 import { after } from 'next/server';
@@ -628,6 +629,35 @@ export async function POST(request: NextRequest) {
         {
           error: 'Price mismatch. Please refresh and try again.',
           code: 'PRICE_MISMATCH',
+        },
+        409,
+      );
+    }
+
+    // Never trust the browser's slot list: the slot must be bookable now
+    // (schedule, minimum notice, calendar, blocked dates, booking window), or
+    // free of real conflicts for a valid private booking link.
+    const requestedStart = new Date(meetingData.startTime);
+    const slotCheck = await validateBookingSlot({
+      event,
+      startTime: requestedStart,
+      guestEmail: meetingData.guestEmail,
+      hasValidInvite: isValidPrivateBookingInvite(inviteToken, {
+        eventId,
+        clerkUserId: event.clerkUserId,
+        startTime: requestedStart,
+      }),
+    });
+    if (!slotCheck.valid) {
+      console.warn('Refused checkout for an unavailable slot', {
+        eventId,
+        startTime: meetingData.startTime,
+        reason: slotCheck.reason,
+      });
+      return await errorResponse(
+        {
+          error: 'This time is no longer available. Please pick another slot.',
+          code: 'INVALID_TIME_SLOT',
         },
         409,
       );
