@@ -69,6 +69,7 @@ import { formatInTimeZone } from 'date-fns-tz';
 import { enUS, es, pt, ptBR } from 'date-fns/locale';
 import { and, eq, sql } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
+import { createHash } from 'node:crypto';
 import Stripe from 'stripe';
 import { z } from 'zod';
 
@@ -539,11 +540,15 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
   // v2: coupon params gained applies_to; a fresh key avoids clashing with
   // attempts made before that change.
   const couponIdempotencyKey = `coupon:pack:v2:${session.id}`;
+  // Deterministic coupon id per checkout session: a retry can always fetch
+  // the coupon it created, without listing or searching.
+  const couponId = `pack_${createHash('sha256').update(session.id).digest('hex').slice(0, 32)}`;
 
   let coupon: Stripe.Coupon;
   try {
     coupon = await stripe.coupons.create(
       {
+        id: couponId,
         percent_off: 100,
         duration: 'once',
         max_redemptions: sessionsCount,
@@ -560,27 +565,22 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
       { idempotencyKey: couponIdempotencyKey },
     );
   } catch (err: unknown) {
+    const errCode = (err as { code?: unknown })?.code;
     if (
       err instanceof Stripe.errors.StripeIdempotencyError ||
+      errCode === 'resource_already_exists' ||
       (err instanceof Stripe.errors.StripeInvalidRequestError &&
-        (err.message?.includes('idempotent') || err.code === 'idempotency_key_in_use'))
+        (err.message?.includes('idempotent') || errCode === 'idempotency_key_in_use'))
     ) {
-      console.warn(
-        '⚠️ Coupon idempotency conflict, retrieving existing coupon for session:',
-        session.id,
-      );
-      // Only reuse the coupon created for THIS checkout session, and only if
-      // it is limited to the event's product (never another buyer's coupon or
-      // an older unrestricted one).
-      const existingCoupons = await stripe.coupons.list({ limit: 100 });
-      const existing = existingCoupons.data.find(
-        (c) =>
-          c.metadata?.checkoutSessionId === session.id &&
-          c.metadata?.type === 'session_pack' &&
-          Boolean(c.applies_to?.products?.includes(packEventProductId)),
-      );
-      if (!existing)
-        throw new Error(`Idempotency conflict but no existing coupon found for pack ${packId}`);
+      console.warn('⚠️ Coupon already created for session, retrieving it:', session.id);
+      // The id is unique to THIS checkout session; only reuse it if it is
+      // limited to the event's product (applies_to must be expanded).
+      const existing = await stripe.coupons.retrieve(couponId, { expand: ['applies_to'] });
+      if (!existing.applies_to?.products?.includes(packEventProductId)) {
+        throw new Error(
+          `Coupon ${couponId} for pack ${packId} is not limited to product ${packEventProductId}`,
+        );
+      }
       coupon = existing;
     } else {
       console.error('❌ Stripe coupon creation failed:', {

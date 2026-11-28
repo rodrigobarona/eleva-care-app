@@ -27,13 +27,13 @@ function isIdempotencyError(error: unknown) {
   return type === 'StripeIdempotencyError' || rawType === 'idempotency_error';
 }
 
-/** Finds a product this helper already created for the event (by metadata). */
-async function findProductForEvent(eventId: string) {
-  const result = await stripe.products.search({
-    query: `metadata['eventId']:'${eventId}'`,
-    limit: 1,
-  });
-  return result.data[0] ?? null;
+/**
+ * Deterministic product id for an event (and for the product that replaces a
+ * deleted one), so a retried create can always fetch what it made.
+ */
+function productIdFor(event: EventForProduct): string {
+  const base = `evt_${event.id.replace(/-/g, '')}`;
+  return event.stripeProductId ? `${base}_r_${event.stripeProductId.slice(-8)}` : base;
 }
 
 /**
@@ -42,10 +42,12 @@ async function findProductForEvent(eventId: string) {
  * Returns the product id that ends up on the event.
  */
 async function createEventProduct(event: EventForProduct): Promise<string> {
+  const productId = productIdFor(event);
   let product;
   try {
     product = await stripe.products.create(
       {
+        id: productId,
         name: event.name,
         ...(event.description ? { description: event.description } : {}),
         tax_code: STRIPE_CONFIG.TAX.DEFAULT_TAX_CODE,
@@ -56,11 +58,11 @@ async function createEventProduct(event: EventForProduct): Promise<string> {
       { idempotencyKey: `event-product:${event.id}:${event.stripeProductId ?? 'none'}` },
     );
   } catch (error) {
-    // Same key reused with different params (e.g. the event was renamed
-    // between retries): reuse the product created for this event earlier.
-    if (!isIdempotencyError(error)) throw error;
-    product = await findProductForEvent(event.id);
-    if (!product) throw error;
+    // Already created by an earlier attempt (same id), or the same key reused
+    // with different params (e.g. the event was renamed between retries):
+    // fetch the product this event already has.
+    if (!isIdempotencyError(error) && errorCode(error) !== 'resource_already_exists') throw error;
+    product = await stripe.products.retrieve(productId);
   }
 
   const price = await stripe.prices.create(

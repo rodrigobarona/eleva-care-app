@@ -4,7 +4,7 @@ import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 
 jest.mock('@/lib/integrations/stripe', () => ({
   stripe: {
-    products: { create: jest.fn(), retrieve: jest.fn(), update: jest.fn(), search: jest.fn() },
+    products: { create: jest.fn(), retrieve: jest.fn(), update: jest.fn() },
     prices: { create: jest.fn() },
   },
 }));
@@ -23,7 +23,6 @@ jest.mock('@/drizzle/db', () => ({
 const createProduct = stripe.products.create as unknown as jest.Mock;
 const retrieveProduct = stripe.products.retrieve as unknown as jest.Mock;
 const updateProduct = stripe.products.update as unknown as jest.Mock;
-const searchProducts = stripe.products.search as unknown as jest.Mock;
 const createPrice = stripe.prices.create as unknown as jest.Mock;
 
 const event = {
@@ -49,6 +48,7 @@ describe('ensureEventStripeProduct', () => {
     expect(id).toBe('prod_new');
     expect(createProduct).toHaveBeenCalledWith(
       expect.objectContaining({
+        id: 'evt_evtuuid',
         name: 'Physical therapy',
         tax_code: expect.any(String),
         metadata: { eventId: 'evt-uuid', clerkUserId: 'user_expert' },
@@ -75,22 +75,19 @@ describe('ensureEventStripeProduct', () => {
     expect(id).toBe('prod_winner');
   });
 
-  it('reuses the product created earlier when the idempotency key clashes', async () => {
+  it('fetches the product it already created when the id or key clashes', async () => {
     createProduct.mockRejectedValue(
       Object.assign(new Error('Keys for idempotent requests...'), {
         type: 'StripeIdempotencyError',
       }),
     );
-    searchProducts.mockResolvedValue({ data: [{ id: 'prod_earlier', active: true }] });
-    mockReturning.mockResolvedValue([{ stripeProductId: 'prod_earlier' }]);
+    retrieveProduct.mockResolvedValue({ id: 'evt_evtuuid', active: true });
+    mockReturning.mockResolvedValue([{ stripeProductId: 'evt_evtuuid' }]);
 
     const id = await ensureEventStripeProduct(event);
 
-    expect(searchProducts).toHaveBeenCalledWith({
-      query: "metadata['eventId']:'evt-uuid'",
-      limit: 1,
-    });
-    expect(id).toBe('prod_earlier');
+    expect(retrieveProduct).toHaveBeenCalledWith('evt_evtuuid');
+    expect(id).toBe('evt_evtuuid');
   });
 
   it('reuses an active existing product without writing anything', async () => {
