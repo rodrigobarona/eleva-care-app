@@ -24,8 +24,8 @@ jest.mock('@/drizzle/db', () => ({
   },
 }));
 
-jest.mock('@/lib/integrations/qstash/utils', () => ({
-  isVerifiedQStashRequest: jest.fn().mockResolvedValue(true),
+jest.mock('@/lib/integrations/qstash/cron-auth', () => ({
+  isAuthorizedCronRequest: jest.fn().mockResolvedValue(true),
 }));
 jest.mock('@/lib/integrations/betterstack/heartbeat', () => ({
   sendHeartbeatSuccess: jest.fn(),

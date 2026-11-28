@@ -7,7 +7,7 @@ import {
   sendHeartbeatSuccess,
 } from '@/lib/integrations/betterstack/heartbeat';
 import { triggerWorkflow } from '@/lib/integrations/novu';
-import { isVerifiedQStashRequest } from '@/lib/integrations/qstash/utils';
+import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
 import { extractLocaleFromPaymentIntent } from '@/lib/utils/locale';
 import { format } from 'date-fns';
 import { and, eq, gt, isNotNull, isNull, lt } from 'drizzle-orm';
@@ -57,51 +57,11 @@ export async function GET(request: NextRequest) {
 
   // Enhanced authentication with multiple fallbacks
   // First try QStash verification
-  const verifiedQStash = await isVerifiedQStashRequest(request.headers);
-
-  // Check for API key as a fallback
-  const apiKey = request.headers.get('x-api-key');
-  const isValidApiKey = apiKey && apiKey === process.env.CRON_API_KEY;
-
-  // Check for Upstash signatures directly
-  const hasUpstashSignature =
-    request.headers.has('upstash-signature') || request.headers.has('x-upstash-signature');
-
-  // Check for Upstash user agent
-  const userAgent = request.headers.get('user-agent') || '';
-  const isUpstashUserAgent =
-    userAgent.toLowerCase().includes('upstash') || userAgent.toLowerCase().includes('qstash');
-
-  // Check for legacy cron secret
-  const cronSecret = request.headers.get('x-cron-secret');
-  const isValidCronSecret = cronSecret && cronSecret === process.env.CRON_SECRET;
-
-  // If in production, we can use a fallback mode for emergencies
-  const isProduction = process.env.NODE_ENV === 'production';
-  const allowFallback = process.env.ENABLE_CRON_FALLBACK === 'true';
-
-  // Allow the request if any authentication method succeeds
-  if (
-    verifiedQStash ||
-    isValidApiKey ||
-    isValidCronSecret ||
-    (hasUpstashSignature && isUpstashUserAgent) ||
-    (isProduction && allowFallback && isUpstashUserAgent)
-  ) {
-    console.log('🔓 Authentication successful for send-payment-reminders');
-  } else {
+  if (!(await isAuthorizedCronRequest(request))) {
     console.error('❌ Unauthorized access attempt to send-payment-reminders');
-    console.error('Authentication details:', {
-      verifiedQStash,
-      isValidApiKey,
-      isValidCronSecret,
-      hasUpstashSignature,
-      isUpstashUserAgent,
-      isProduction,
-      allowFallback,
-    });
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  console.log('🔓 Authentication successful for send-payment-reminders');
 
   console.log('[CRON] Starting Multibanco payment reminders job...');
 
