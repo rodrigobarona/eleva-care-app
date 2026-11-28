@@ -3,8 +3,11 @@ import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { EventTable, MeetingTable, PaymentTransferTable, UserTable } from '@/drizzle/schema';
 import {
+  PAYMENT_TRANSFER_STATUS_APPROVED,
   PAYMENT_TRANSFER_STATUS_COMPLETED,
   PAYMENT_TRANSFER_STATUS_PAID_OUT,
+  PAYMENT_TRANSFER_STATUS_PENDING,
+  PAYMENT_TRANSFER_STATUS_READY,
 } from '@/lib/constants/payment-transfers';
 import {
   sendHeartbeatFailure,
@@ -12,7 +15,11 @@ import {
 } from '@/lib/integrations/betterstack/heartbeat';
 import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
 import { createPayoutCompletedNotification } from '@/lib/notifications/payment';
-import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
+import {
+  calculateUnfinishedSessionsReserve,
+  reserveWindowEndsAt,
+} from '@/lib/payments/payout-reserve';
+import { and, desc, eq, gte, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
 
@@ -78,10 +85,11 @@ type ExpertUserForPayout = {
  * Phase 2: Stripe fallback for legal compliance verification
  */
 export async function GET(request: Request) {
-  console.log(
-    'Received request to process-pending-payouts with headers:',
-    Object.fromEntries(request.headers.entries()),
-  );
+  // Never log all headers: they carry the cron API key and QStash signature.
+  console.log('Received request to process-pending-payouts', {
+    ua: request.headers.get('user-agent') || 'unknown',
+    time: new Date().toISOString(),
+  });
 
   // Auth: CRON_API_KEY, a verified QStash signature for this endpoint, or the
   // /api/qstash internal token (see lib/integrations/qstash/cron-auth.ts).
@@ -480,6 +488,121 @@ async function createPayoutForTransfer(
   }
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Whether a destination charge's money is already in the expert's
+ * *available* balance (it is pending for ~7 days after payment first).
+ * Unpaid payments (no charge yet) are not in the balance at all.
+ */
+async function isPaymentAvailableInConnectBalance(
+  paymentIntentId: string,
+  connectAccountId: string,
+  separateTransferId: string | null,
+): Promise<boolean> {
+  const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, {
+    expand: ['latest_charge.transfer'],
+  });
+  const charge = paymentIntent.latest_charge;
+  if (!charge || typeof charge === 'string') return false;
+
+  // Destination charge: Stripe's own transfer on the charge. Otherwise a
+  // separate transfer we created (e.g. an early manual approval). With
+  // neither, the money is still on the platform: not in the expert's balance.
+  let transfer = charge.transfer;
+  if (!transfer && separateTransferId) {
+    transfer = await stripe.transfers.retrieve(separateTransferId);
+  }
+  const destinationPaymentId =
+    transfer && typeof transfer !== 'string'
+      ? typeof transfer.destination_payment === 'string'
+        ? transfer.destination_payment
+        : transfer.destination_payment?.id
+      : null;
+  if (!destinationPaymentId) return false;
+
+  const destinationPayment = await stripe.charges.retrieve(
+    destinationPaymentId,
+    { expand: ['balance_transaction'] },
+    { stripeAccount: connectAccountId },
+  );
+  const balanceTransaction = destinationPayment.balance_transaction;
+  return Boolean(
+    balanceTransaction &&
+      typeof balanceTransaction !== 'string' &&
+      balanceTransaction.status === 'available',
+  );
+}
+
+/**
+ * The expert's not-yet-paid-out session payments whose session hasn't ended
+ * + passed the complaint window, with whether each one's money is already
+ * available in the Connect balance. Throws on any lookup error so the caller
+ * can skip the payout instead of guessing.
+ */
+async function getUnfinishedSessionTransfers(
+  expertClerkUserId: string,
+  connectAccountId: string,
+  now: Date,
+) {
+  // Sessions that started before this can't still be inside their window
+  // (longest assumed session 3h + complaint window + 1 day margin).
+  const lookbackHours = APPOINTMENT_COMPLAINT_WINDOW_HOURS + 3 + 24;
+  const since = new Date(now.getTime() - lookbackHours * 60 * 60 * 1000);
+
+  const rows = await db.query.PaymentTransferTable.findMany({
+    where: and(
+      eq(PaymentTransferTable.expertClerkUserId, expertClerkUserId),
+      isNull(PaymentTransferTable.payoutId),
+      gte(PaymentTransferTable.sessionStartTime, since),
+      inArray(PaymentTransferTable.status, [
+        PAYMENT_TRANSFER_STATUS_PENDING,
+        PAYMENT_TRANSFER_STATUS_READY,
+        PAYMENT_TRANSFER_STATUS_APPROVED,
+        PAYMENT_TRANSFER_STATUS_COMPLETED,
+      ]),
+    ),
+    columns: {
+      amount: true,
+      currency: true,
+      sessionStartTime: true,
+      eventId: true,
+      paymentIntentId: true,
+      transferId: true,
+    },
+  });
+
+  const eventIds = [...new Set(rows.map((row) => row.eventId))].filter((id) =>
+    UUID_PATTERN.test(id),
+  );
+  const events = eventIds.length
+    ? await db.query.EventTable.findMany({
+        where: inArray(EventTable.id, eventIds),
+        columns: { id: true, durationInMinutes: true },
+      })
+    : [];
+  const durationByEventId = new Map(events.map((event) => [event.id, event.durationInMinutes]));
+
+  const unfinished = rows.filter(
+    (row) =>
+      reserveWindowEndsAt(row, durationByEventId, APPOINTMENT_COMPLAINT_WINDOW_HOURS) >
+      now.getTime(),
+  );
+
+  const transfers = await Promise.all(
+    unfinished.map(async (row) => ({
+      ...row,
+      fundsAvailable: await isPaymentAvailableInConnectBalance(
+        row.paymentIntentId,
+        connectAccountId,
+        row.transferId,
+      ),
+    })),
+  );
+
+  return { transfers, durationByEventId };
+}
+
 /**
  * Check a Connect account for overdue balances per legal requirements
  * Based on Stripe Connect best practices for legal compliance
@@ -522,23 +645,72 @@ async function checkConnectAccountForOverdueBalance(
       };
     }
 
-    // Check for balances that exceed maximum holding period
+    // Check for balances that exceed maximum holding period.
+    // For legal compliance we pay out significant balances (>= €10), but never
+    // the expert's share of sessions that haven't finished (+ complaint window)
+    // yet when that money is already available: it must stay in the account
+    // in case the session is refunded.
+    const minimumPayoutThreshold = 1000; // €10.00 in cents
+    const now = new Date();
+
+    let unfinishedTransfers: Awaited<ReturnType<typeof getUnfinishedSessionTransfers>>;
+    try {
+      unfinishedTransfers = await getUnfinishedSessionTransfers(
+        expertUser.clerkUserId,
+        accountId,
+        now,
+      );
+    } catch (reserveError) {
+      // Never pay out without knowing what to hold back; retried next run.
+      console.error(
+        `🚨 Could not compute the unfinished-session reserve for ${accountId}; skipping its compliance payout this run:`,
+        reserveError,
+      );
+      return {
+        success: false,
+        connectAccountId: accountId,
+        error: `Reserve unavailable: ${(reserveError as Error).message}`,
+        retryCount: 0,
+        source: 'stripe_fallback',
+      };
+    }
+
+    // One payout in one currency (the largest payable one); experts are paid
+    // in a single currency in practice, others are logged and left alone.
     let overdueAmount = 0;
     let currency = 'eur';
 
     for (const balanceItem of balance.available) {
-      if (balanceItem.amount > 0) {
-        // For legal compliance, we need to check when funds were last received
-        // Since we can't easily determine exact ages from balance, we use a conservative approach:
-        // If there's a significant balance (>€10) and manual payouts are enabled,
-        // we should create a payout to ensure compliance
+      if (balanceItem.amount <= 0) continue;
 
-        const minimumPayoutThreshold = 1000; // €10.00 in cents
+      const reserved = calculateUnfinishedSessionsReserve({
+        transfers: unfinishedTransfers.transfers,
+        durationByEventId: unfinishedTransfers.durationByEventId,
+        currency: balanceItem.currency,
+        now,
+        complaintWindowHours: APPOINTMENT_COMPLAINT_WINDOW_HOURS,
+      });
+      const payable = balanceItem.amount - reserved;
 
-        if (balanceItem.amount >= minimumPayoutThreshold) {
-          overdueAmount += balanceItem.amount;
-          currency = balanceItem.currency;
+      if (reserved > 0) {
+        console.log(
+          `Holding ${reserved / 100} ${balanceItem.currency.toUpperCase()} in ${accountId} for sessions not finished yet`,
+        );
+      }
+
+      if (payable < minimumPayoutThreshold) continue;
+      if (payable > overdueAmount) {
+        if (overdueAmount > 0) {
+          console.warn(
+            `Skipping ${overdueAmount / 100} ${currency.toUpperCase()} payable in ${accountId}: one currency per compliance payout`,
+          );
         }
+        overdueAmount = payable;
+        currency = balanceItem.currency;
+      } else {
+        console.warn(
+          `Skipping ${payable / 100} ${balanceItem.currency.toUpperCase()} payable in ${accountId}: one currency per compliance payout`,
+        );
       }
     }
 

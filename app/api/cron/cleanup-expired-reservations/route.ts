@@ -57,10 +57,11 @@ export const maxDuration = 60;
 
 export async function GET(request: NextRequest) {
   // Log all headers for debugging
-  console.log(
-    'Received request to cleanup-expired-reservations with headers:',
-    Object.fromEntries(request.headers.entries()),
-  );
+  // Never log all headers: they carry the cron API key and QStash signature.
+  console.log('Received request to cleanup-expired-reservations', {
+    ua: request.headers.get('user-agent') || 'unknown',
+    time: new Date().toISOString(),
+  });
 
   // Auth: CRON_API_KEY, a verified QStash signature for this endpoint, or the
   // /api/qstash internal token (see lib/integrations/qstash/cron-auth.ts).
