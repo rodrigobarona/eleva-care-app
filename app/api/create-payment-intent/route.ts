@@ -654,6 +654,14 @@ export async function POST(request: NextRequest) {
       return await errorResponse({ error: 'Invalid start time', code: 'VALIDATION_ERROR' }, 400);
     }
 
+    // A valid private booking link for exactly this slot (schedule rules are
+    // bypassed for it, here and in the late-payment check of the webhook).
+    const isPrivateLinkBooking = isValidPrivateBookingInvite(inviteToken, {
+      eventId,
+      clerkUserId: event.clerkUserId,
+      startTime: requestedStart,
+    });
+
     // If this exact slot is already booked or held, the reservation step
     // below gives the precise answer (already yours, taken, held, or reuse
     // your own reservation), so the full check only runs for a free slot.
@@ -681,11 +689,7 @@ export async function POST(request: NextRequest) {
         event,
         startTime: requestedStart,
         guestEmail: meetingData.guestEmail,
-        hasValidInvite: isValidPrivateBookingInvite(inviteToken, {
-          eventId,
-          clerkUserId: event.clerkUserId,
-          startTime: requestedStart,
-        }),
+        hasValidInvite: isPrivateLinkBooking,
       });
       if (!slotCheck.valid) {
         console.warn('Refused checkout for an unavailable slot', {
@@ -1183,7 +1187,11 @@ export async function POST(request: NextRequest) {
           // does not allow templating `{CHECKOUT_SESSION_ID}` inside metadata,
           // so we omit the empty placeholder here to save metadata budget and
           // avoid storing a misleading empty key.
-          metadata: sharedMetadata,
+          // `privateLink` tells the webhook's late-payment (Multibanco) check
+          // to apply the same private-link rules as this booking did.
+          metadata: isPrivateLinkBooking
+            ? { ...sharedMetadata, privateLink: 'true' }
+            : sharedMetadata,
         },
       },
       idempotencyKey ? { idempotencyKey } : undefined,

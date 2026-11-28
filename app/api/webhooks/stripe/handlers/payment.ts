@@ -440,12 +440,21 @@ async function createDeferredCalendarEvent(
  * @param eventId - Event ID to get duration information
  * @returns Object with conflict info and reason
  */
-async function checkAppointmentConflict(
+export async function checkAppointmentConflict(
   expertId: string,
   startTime: Date,
   eventId: string,
   /** Excluded from the overlap check so a retried webhook doesn't match its own meeting. */
   excludePaymentIntentId?: string,
+  {
+    skipScheduleRules = false,
+  }: {
+    /**
+     * Private booking link: the expert deliberately offered this slot, so
+     * blocked dates and minimum notice don't apply (overlaps still do).
+     */
+    skipScheduleRules?: boolean;
+  } = {},
 ): Promise<{
   hasConflict: boolean;
   reason?: string;
@@ -476,9 +485,11 @@ async function checkAppointmentConflict(
     // 🆕 PRIORITY 1: Check for BLOCKED DATES (Expert's responsibility - 100% refund)
     // Get all blocked dates for the expert (with their individual timezones)
     // Note: Each blocked date has its own timezone field that must be used for accurate detection
-    const blockedDates = await db.query.BlockedDatesTable.findMany({
-      where: eq(BlockedDatesTable.clerkUserId, expertId),
-    });
+    const blockedDates = skipScheduleRules
+      ? []
+      : await db.query.BlockedDatesTable.findMany({
+          where: eq(BlockedDatesTable.clerkUserId, expertId),
+        });
 
     console.log(`🗓️  Checking ${blockedDates.length} blocked dates for expert ${expertId}`);
 
@@ -550,13 +561,19 @@ async function checkAppointmentConflict(
 
     console.log('✅ No time range conflicts found');
 
+    if (skipScheduleRules) {
+      console.log(`✅ Private booking link: no overlap; schedule rules not applied`);
+      return { hasConflict: false };
+    }
+
     // PRIORITY 3: Check minimum notice period requirements from expert's settings
     const expertSchedulingSettings = await db.query.schedulingSettings.findFirst({
       where: eq(schedulingSettings.userId, expertId),
     });
 
-    // Get the minimum notice in minutes from expert's settings, default to 1440 (24 hours)
-    const minimumNoticeMinutes = expertSchedulingSettings?.minimumNotice || 1440;
+    // Minimum notice in minutes from the expert's settings (an explicit 0 means
+    // no notice); defaults to 1440 (24 hours) only when no settings exist.
+    const minimumNoticeMinutes = expertSchedulingSettings?.minimumNotice ?? 1440;
     const currentTime = new Date();
     const millisecondsUntilAppointment = startTime.getTime() - currentTime.getTime();
     const minutesUntilAppointment = millisecondsUntilAppointment / (1000 * 60);
@@ -1082,6 +1099,8 @@ export async function handlePaymentSucceeded(
           appointmentStart,
           meetingData.id,
           paymentIntent.id,
+          // Set by our checkout for a valid private booking link.
+          { skipScheduleRules: paymentIntent.metadata?.privateLink === 'true' },
         );
 
         if (conflictResult.hasConflict) {
