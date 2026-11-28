@@ -17,6 +17,7 @@ import { checkRoles } from '@/lib/auth/roles.server';
 import {
   ADMIN_ROLES,
   ADMIN_ROUTES,
+  ALL_ROLES,
   EXPERT_ROLES,
   EXPERT_ROUTES,
   PUBLIC_ROUTES,
@@ -530,18 +531,31 @@ async function getClerkUserMeta(
   }
 }
 
+const APP_ROLE_SET = new Set<string>(ALL_ROLES);
+
+/** True when a claim value is (or contains) at least one of our app roles. */
+function isAppRoleClaim(value: unknown): value is string | string[] {
+  if (typeof value === 'string') return APP_ROLE_SET.has(value.toLowerCase());
+  if (Array.isArray(value)) {
+    return value.some((role) => typeof role === 'string' && APP_ROLE_SET.has(role.toLowerCase()));
+  }
+  return false;
+}
+
 async function getUserRoles(authObj: MiddlewareAuthObject): Promise<string | string[] | undefined> {
   if (roleCache.has(authObj)) {
     return roleCache.get(authObj);
   }
 
-  // Fast path: read from JWT session claims. The production session token exposes
-  // the role as a top-level `role` claim; `metadata.role` is the documented shape.
+  // Fast path: read from JWT session claims (`metadata.role` is the documented
+  // shape; some token templates expose a top-level `role`). Only trust a claim
+  // that contains one of our app roles: integrations such as Clerk's Supabase
+  // template set `role: "authenticated"`, which must not hide the real role.
   const claims = authObj.sessionClaims as
-    | { metadata?: { role?: string | string[] }; role?: string | string[] }
+    | { metadata?: { role?: unknown }; role?: unknown }
     | null
     | undefined;
-  const claimsRole = claims?.metadata?.role ?? claims?.role;
+  const claimsRole = [claims?.metadata?.role, claims?.role].find(isAppRoleClaim);
 
   if (claimsRole) {
     roleCache.set(authObj, claimsRole);
