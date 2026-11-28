@@ -311,6 +311,31 @@ function createSharedMetadata({
   };
 }
 
+/** Escapes characters Stripe's custom_text Markdown would interpret. */
+function escapeStripeMarkdown(value: string): string {
+  return value.replace(/[\\`*_{}[\]()#+\-.!|<>~]/g, (char) => `\\${char}`);
+}
+
+/** Formats the session start in the guest's timezone, falling back to UTC. */
+function formatSessionDate(start: string | Date, locale: string, timeZone?: string): string {
+  const options: Intl.DateTimeFormatOptions = {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  };
+  const date = new Date(start);
+  try {
+    return date.toLocaleString(locale, { ...options, timeZone: timeZone || 'UTC' });
+  } catch {
+    // Unknown timezone (RangeError) or locale: never block the checkout on it.
+    return date.toLocaleString('en', { ...options, timeZone: 'UTC' });
+  }
+}
+
 export async function POST(request: NextRequest) {
   console.log('Starting payment intent creation process');
 
@@ -968,64 +993,32 @@ export async function POST(request: NextRequest) {
     });
 
     // Session details shown on the Stripe page (the event's product carries
-    // only the event name). Formatted in the guest's own timezone.
+    // only the event name). Formatted in the guest's timezone when it is a
+    // valid IANA zone, otherwise in UTC; names are Markdown-escaped because
+    // Stripe renders this message as Markdown.
     const sessionSummary = t('sessionSummary', {
-      eventName: event.name,
-      expertName: meetingMetadata.expertName,
-      date: new Date(meetingMetadata.start).toLocaleString(meetingMetadata.loc, {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: meetingData.timezone,
-        timeZoneName: 'short',
-      }),
+      eventName: escapeStripeMarkdown(event.name),
+      expertName: escapeStripeMarkdown(meetingMetadata.expertName),
+      duration: event.durationInMinutes,
+      date: formatSessionDate(meetingMetadata.start, meetingMetadata.loc, meetingData.timezone),
     });
 
     // Booking checkouts reference the event's Stripe product so session-pack
     // codes (coupons limited to that product) only work for the event they
-    // were bought for. If the product can't be ensured, fall back to an
-    // inline product: booking still works, pack codes just won't apply.
-    let eventProductId: string | null = null;
-    try {
-      eventProductId = await ensureEventStripeProduct(event);
-    } catch (productError) {
-      console.error('⚠️ Could not ensure Stripe product for event; using inline product:', {
-        eventId,
-        error: productError instanceof Error ? productError.message : productError,
-      });
-    }
+    // were bought for. No silent fallback: if the product can't be ensured
+    // the checkout fails and the guest can retry, instead of quietly
+    // rejecting a valid pack code on the Stripe page.
+    const eventProductId = await ensureEventStripeProduct(event);
 
     const session = await stripe.checkout.sessions.create(
       {
         line_items: [
           {
-            price_data: eventProductId
-              ? { currency: checkoutCurrency, product: eventProductId, unit_amount: price }
-              : {
-                  currency: checkoutCurrency,
-                  product_data: {
-                    name: `${event.name} with ${meetingMetadata.expertName}`,
-                    description: `${meetingMetadata.duration} minute session on ${new Date(
-                      meetingMetadata.start,
-                    ).toLocaleString(meetingMetadata.loc, {
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      timeZoneName: 'short',
-                    })}`,
-                    ...(event.user.imageUrl?.startsWith('https://') && {
-                      images: [
-                        `${event.user.imageUrl}${event.user.imageUrl.includes('?') ? '&' : '?'}width=512&height=512&fit=crop`,
-                      ],
-                    }),
-                  },
-                  unit_amount: price,
-                },
+            price_data: {
+              currency: checkoutCurrency,
+              product: eventProductId,
+              unit_amount: price,
+            },
             quantity: 1,
           },
         ],

@@ -508,7 +508,16 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
   // rather than issuing a code that works on any expert's sessions.
   const packEvent = await db.query.EventTable.findFirst({
     where: eq(EventTable.id, pack.eventId),
-    columns: { id: true, name: true, clerkUserId: true, stripeProductId: true },
+    columns: {
+      id: true,
+      name: true,
+      description: true,
+      clerkUserId: true,
+      price: true,
+      currency: true,
+      stripeProductId: true,
+      stripePriceId: true,
+    },
   });
   if (!packEvent) {
     throw new Error(`Event ${pack.eventId} for session pack ${packId} not found`);
@@ -527,7 +536,9 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
   expiresAt.setDate(expiresAt.getDate() + safeExpirationDays);
   const expiresAtUnix = Math.floor(expiresAt.getTime() / 1000);
 
-  const couponIdempotencyKey = `coupon:pack:${session.id}`;
+  // v2: coupon params gained applies_to; a fresh key avoids clashing with
+  // attempts made before that change.
+  const couponIdempotencyKey = `coupon:pack:v2:${session.id}`;
 
   let coupon: Stripe.Coupon;
   try {
@@ -539,7 +550,12 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
         name: `Pack: ${packName} (x${sessionsCount})`.slice(0, 40),
         redeem_by: expiresAtUnix,
         applies_to: { products: [packEventProductId] },
-        metadata: { packId, eventId: pack.eventId, type: 'session_pack' },
+        metadata: {
+          packId,
+          eventId: pack.eventId,
+          checkoutSessionId: session.id,
+          type: 'session_pack',
+        },
       },
       { idempotencyKey: couponIdempotencyKey },
     );
@@ -553,9 +569,15 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
         '⚠️ Coupon idempotency conflict, retrieving existing coupon for session:',
         session.id,
       );
-      const existingCoupons = await stripe.coupons.list({ limit: 10 });
+      // Only reuse the coupon created for THIS checkout session, and only if
+      // it is limited to the event's product (never another buyer's coupon or
+      // an older unrestricted one).
+      const existingCoupons = await stripe.coupons.list({ limit: 100 });
       const existing = existingCoupons.data.find(
-        (c) => c.metadata?.packId === packId && c.metadata?.type === 'session_pack',
+        (c) =>
+          c.metadata?.checkoutSessionId === session.id &&
+          c.metadata?.type === 'session_pack' &&
+          Boolean(c.applies_to?.products?.includes(packEventProductId)),
       );
       if (!existing)
         throw new Error(`Idempotency conflict but no existing coupon found for pack ${packId}`);
@@ -589,7 +611,7 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
     customer: customerId || undefined,
   } as unknown as Stripe.PromotionCodeCreateParams;
 
-  const promoIdempotencyKey = `promo:pack:${session.id}`;
+  const promoIdempotencyKey = `promo:pack:v2:${session.id}`;
 
   let promoCode: Stripe.PromotionCode;
   try {

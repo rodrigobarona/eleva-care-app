@@ -224,9 +224,10 @@ export async function POST(request: NextRequest) {
         // `customer_creation` is not allowed when `customer` is set, and we always
         // resolve a customerId above via getOrCreateStripeCustomer, so we omit it.
         customer: customerId,
-        // No promo codes on packs: a pack code (100% off) must never buy
-        // another pack, and the 85/15 split is computed on the listing price.
-        allow_promotion_codes: false,
+        // Keep split deterministic: 85/15 is calculated on authoritative listing amount.
+        // Pack codes can't buy packs: their coupons only apply to the event's
+        // product (applies_to), never to a pack product.
+        allow_promotion_codes: STRIPE_CONFIG.MARKETPLACE_SPLIT.ALLOW_PROMOTION_CODES,
         // Healthcare-marketplace model: experts are licensed PT health
         // professionals (psicólogos, fisios, nutricionistas, etc.) whose
         // services are objectively VAT-exempt under Art. 9º CIVA. Stripe Tax

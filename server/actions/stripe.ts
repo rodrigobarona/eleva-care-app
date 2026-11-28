@@ -128,7 +128,8 @@ export async function updateStripeProduct({
   clerkUserId,
 }: {
   stripeProductId: string;
-  stripePriceId: string;
+  /** Null for events whose product was created without a price. */
+  stripePriceId?: string | null;
   name: string;
   description?: string;
   price: number;
@@ -157,9 +158,11 @@ export async function updateStripeProduct({
     });
 
     // Deactivate the old price to prevent future usage
-    await stripe.prices.update(stripePriceId, {
-      active: false,
-    });
+    if (stripePriceId) {
+      await stripe.prices.update(stripePriceId, {
+        active: false,
+      });
+    }
 
     return {
       productId: stripeProductId,

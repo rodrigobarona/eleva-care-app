@@ -150,10 +150,24 @@ export async function updateEvent(
     return { error: true }; // Event not found
   }
 
+  // Never replace an event's Stripe product once set: session-pack coupons
+  // are limited to that product. A form loaded before the product existed
+  // may send a freshly created one; keep the stored product and price.
+  const updateData =
+    oldEvent.stripeProductId &&
+    data.stripeProductId &&
+    data.stripeProductId !== oldEvent.stripeProductId
+      ? {
+          ...data,
+          stripeProductId: oldEvent.stripeProductId,
+          stripePriceId: oldEvent.stripePriceId,
+        }
+      : data;
+
   // Step 2: Update the event with new values
   const [updatedEvent] = await db
     .update(EventTable)
-    .set({ ...data })
+    .set({ ...updateData })
     .where(and(eq(EventTable.id, id), eq(EventTable.clerkUserId, userId)))
     .returning({ id: EventTable.id, userId: EventTable.clerkUserId });
 
@@ -167,7 +181,7 @@ export async function updateEvent(
     'event',
     updatedEvent.id,
     oldEvent, // Pass the old values here
-    { ...data }, // New values
+    { ...updateData }, // New values
     ipAddress,
     userAgent,
   );
