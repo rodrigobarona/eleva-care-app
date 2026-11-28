@@ -764,19 +764,24 @@ async function getPrivateLinkCheckoutTime(
   paymentIntent: Stripe.PaymentIntent,
   meetingData: { id: string; expert: string; start: string },
 ): Promise<Date | undefined> {
-  if (paymentIntent.metadata?.privateLink === 'true') {
-    return new Date(paymentIntent.created * 1000);
-  }
-
+  // The checkout time comes from the Checkout Session: Stripe may create the
+  // PaymentIntent later, only when the guest confirms payment.
   const sessions = await stripe.checkout.sessions.list({
     payment_intent: paymentIntent.id,
     limit: 1,
   });
   const session = sessions.data[0];
-  if (!session) return undefined;
+  if (!session) {
+    // No session found: fall back to the PaymentIntent (earliest we know).
+    return paymentIntent.metadata?.privateLink === 'true'
+      ? new Date(paymentIntent.created * 1000)
+      : undefined;
+  }
 
   const checkoutAt = new Date(session.created * 1000);
-  if (session.metadata?.privateLink === 'true') return checkoutAt;
+  if (paymentIntent.metadata?.privateLink === 'true' || session.metadata?.privateLink === 'true') {
+    return checkoutAt;
+  }
 
   const { isValidPrivateBookingInvite } = await import('@/server/meetings');
   const isPrivateLink = isValidPrivateBookingInvite(
