@@ -7,7 +7,10 @@
     "findExpert": "Find an Expert",
     "mission": "Our Mission",
     "signIn": "Sign in",
-    "dashboard": "Dashboard"
+    "dashboard": "Dashboard",
+    "menu": "Menu",
+    "account": "My account",
+    "signOut": "Sign out"
   },
   "metadata": {
     "title": "Connect with Expert Women's Health Specialists | Eleva Care",

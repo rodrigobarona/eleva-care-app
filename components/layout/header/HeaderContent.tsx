@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 
 import { HeaderAuth } from './HeaderAuth';
+import { HeaderMobileMenu } from './HeaderMobileMenu';
 
 interface NavLinkProps {
   href: string;
@@ -140,7 +141,7 @@ export function HeaderContent() {
           <NavLink href="/#experts" isScrolled={isScrolled} isRootPath={isRootPath}>
             {t('findExpert')}
           </NavLink>
-          {/* Hidden on phones to make room for the sign-in button; also in the footer. */}
+          {/* On phones, "Our Mission" and sign-in live in the menu below. */}
           <NavLink
             href="/about"
             isScrolled={isScrolled}
@@ -149,7 +150,10 @@ export function HeaderContent() {
           >
             {t('mission')}
           </NavLink>
-          <HeaderAuth onDark={isRootPath && !isScrolled} />
+          <div className="hidden sm:flex">
+            <HeaderAuth onDark={isRootPath && !isScrolled} />
+          </div>
+          <HeaderMobileMenu onDark={isRootPath && !isScrolled} />
         </nav>
       </div>
     </header>
