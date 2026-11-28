@@ -3,8 +3,11 @@ import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { EventTable, MeetingTable, PaymentTransferTable, UserTable } from '@/drizzle/schema';
 import {
+  PAYMENT_TRANSFER_STATUS_APPROVED,
   PAYMENT_TRANSFER_STATUS_COMPLETED,
   PAYMENT_TRANSFER_STATUS_PAID_OUT,
+  PAYMENT_TRANSFER_STATUS_PENDING,
+  PAYMENT_TRANSFER_STATUS_READY,
 } from '@/lib/constants/payment-transfers';
 import {
   sendHeartbeatFailure,
@@ -12,7 +15,8 @@ import {
 } from '@/lib/integrations/betterstack/heartbeat';
 import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
 import { createPayoutCompletedNotification } from '@/lib/notifications/payment';
-import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { calculateUnfinishedSessionsReserve } from '@/lib/payments/payout-reserve';
+import { and, desc, eq, gte, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
 
@@ -484,6 +488,43 @@ async function createPayoutForTransfer(
  * Check a Connect account for overdue balances per legal requirements
  * Based on Stripe Connect best practices for legal compliance
  */
+/**
+ * Transfers whose money is (or will be) in the expert's balance but not yet
+ * paid out, for sessions that may not have finished + passed the complaint
+ * window. Only recent sessions are loaded: anything older than 3 days has
+ * certainly finished its window.
+ */
+async function getUnfinishedSessionTransfers(expertClerkUserId: string) {
+  const since = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+  const transfers = await db.query.PaymentTransferTable.findMany({
+    where: and(
+      eq(PaymentTransferTable.expertClerkUserId, expertClerkUserId),
+      isNull(PaymentTransferTable.payoutId),
+      gte(PaymentTransferTable.sessionStartTime, since),
+      inArray(PaymentTransferTable.status, [
+        PAYMENT_TRANSFER_STATUS_PENDING,
+        PAYMENT_TRANSFER_STATUS_READY,
+        PAYMENT_TRANSFER_STATUS_APPROVED,
+        PAYMENT_TRANSFER_STATUS_COMPLETED,
+      ]),
+    ),
+    columns: { amount: true, currency: true, sessionStartTime: true, eventId: true },
+  });
+
+  const eventIds = [...new Set(transfers.map((transfer) => transfer.eventId))];
+  const events = eventIds.length
+    ? await db.query.EventTable.findMany({
+        where: inArray(EventTable.id, eventIds),
+        columns: { id: true, durationInMinutes: true },
+      })
+    : [];
+
+  return {
+    transfers,
+    durationByEventId: new Map(events.map((event) => [event.id, event.durationInMinutes])),
+  };
+}
+
 async function checkConnectAccountForOverdueBalance(
   accountId: string,
   expertUser: ExpertUserForPayout,
@@ -522,23 +563,36 @@ async function checkConnectAccountForOverdueBalance(
       };
     }
 
-    // Check for balances that exceed maximum holding period
+    // Check for balances that exceed maximum holding period.
+    // For legal compliance we pay out significant balances (>= €10), but never
+    // the expert's share of sessions that haven't finished (+ complaint window)
+    // yet: that money must stay available in case the session is refunded.
+    const minimumPayoutThreshold = 1000; // €10.00 in cents
+    const unfinishedTransfers = await getUnfinishedSessionTransfers(expertUser.clerkUserId);
     let overdueAmount = 0;
     let currency = 'eur';
 
     for (const balanceItem of balance.available) {
-      if (balanceItem.amount > 0) {
-        // For legal compliance, we need to check when funds were last received
-        // Since we can't easily determine exact ages from balance, we use a conservative approach:
-        // If there's a significant balance (>€10) and manual payouts are enabled,
-        // we should create a payout to ensure compliance
+      if (balanceItem.amount <= 0) continue;
 
-        const minimumPayoutThreshold = 1000; // €10.00 in cents
+      const reserved = calculateUnfinishedSessionsReserve({
+        transfers: unfinishedTransfers.transfers,
+        durationByEventId: unfinishedTransfers.durationByEventId,
+        currency: balanceItem.currency,
+        now: new Date(),
+        complaintWindowHours: APPOINTMENT_COMPLAINT_WINDOW_HOURS,
+      });
+      const payable = balanceItem.amount - reserved;
 
-        if (balanceItem.amount >= minimumPayoutThreshold) {
-          overdueAmount += balanceItem.amount;
-          currency = balanceItem.currency;
-        }
+      if (reserved > 0) {
+        console.log(
+          `Holding ${reserved / 100} ${balanceItem.currency.toUpperCase()} in ${accountId} for sessions not finished yet`,
+        );
+      }
+
+      if (payable >= minimumPayoutThreshold) {
+        overdueAmount += payable;
+        currency = balanceItem.currency;
       }
     }
 
