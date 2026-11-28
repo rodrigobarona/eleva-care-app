@@ -46,6 +46,7 @@ const SLOT_ERROR_CODES = new Set([
   'SLOT_TEMPORARILY_RESERVED',
   'SLOT_ALREADY_BOOKED',
   'ALREADY_BOOKED_BY_YOU',
+  'INVALID_TIME_SLOT',
 ]);
 
 const NON_RETRYABLE_ERROR_CODES = new Set([
@@ -724,6 +725,8 @@ export function MeetingFormContent({
         return 'This time slot is temporarily reserved by another user. Please pick a different time or try again in a few minutes.';
       case 'INVALID_TIME_SLOT':
         return 'This time is no longer available. Please pick another slot.';
+      case 'AVAILABILITY_UNAVAILABLE':
+        return "We couldn't check the expert's availability right now. Please try again in a moment.";
       case 'CONNECT_ACCOUNT_NOT_READY':
         return 'This expert cannot accept payments right now. Please try again later.';
       case 'EVENT_OWNERSHIP_MISMATCH':

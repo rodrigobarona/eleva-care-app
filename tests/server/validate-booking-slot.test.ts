@@ -15,10 +15,13 @@ jest.mock('@/lib/utils/server/scheduling', () => ({ getValidTimesFromSchedule: j
 jest.mock('@/lib/utils/server/calendar-conflicts', () => ({ hasTimedCalendarConflict: jest.fn() }));
 jest.mock('@/lib/utils/server/audit', () => ({ logAuditEvent: jest.fn() }));
 jest.mock('@/lib/integrations/novu', () => ({ triggerWorkflow: jest.fn() }));
+const mockGetCalendarEventTimes = jest.fn();
 jest.mock('@/server/googleCalendar', () => ({
   __esModule: true,
   default: {
-    getInstance: () => ({ getCalendarEventTimes: jest.fn().mockResolvedValue([]) }),
+    getInstance: () => ({
+      getCalendarEventTimes: (...args: unknown[]) => mockGetCalendarEventTimes(...args),
+    }),
   },
   createCalendarEvent: jest.fn(),
 }));
@@ -36,9 +39,15 @@ describe('validateBookingSlot', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     findBlocked.mockResolvedValue([]);
-    findSettings.mockResolvedValue({ minimumNotice: 1440, bookingWindowDays: 14 });
-    validTimes.mockImplementation(async (times: Date[]) => times);
+    findSettings.mockResolvedValue({
+      minimumNotice: 1440,
+      bookingWindowDays: 14,
+      beforeEventBuffer: 10,
+      afterEventBuffer: 0,
+    });
+    validTimes.mockImplementation(async (...args: unknown[]) => args[0] as Date[]);
     calendarConflict.mockResolvedValue(false);
+    mockGetCalendarEventTimes.mockResolvedValue([]);
   });
 
   const check = (overrides: Partial<Parameters<typeof validateBookingSlot>[0]> = {}) =>
@@ -52,7 +61,9 @@ describe('validateBookingSlot', () => {
 
   it('accepts a slot that the schedule offers', async () => {
     await expect(check()).resolves.toEqual({ valid: true });
-    expect(validTimes).toHaveBeenCalledWith([expect.any(Date)], event, [], 'guest@example.com');
+    expect(validTimes).toHaveBeenCalledWith([expect.any(Date)], event, [], 'guest@example.com', {
+      settings: { minimumNotice: 1440, beforeEventBuffer: 10, afterEventBuffer: 0 },
+    });
   });
 
   it('rejects a slot outside the schedule (e.g. 3 a.m., past time, overlap)', async () => {
@@ -97,6 +108,27 @@ describe('validateBookingSlot', () => {
     await expect(check({ ...inactiveFarAway, hasValidInvite: true })).resolves.toEqual({
       valid: false,
       reason: 'calendar_conflict',
+    });
+  });
+
+  it('fetches busy times across the before/after buffers', async () => {
+    const start = inDays(3);
+    await check({ startTime: start });
+
+    const [, range] = mockGetCalendarEventTimes.mock.calls[0];
+    expect(range.start.getTime()).toBe(start.getTime() - 10 * 60 * 1000);
+    expect(range.end.getTime()).toBe(start.getTime() + 60 * 60 * 1000);
+  });
+
+  it('reports a retryable error when the calendar cannot be checked', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockGetCalendarEventTimes.mockRejectedValue(new Error('invalid_grant'));
+    await expect(check()).resolves.toEqual({ valid: false, reason: 'availability_unavailable' });
+
+    calendarConflict.mockRejectedValue(new Error('invalid_grant'));
+    await expect(check({ hasValidInvite: true })).resolves.toEqual({
+      valid: false,
+      reason: 'availability_unavailable',
     });
   });
 });

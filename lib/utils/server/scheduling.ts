@@ -31,6 +31,15 @@ interface GetValidTimesOptions {
    * of the booking window (used by the profile page's "next available" badge).
    */
   limit?: number;
+  /**
+   * The expert's scheduling settings when the caller already loaded them
+   * (skips a duplicate query). `null` means "loaded, none saved".
+   */
+  settings?: {
+    minimumNotice: number;
+    beforeEventBuffer: number;
+    afterEventBuffer: number;
+  } | null;
 }
 
 const MINUTE_MS = 60_000;
@@ -55,9 +64,11 @@ export async function getValidTimesFromSchedule(
         and(eq(fields.clerkUserId, event.clerkUserId), gt(fields.expiresAt, currentTime)),
     }),
     // Scheduling settings for minimum notice period and buffer times
-    db.query.schedulingSettings.findFirst({
-      where: ({ userId: userIdCol }, { eq }) => eq(userIdCol, event.clerkUserId),
-    }),
+    options.settings !== undefined
+      ? Promise.resolve(options.settings)
+      : db.query.schedulingSettings.findFirst({
+          where: ({ userId: userIdCol }, { eq }) => eq(userIdCol, event.clerkUserId),
+        }),
   ]);
 
   if (schedule == null) return [];
@@ -65,7 +76,11 @@ export async function getValidTimesFromSchedule(
   // Convert reservations to a Set for faster lookup (exclude returning guest's own reservations)
   const reservedTimes = new Set(
     activeReservations
-      .filter((r) => !excludeGuestEmail || r.guestEmail !== excludeGuestEmail)
+      .filter(
+        (r) =>
+          !excludeGuestEmail ||
+          r.guestEmail.trim().toLowerCase() !== excludeGuestEmail.trim().toLowerCase(),
+      )
       .map((r) => r.startTime.toISOString()),
   );
 

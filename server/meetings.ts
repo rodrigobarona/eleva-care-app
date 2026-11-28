@@ -41,7 +41,9 @@ export type SlotValidationResult =
         | 'calendar_conflict'
         | 'outside_schedule'
         | 'blocked_date'
-        | 'outside_booking_window';
+        | 'outside_booking_window'
+        /** The expert's calendar couldn't be checked (Google error); retryable. */
+        | 'availability_unavailable';
     };
 
 /**
@@ -87,8 +89,13 @@ export async function validateBookingSlot({
   const endTime = addMinutes(startTime, event.durationInMinutes);
 
   if (hasValidInvite) {
-    const hasConflict = await hasTimedCalendarConflict(event.clerkUserId, startTime, endTime);
-    return hasConflict ? { valid: false, reason: 'calendar_conflict' } : { valid: true };
+    try {
+      const hasConflict = await hasTimedCalendarConflict(event.clerkUserId, startTime, endTime);
+      return hasConflict ? { valid: false, reason: 'calendar_conflict' } : { valid: true };
+    } catch (error) {
+      console.error('Could not check the expert calendar for a private link booking:', error);
+      return { valid: false, reason: 'availability_unavailable' };
+    }
   }
 
   if (!event.isActive) return { valid: false, reason: 'event_inactive' };
@@ -100,7 +107,12 @@ export async function validateBookingSlot({
     }),
     db.query.schedulingSettings.findFirst({
       where: (fields, { eq }) => eq(fields.userId, event.clerkUserId),
-      columns: { minimumNotice: true, bookingWindowDays: true },
+      columns: {
+        minimumNotice: true,
+        bookingWindowDays: true,
+        beforeEventBuffer: true,
+        afterEventBuffer: true,
+      },
     }),
   ]);
 
@@ -115,16 +127,36 @@ export async function validateBookingSlot({
   const latestStart = addDays(addMinutes(new Date(), minimumNotice), bookingWindowDays + 1);
   if (startTime > latestStart) return { valid: false, reason: 'outside_booking_window' };
 
-  const calendarService = GoogleCalendarService.getInstance();
-  const calendarEvents = await calendarService.getCalendarEventTimes(event.clerkUserId, {
-    start: startTime,
-    end: endTime,
-  });
+  // Busy times across the buffered window (the schedule check rejects a
+  // slot whose before/after buffer touches another event).
+  const beforeBuffer = settings?.beforeEventBuffer ?? 15;
+  const afterBuffer = settings?.afterEventBuffer ?? 15;
+  let calendarEvents: Array<{ start: Date; end: Date }>;
+  try {
+    const calendarService = GoogleCalendarService.getInstance();
+    calendarEvents = await calendarService.getCalendarEventTimes(event.clerkUserId, {
+      start: addMinutes(startTime, -beforeBuffer),
+      end: addMinutes(endTime, afterBuffer),
+    });
+  } catch (error) {
+    console.error('Could not check the expert calendar for a booking:', error);
+    return { valid: false, reason: 'availability_unavailable' };
+  }
+
   const validTimes = await getValidTimesFromSchedule(
     [startTime],
     event,
     calendarEvents,
     guestEmail,
+    {
+      settings: settings
+        ? {
+            minimumNotice: settings.minimumNotice,
+            beforeEventBuffer: settings.beforeEventBuffer,
+            afterEventBuffer: settings.afterEventBuffer,
+          }
+        : null,
+    },
   );
   return validTimes.length > 0 ? { valid: true } : { valid: false, reason: 'outside_schedule' };
 }
@@ -317,7 +349,13 @@ export async function createMeetingRecord(unsafeData: z.infer<typeof meetingActi
           guestEmail: data.guestEmail,
           reason: slotCheck.reason,
         });
-        return { error: true, code: 'INVALID_TIME_SLOT' };
+        return {
+          error: true,
+          code:
+            slotCheck.reason === 'availability_unavailable'
+              ? 'AVAILABILITY_UNAVAILABLE'
+              : 'INVALID_TIME_SLOT',
+        };
       }
       console.log('✅ Time slot is valid');
     } else {

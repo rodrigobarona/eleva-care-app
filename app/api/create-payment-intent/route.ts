@@ -638,29 +638,67 @@ export async function POST(request: NextRequest) {
     // (schedule, minimum notice, calendar, blocked dates, booking window), or
     // free of real conflicts for a valid private booking link.
     const requestedStart = new Date(meetingData.startTime);
-    const slotCheck = await validateBookingSlot({
-      event,
-      startTime: requestedStart,
-      guestEmail: meetingData.guestEmail,
-      hasValidInvite: isValidPrivateBookingInvite(inviteToken, {
-        eventId,
-        clerkUserId: event.clerkUserId,
-        startTime: requestedStart,
+    if (Number.isNaN(requestedStart.getTime())) {
+      return await errorResponse({ error: 'Invalid start time', code: 'VALIDATION_ERROR' }, 400);
+    }
+
+    // If this exact slot is already booked or held, the reservation step
+    // below gives the precise answer (already yours, taken, held, or reuse
+    // your own reservation), so the full check only runs for a free slot.
+    const [bookedSlot, heldSlot] = await Promise.all([
+      db.query.MeetingTable.findFirst({
+        where: and(
+          eq(MeetingTable.eventId, eventId),
+          eq(MeetingTable.startTime, requestedStart),
+          eq(MeetingTable.stripePaymentStatus, 'succeeded'),
+        ),
+        columns: { id: true },
       }),
-    });
-    if (!slotCheck.valid) {
-      console.warn('Refused checkout for an unavailable slot', {
-        eventId,
-        startTime: meetingData.startTime,
-        reason: slotCheck.reason,
+      db.query.SlotReservationTable.findFirst({
+        where: and(
+          eq(SlotReservationTable.eventId, eventId),
+          eq(SlotReservationTable.startTime, requestedStart),
+          gt(SlotReservationTable.expiresAt, new Date()),
+        ),
+        columns: { id: true },
+      }),
+    ]);
+
+    if (!bookedSlot && !heldSlot) {
+      const slotCheck = await validateBookingSlot({
+        event,
+        startTime: requestedStart,
+        guestEmail: meetingData.guestEmail,
+        hasValidInvite: isValidPrivateBookingInvite(inviteToken, {
+          eventId,
+          clerkUserId: event.clerkUserId,
+          startTime: requestedStart,
+        }),
       });
-      return await errorResponse(
-        {
-          error: 'This time is no longer available. Please pick another slot.',
-          code: 'INVALID_TIME_SLOT',
-        },
-        409,
-      );
+      if (!slotCheck.valid) {
+        console.warn('Refused checkout for an unavailable slot', {
+          eventId,
+          startTime: meetingData.startTime,
+          reason: slotCheck.reason,
+        });
+        if (slotCheck.reason === 'availability_unavailable') {
+          return await errorResponse(
+            {
+              error:
+                "We couldn't check the expert's availability right now. Please try again in a moment.",
+              code: 'AVAILABILITY_UNAVAILABLE',
+            },
+            503,
+          );
+        }
+        return await slotErrorResponse(
+          {
+            error: 'This time is no longer available. Please pick another slot.',
+            code: 'INVALID_TIME_SLOT',
+          },
+          409,
+        );
+      }
     }
 
     const price = authoritativePrice;
