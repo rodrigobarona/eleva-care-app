@@ -158,6 +158,9 @@ export default async function PackPurchaseSuccessPage({
     (await getDetailsFromDatabase(session_id)) ?? (await getDetailsFromStripeSession(session_id));
 
   if (!details) {
+    if (await isAwaitingPackPayment(session_id)) {
+      return <AwaitingPaymentPage locale={locale} />;
+    }
     return <GenericSuccessPage locale={locale} />;
   }
 
@@ -169,7 +172,7 @@ export default async function PackPurchaseSuccessPage({
         : null;
 
   return (
-    <div className="bg-background min-h-[60vh] px-4 py-12 sm:px-6 lg:px-8">
+    <div className="min-h-[60vh] bg-background px-4 py-12 sm:px-6 lg:px-8">
       <ConfettiCelebration />
       <div className="mx-auto w-full max-w-4xl">
         {/* Success Header */}
@@ -177,10 +180,10 @@ export default async function PackPurchaseSuccessPage({
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
             <CheckCircle className="h-10 w-10 text-green-600" />
           </div>
-          <h1 className="text-foreground font-serif text-3xl font-light sm:text-4xl">
+          <h1 className="font-serif text-3xl font-light text-foreground sm:text-4xl">
             {t('title')}
           </h1>
-          <p className="text-muted-foreground mt-2 text-lg">
+          <p className="mt-2 text-lg text-muted-foreground">
             {t('descriptionPersonalized', {
               packName: details.packName,
               sessionsCount: details.sessionsCount,
@@ -222,17 +225,17 @@ export default async function PackPurchaseSuccessPage({
               <CardContent className="space-y-3">
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">{t('eventLabel')}</span>
-                  <span className="text-foreground font-medium">{details.eventName}</span>
+                  <span className="font-medium text-foreground">{details.eventName}</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">{t('expertLabel')}</span>
-                  <span className="text-foreground font-medium">{details.expertName}</span>
+                  <span className="font-medium text-foreground">{details.expertName}</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">
                     {t('sessionsIncluded', { count: details.sessionsCount })}
                   </span>
-                  <Badge className="text-eleva-primary h-5 w-5" />
+                  <Badge className="h-5 w-5 text-eleva-primary" />
                 </div>
                 {details.expiresAt && (
                   <div className="flex items-center justify-between text-sm">
@@ -249,19 +252,19 @@ export default async function PackPurchaseSuccessPage({
             </Card>
 
             {/* Promo Code Callout */}
-            <div className="border-eleva-primary/20 bg-eleva-primary/5 rounded-lg border p-5">
+            <div className="rounded-lg border border-eleva-primary/20 bg-eleva-primary/5 p-5">
               <div className="flex items-start gap-3">
-                <Gift className="text-eleva-primary mt-0.5 h-5 w-5 shrink-0" />
+                <Gift className="mt-0.5 h-5 w-5 shrink-0 text-eleva-primary" />
                 <div>
-                  <h3 className="text-foreground font-medium">{t('promoCodeTitle')}</h3>
-                  <p className="text-muted-foreground mt-1 text-sm">{t('promoCodeDescription')}</p>
+                  <h3 className="font-medium text-foreground">{t('promoCodeTitle')}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">{t('promoCodeDescription')}</p>
                 </div>
               </div>
             </div>
 
             {/* Email Notice */}
-            <div className="bg-muted/50 rounded-lg border p-4">
-              <div className="text-muted-foreground flex items-center gap-3 text-sm">
+            <div className="rounded-lg border bg-muted/50 p-4">
+              <div className="flex items-center gap-3 text-sm text-muted-foreground">
                 <Mail className="h-5 w-5 shrink-0" />
                 <span>{t('emailNoticePersonalized', { eventName: details.eventName })}</span>
               </div>
@@ -309,6 +312,45 @@ export default async function PackPurchaseSuccessPage({
   );
 }
 
+/** True for a pack checkout completed with a voucher (e.g. Multibanco) not yet paid. */
+async function isAwaitingPackPayment(sessionId: string): Promise<boolean> {
+  try {
+    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '', {
+      apiVersion: STRIPE_CONFIG.API_VERSION as Stripe.LatestApiVersion,
+    });
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    return (
+      session.metadata?.type === 'pack_purchase' &&
+      session.status === 'complete' &&
+      session.payment_status === 'unpaid'
+    );
+  } catch (error) {
+    console.error('Failed to check pack payment status:', error);
+    return false;
+  }
+}
+
+async function AwaitingPaymentPage({ locale }: { locale: string }) {
+  const t = await getTranslations({ locale, namespace: 'SessionPacks.success' });
+
+  return (
+    <div className="container flex min-h-[60vh] items-center justify-center py-16">
+      <div className="mx-auto max-w-lg text-center">
+        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-amber-100">
+          <Mail className="h-8 w-8 text-amber-600" />
+        </div>
+        <h1 className="text-2xl font-semibold text-foreground">{t('pendingTitle')}</h1>
+        <p className="mt-2 text-muted-foreground">{t('pendingDescription')}</p>
+        <div className="mt-6 flex flex-col gap-3">
+          <Button asChild variant="outline" className="w-full">
+            <Link href={`/${locale}`}>{t('browseExperts')}</Link>
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 async function GenericSuccessPage({ locale }: { locale: string }) {
   const t = await getTranslations({ locale, namespace: 'SessionPacks.success' });
 
@@ -319,12 +361,12 @@ async function GenericSuccessPage({ locale }: { locale: string }) {
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
             <CheckCircle className="h-8 w-8 text-green-600" />
           </div>
-          <h1 className="text-foreground text-2xl font-semibold">{t('title')}</h1>
-          <p className="text-muted-foreground mt-2">{t('description')}</p>
+          <h1 className="text-2xl font-semibold text-foreground">{t('title')}</h1>
+          <p className="mt-2 text-muted-foreground">{t('description')}</p>
         </div>
 
-        <div className="bg-muted/50 mb-6 rounded-lg border p-4">
-          <div className="text-muted-foreground flex items-center justify-center gap-2 text-sm">
+        <div className="mb-6 rounded-lg border bg-muted/50 p-4">
+          <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
             <Mail className="h-4 w-4 shrink-0" />
             <span>{t('emailNotice')}</span>
           </div>

@@ -61,6 +61,7 @@ import type { StripeWebhookPayload } from '@/lib/integrations/novu/utils';
 import { stripe } from '@/lib/integrations/stripe';
 import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
+import { canIssuePack } from '@/lib/payments/pack-issuance';
 import { refundDoubleBooking } from '@/lib/payments/refunds';
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
 import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
@@ -463,6 +464,18 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
 
   if (!Number.isFinite(sessionsCount) || sessionsCount < 1) {
     throw new Error(`Invalid sessionsCount in pack purchase metadata: ${metadata.sessionsCount}`);
+  }
+
+  // Only issue the pack (and its free-session code) once the money is in.
+  // A Multibanco voucher completes checkout as 'unpaid'; Stripe sends
+  // checkout.session.async_payment_succeeded (same handler) when it is paid,
+  // and nothing is issued if the voucher expires (async_payment_failed).
+  if (!canIssuePack(session.payment_status)) {
+    console.log('⏳ Pack purchase awaiting payment; code will be issued once paid:', {
+      sessionId: session.id,
+      paymentStatus: session.payment_status,
+    });
+    return { success: true, pendingPayment: true };
   }
   const safeExpirationDays =
     Number.isFinite(expirationDays) && expirationDays > 0 ? expirationDays : 180;

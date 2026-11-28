@@ -563,7 +563,9 @@
       "step3Personalized": "Insira o código promocional no checkout para resgatar uma sessão gratuita",
       "bookSession": "Agendar {eventName}",
       "viewExpertProfile": "Ver Perfil de {expertName}",
-      "supportText": "Precisa de ajuda? Entre em contato com nossa equipe de suporte."
+      "supportText": "Precisa de ajuda? Entre em contato com nossa equipe de suporte.",
+      "pendingTitle": "Aguardando seu pagamento",
+      "pendingDescription": "Seu pacote está reservado. Assim que o pagamento Multibanco for confirmado, enviaremos o código do pacote por e-mail. Isso pode levar até um dia útil após o pagamento."
     },
     "expert": {
       "title": "Pacotes de Sessões",
