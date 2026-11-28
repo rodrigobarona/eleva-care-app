@@ -1,6 +1,6 @@
 import { db } from '@/drizzle/db';
-import { createMeeting } from '@/server/actions/meetings';
 import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
+import { createMeetingRecord as createMeeting } from '@/server/meetings';
 import { NextRequest } from 'next/server';
 import Stripe from 'stripe';
 
@@ -31,8 +31,8 @@ jest.mock('@/drizzle/db', () => ({
   },
 }));
 
-jest.mock('@/server/actions/meetings', () => ({
-  createMeeting: jest.fn(),
+jest.mock('@/server/meetings', () => ({
+  createMeetingRecord: jest.fn(),
 }));
 
 jest.mock('@/server/actions/user-sync', () => ({

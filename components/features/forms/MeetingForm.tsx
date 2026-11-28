@@ -731,6 +731,7 @@ export function MeetingFormContent({
       case 'EVENT_NOT_PAYABLE':
         return 'This event is not configured for payment. Please contact the expert.';
       case 'PRICE_MISMATCH':
+      case 'PAYMENT_REQUIRED':
         return 'The price has been updated. Please refresh the page to see the latest price.';
       case 'VALIDATION_ERROR':
         return 'Some required information is missing. Please check your details and try again.';

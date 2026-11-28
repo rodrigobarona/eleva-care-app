@@ -40,7 +40,8 @@
 
 **Covered**:
 
-- `tests/server/actions/meetings.test.ts` ↔ `server/actions/meetings.ts`
+- `tests/server/actions/meetings.test.ts` ↔ `server/meetings.ts` (`createMeetingRecord`)
+- `tests/server/actions/meetings-public-action.test.ts` ↔ `server/actions/meetings.ts`
 - `tests/server/actions/expert-profile.test.ts` ↔ `server/actions/expert-profile.ts`
 - `tests/server/actions/stripe.test.ts` ↔ `server/actions/stripe.ts`
 - `tests/server/actions/events.test.ts` ↔ `server/actions/events.ts`

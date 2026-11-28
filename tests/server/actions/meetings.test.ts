@@ -1,7 +1,7 @@
 import { EventTable, MeetingTable } from '@/drizzle/schema';
 import { logAuditEvent } from '@/lib/utils/server/audit';
 import { getValidTimesFromSchedule } from '@/lib/utils/server/scheduling';
-import { createMeeting } from '@/server/actions/meetings';
+import { createMeetingRecord as createMeeting } from '@/server/meetings';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { addMinutes } from 'date-fns';
 import type { InferSelectModel } from 'drizzle-orm';
