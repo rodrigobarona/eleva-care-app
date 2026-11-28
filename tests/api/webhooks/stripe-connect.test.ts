@@ -1,5 +1,6 @@
 import { POST } from '@/app/api/webhooks/stripe-connect/route';
 // Import mocked modules using ES6 syntax
+import { handlePayoutFailed, handlePayoutPaid } from '@/app/api/webhooks/stripe/handlers/payout';
 import { db } from '@/drizzle/db';
 import { NextRequest } from 'next/server';
 import Stripe from 'stripe';
@@ -255,13 +256,16 @@ describe('Stripe Connect Webhook Handler', () => {
     });
 
     it('should handle payout.failed event and disable payouts', async () => {
+      // Connect events carry the expert's account in `event.account`;
+      // `payout.destination` is their bank account (ba_…).
       mockStripeConstructEvent.mockReturnValue({
         type: 'payout.failed',
         id: 'evt_test_123',
+        account: 'acct_test_123',
         data: {
           object: {
             id: 'po_test_123',
-            destination: 'acct_test_123',
+            destination: 'ba_test_123',
             amount: 5000,
             currency: 'eur',
             failure_code: 'account_closed',
@@ -274,6 +278,29 @@ describe('Stripe Connect Webhook Handler', () => {
 
       expect(response.status).toBe(200);
       expect(db.update).toHaveBeenCalled();
+      expect(handlePayoutFailed).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'po_test_123' }),
+        'acct_test_123',
+      );
+    });
+
+    it('passes the Connect account (not the bank account) to the payout.paid handler', async () => {
+      mockStripeConstructEvent.mockReturnValue({
+        type: 'payout.paid',
+        id: 'evt_test_456',
+        account: 'acct_test_123',
+        data: {
+          object: { id: 'po_test_456', destination: 'ba_test_123', amount: 5000, currency: 'eur' },
+        },
+      });
+
+      const response = await POST(mockRequest);
+
+      expect(response.status).toBe(200);
+      expect(handlePayoutPaid).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'po_test_456' }),
+        'acct_test_123',
+      );
     });
   });
 

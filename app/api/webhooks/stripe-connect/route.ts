@@ -179,7 +179,8 @@ export const POST = async (request: Request) => {
         const payout = event.data.object as Stripe.Payout;
         console.log('Payout created:', {
           payoutId: payout.id,
-          accountId: payout.destination,
+          accountId: event.account,
+          bankAccountId: payout.destination,
           amount: payout.amount,
           currency: payout.currency,
           arrivalDate: payout.arrival_date
@@ -194,7 +195,8 @@ export const POST = async (request: Request) => {
         const payout = event.data.object as Stripe.Payout;
         console.log('Payout paid:', {
           payoutId: payout.id,
-          accountId: payout.destination,
+          accountId: event.account,
+          bankAccountId: payout.destination,
           amount: payout.amount,
           currency: payout.currency,
           arrivalDate: payout.arrival_date
@@ -205,7 +207,7 @@ export const POST = async (request: Request) => {
 
         // Send payout notification to expert (wrapped in try-catch to prevent webhook failures)
         try {
-          await handlePayoutPaid(payout);
+          await handlePayoutPaid(payout, event.account ?? null);
         } catch (payoutHandlerError) {
           console.error('Error in handlePayoutPaid, continuing webhook processing:', {
             payoutId: payout.id,
@@ -251,20 +253,22 @@ export const POST = async (request: Request) => {
       case 'payout.failed': {
         const payout = event.data.object as Stripe.Payout;
 
-        // Update user's payout status
-        if (typeof payout.destination === 'string') {
+        // Update user's payout status. The expert is the Connect account the
+        // event belongs to (`payout.destination` is their bank account).
+        if (event.account) {
           await db
             .update(UserTable)
             .set({
               stripeConnectPayoutsEnabled: false,
               updatedAt: new Date(),
             })
-            .where(eq(UserTable.stripeConnectAccountId, payout.destination));
+            .where(eq(UserTable.stripeConnectAccountId, event.account));
         }
 
         console.log('Payout failed:', {
           payoutId: payout.id,
-          accountId: payout.destination,
+          accountId: event.account,
+          bankAccountId: payout.destination,
           amount: payout.amount,
           currency: payout.currency,
           failureCode: payout.failure_code,
@@ -273,7 +277,7 @@ export const POST = async (request: Request) => {
         });
 
         // Send payout failure notification to expert
-        await handlePayoutFailed(payout);
+        await handlePayoutFailed(payout, event.account ?? null);
         break;
       }
 
