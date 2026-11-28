@@ -951,6 +951,14 @@ async function handleCheckoutSession(
         sessionId: session.id,
         error: metadataError instanceof Error ? metadataError.message : metadataError,
       });
+      // Never refund a session that already produced a booking (e.g. a
+      // redelivered event checked against stricter validation).
+      const alreadyBooked = await db.query.MeetingTable.findFirst({
+        where: ({ stripeSessionId }, { eq }) => eq(stripeSessionId, session.id),
+        columns: { id: true },
+      });
+      if (alreadyBooked) return { success: true, meetingId: alreadyBooked.id };
+
       if (isPaid && refundablePaymentIntentId) {
         await refundFailedBooking(refundablePaymentIntentId, 'INVALID_METADATA');
       }

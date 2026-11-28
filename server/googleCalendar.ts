@@ -437,15 +437,6 @@ class GoogleCalendarService {
   }
 
   /**
-   * Checks if a user has valid Google OAuth tokens
-   *
-   * Verifies that the specified user has connected their Google account
-   * and that the OAuth tokens are available via Clerk
-   *
-   * @param userId Clerk user ID to check for valid tokens
-   * @returns True if valid tokens exist, false otherwise
-   */
-  /**
    * Deletes an event created by this service (e.g. when the booking that
    * created it could not be saved), notifying attendees of the cancellation.
    */
@@ -459,6 +450,15 @@ class GoogleCalendarService {
     });
   }
 
+  /**
+   * Checks if a user has valid Google OAuth tokens
+   *
+   * Verifies that the specified user has connected their Google account
+   * and that the OAuth tokens are available via Clerk
+   *
+   * @param userId Clerk user ID to check for valid tokens
+   * @returns True if valid tokens exist, false otherwise
+   */
   async hasValidTokens(userId: string): Promise<boolean> {
     try {
       const clerk = createClerkClient({
