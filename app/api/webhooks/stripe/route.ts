@@ -59,6 +59,7 @@ import {
 } from '@/lib/integrations/novu/utils';
 import type { StripeWebhookPayload } from '@/lib/integrations/novu/utils';
 import { stripe } from '@/lib/integrations/stripe';
+import { decidePaidBookingFailure } from '@/lib/payments/booking-failure';
 import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
 import { canIssuePack } from '@/lib/payments/pack-issuance';
@@ -1004,21 +1005,29 @@ async function handleCheckoutSession(session: StripeCheckoutSession) {
         message: result.message,
       });
 
-      // Refund when a paid checkout cannot produce a meeting.
-      // Covers double-booking, temporary reservation conflicts, and invalid time slots.
-      // Handle both string and expanded PaymentIntent object forms.
+      // A PAID checkout must never end without a booking or a refund.
+      // Transient failures throw so Stripe redelivers the webhook; everything
+      // else (or a transient failure past the retry window) is refunded.
+      // Unpaid (e.g. Multibanco) checkouts have nothing to refund yet: the
+      // payment_intent.succeeded handler deals with them once paid.
       const refundablePaymentIntentId =
         typeof session.payment_intent === 'string'
           ? session.payment_intent
           : (session.payment_intent as Stripe.PaymentIntent | null)?.id;
 
-      if (
-        session.payment_status === STRIPE_PAYMENT_STATUS_PAID &&
-        refundablePaymentIntentId &&
-        (result.code === 'SLOT_ALREADY_BOOKED' ||
-          result.code === 'SLOT_TEMPORARILY_RESERVED' ||
-          result.code === 'INVALID_TIME_SLOT')
-      ) {
+      if (session.payment_status === STRIPE_PAYMENT_STATUS_PAID && refundablePaymentIntentId) {
+        const decision = decidePaidBookingFailure({
+          code: result.code,
+          checkoutCreatedAt: new Date(session.created * 1000),
+          now: new Date(),
+        });
+
+        if (decision === 'retry') {
+          throw new Error(
+            `Paid checkout ${session.id} could not create its meeting (${result.code}); retrying`,
+          );
+        }
+
         console.error(
           `🚨 Paid checkout failed to create meeting (code: ${result.code}), issuing refund:`,
           { sessionId: session.id, paymentIntent: refundablePaymentIntentId },
