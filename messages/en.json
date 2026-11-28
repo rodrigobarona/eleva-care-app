@@ -564,7 +564,11 @@
       "step3Personalized": "Enter the promo code at checkout to redeem a free session",
       "bookSession": "Book {eventName}",
       "viewExpertProfile": "View {expertName}'s Profile",
-      "supportText": "Need help? Contact our support team."
+      "supportText": "Need help? Contact our support team.",
+      "pendingTitle": "Waiting for your payment",
+      "pendingDescription": "Your pack is reserved. As soon as your payment is confirmed, we'll email you your pack code. Some payment methods (like Multibanco) can take up to one business day after you pay.",
+      "paymentFailedTitle": "Payment not completed",
+      "paymentFailedDescription": "We didn't receive the payment for this pack, so no code was issued. You can buy the pack again from the expert's page."
     },
     "expert": {
       "title": "Session Packs",

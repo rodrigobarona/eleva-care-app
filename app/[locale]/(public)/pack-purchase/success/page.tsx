@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
+import { canIssuePack } from '@/lib/payments/pack-issuance';
 import { Badge, CheckCircle, Gift, Mail, Package } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
@@ -71,14 +72,41 @@ async function getDetailsFromDatabase(sessionId: string): Promise<PurchaseDetail
   };
 }
 
-async function getDetailsFromStripeSession(sessionId: string): Promise<PurchaseDetails | null> {
+/** The pack checkout session with its PaymentIntent, or null if unavailable. */
+async function retrievePackCheckoutSession(
+  sessionId: string,
+): Promise<Stripe.Checkout.Session | null> {
   try {
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '', {
       apiVersion: STRIPE_CONFIG.API_VERSION as Stripe.LatestApiVersion,
     });
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    const session = await stripe.checkout.sessions.retrieve(sessionId, {
+      expand: ['payment_intent'],
+    });
+    return session.metadata?.type === 'pack_purchase' ? session : null;
+  } catch (error) {
+    console.error('Failed to retrieve Stripe session for pack success page:', error);
+    return null;
+  }
+}
 
-    if (session.payment_status !== 'paid' || session.metadata?.type !== 'pack_purchase') {
+type PackPaymentState = 'issued' | 'awaiting' | 'failed';
+
+/** Whether the pack is paid, still waiting for a delayed payment, or failed. */
+function getPackPaymentState(session: Stripe.Checkout.Session): PackPaymentState {
+  if (canIssuePack(session.payment_status)) return 'issued';
+  const paymentIntent = session.payment_intent;
+  const piStatus = paymentIntent && typeof paymentIntent !== 'string' ? paymentIntent.status : null;
+  // A delayed method (e.g. a Multibanco voucher) waits in requires_action /
+  // processing; anything else means the payment failed or expired.
+  return piStatus === 'requires_action' || piStatus === 'processing' ? 'awaiting' : 'failed';
+}
+
+async function getDetailsFromStripeSession(
+  session: Stripe.Checkout.Session,
+): Promise<PurchaseDetails | null> {
+  try {
+    if (!canIssuePack(session.payment_status) || !session.metadata) {
       return null;
     }
 
@@ -154,8 +182,19 @@ export default async function PackPurchaseSuccessPage({
     return <GenericSuccessPage locale={locale} />;
   }
 
-  const details =
-    (await getDetailsFromDatabase(session_id)) ?? (await getDetailsFromStripeSession(session_id));
+  let details = await getDetailsFromDatabase(session_id);
+
+  if (!details) {
+    // Not issued yet: ask Stripe once whether it is paid, still waiting for a
+    // delayed payment (e.g. Multibanco), or failed.
+    const checkoutSession = await retrievePackCheckoutSession(session_id);
+    if (checkoutSession) {
+      const state = getPackPaymentState(checkoutSession);
+      if (state === 'awaiting') return <PackPaymentStatusPage locale={locale} state="awaiting" />;
+      if (state === 'failed') return <PackPaymentStatusPage locale={locale} state="failed" />;
+      details = await getDetailsFromStripeSession(checkoutSession);
+    }
+  }
 
   if (!details) {
     return <GenericSuccessPage locale={locale} />;
@@ -169,7 +208,7 @@ export default async function PackPurchaseSuccessPage({
         : null;
 
   return (
-    <div className="bg-background min-h-[60vh] px-4 py-12 sm:px-6 lg:px-8">
+    <div className="min-h-[60vh] bg-background px-4 py-12 sm:px-6 lg:px-8">
       <ConfettiCelebration />
       <div className="mx-auto w-full max-w-4xl">
         {/* Success Header */}
@@ -177,10 +216,10 @@ export default async function PackPurchaseSuccessPage({
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
             <CheckCircle className="h-10 w-10 text-green-600" />
           </div>
-          <h1 className="text-foreground font-serif text-3xl font-light sm:text-4xl">
+          <h1 className="font-serif text-3xl font-light text-foreground sm:text-4xl">
             {t('title')}
           </h1>
-          <p className="text-muted-foreground mt-2 text-lg">
+          <p className="mt-2 text-lg text-muted-foreground">
             {t('descriptionPersonalized', {
               packName: details.packName,
               sessionsCount: details.sessionsCount,
@@ -222,17 +261,17 @@ export default async function PackPurchaseSuccessPage({
               <CardContent className="space-y-3">
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">{t('eventLabel')}</span>
-                  <span className="text-foreground font-medium">{details.eventName}</span>
+                  <span className="font-medium text-foreground">{details.eventName}</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">{t('expertLabel')}</span>
-                  <span className="text-foreground font-medium">{details.expertName}</span>
+                  <span className="font-medium text-foreground">{details.expertName}</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">
                     {t('sessionsIncluded', { count: details.sessionsCount })}
                   </span>
-                  <Badge className="text-eleva-primary h-5 w-5" />
+                  <Badge className="h-5 w-5 text-eleva-primary" />
                 </div>
                 {details.expiresAt && (
                   <div className="flex items-center justify-between text-sm">
@@ -249,19 +288,19 @@ export default async function PackPurchaseSuccessPage({
             </Card>
 
             {/* Promo Code Callout */}
-            <div className="border-eleva-primary/20 bg-eleva-primary/5 rounded-lg border p-5">
+            <div className="rounded-lg border border-eleva-primary/20 bg-eleva-primary/5 p-5">
               <div className="flex items-start gap-3">
-                <Gift className="text-eleva-primary mt-0.5 h-5 w-5 shrink-0" />
+                <Gift className="mt-0.5 h-5 w-5 shrink-0 text-eleva-primary" />
                 <div>
-                  <h3 className="text-foreground font-medium">{t('promoCodeTitle')}</h3>
-                  <p className="text-muted-foreground mt-1 text-sm">{t('promoCodeDescription')}</p>
+                  <h3 className="font-medium text-foreground">{t('promoCodeTitle')}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">{t('promoCodeDescription')}</p>
                 </div>
               </div>
             </div>
 
             {/* Email Notice */}
-            <div className="bg-muted/50 rounded-lg border p-4">
-              <div className="text-muted-foreground flex items-center gap-3 text-sm">
+            <div className="rounded-lg border bg-muted/50 p-4">
+              <div className="flex items-center gap-3 text-sm text-muted-foreground">
                 <Mail className="h-5 w-5 shrink-0" />
                 <span>{t('emailNoticePersonalized', { eventName: details.eventName })}</span>
               </div>
@@ -309,6 +348,43 @@ export default async function PackPurchaseSuccessPage({
   );
 }
 
+/** Shown while a delayed payment is pending, or after it failed/expired. */
+async function PackPaymentStatusPage({
+  locale,
+  state,
+}: {
+  locale: string;
+  state: 'awaiting' | 'failed';
+}) {
+  const t = await getTranslations({ locale, namespace: 'SessionPacks.success' });
+  const isAwaiting = state === 'awaiting';
+
+  return (
+    <div className="container flex min-h-[60vh] items-center justify-center py-16">
+      <div className="mx-auto max-w-lg text-center">
+        <div
+          className={`mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full ${
+            isAwaiting ? 'bg-amber-100' : 'bg-muted'
+          }`}
+        >
+          <Mail className={`h-8 w-8 ${isAwaiting ? 'text-amber-600' : 'text-muted-foreground'}`} />
+        </div>
+        <h1 className="text-2xl font-semibold text-foreground">
+          {isAwaiting ? t('pendingTitle') : t('paymentFailedTitle')}
+        </h1>
+        <p className="mt-2 text-muted-foreground">
+          {isAwaiting ? t('pendingDescription') : t('paymentFailedDescription')}
+        </p>
+        <div className="mt-6 flex flex-col gap-3">
+          <Button asChild variant="outline" className="w-full">
+            <Link href={`/${locale}`}>{t('browseExperts')}</Link>
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 async function GenericSuccessPage({ locale }: { locale: string }) {
   const t = await getTranslations({ locale, namespace: 'SessionPacks.success' });
 
@@ -319,12 +395,12 @@ async function GenericSuccessPage({ locale }: { locale: string }) {
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
             <CheckCircle className="h-8 w-8 text-green-600" />
           </div>
-          <h1 className="text-foreground text-2xl font-semibold">{t('title')}</h1>
-          <p className="text-muted-foreground mt-2">{t('description')}</p>
+          <h1 className="text-2xl font-semibold text-foreground">{t('title')}</h1>
+          <p className="mt-2 text-muted-foreground">{t('description')}</p>
         </div>
 
-        <div className="bg-muted/50 mb-6 rounded-lg border p-4">
-          <div className="text-muted-foreground flex items-center justify-center gap-2 text-sm">
+        <div className="mb-6 rounded-lg border bg-muted/50 p-4">
+          <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
             <Mail className="h-4 w-4 shrink-0" />
             <span>{t('emailNotice')}</span>
           </div>

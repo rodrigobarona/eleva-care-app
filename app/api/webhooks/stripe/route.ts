@@ -61,6 +61,7 @@ import type { StripeWebhookPayload } from '@/lib/integrations/novu/utils';
 import { stripe } from '@/lib/integrations/stripe';
 import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
+import { canIssuePack } from '@/lib/payments/pack-issuance';
 import { refundDoubleBooking } from '@/lib/payments/refunds';
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
 import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
@@ -75,6 +76,7 @@ import { z } from 'zod';
 
 import { handleIdentityVerificationUpdated } from './handlers/identity';
 import {
+  cancelPackPurchaseForUnpaidSession,
   handleChargeRefunded,
   handleDisputeCreated,
   handleDisputeUpdated,
@@ -444,6 +446,21 @@ function validateAndParseMetadata<T>(
   }
 }
 
+/** Unix time the pack was paid (its charge), or the session's creation time. */
+async function getPackPaidAtUnix(session: StripeCheckoutSession): Promise<number> {
+  const paymentIntentId =
+    typeof session.payment_intent === 'string'
+      ? session.payment_intent
+      : (session.payment_intent as Stripe.PaymentIntent | null)?.id;
+  if (!paymentIntentId) return session.created;
+
+  const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, {
+    expand: ['latest_charge'],
+  });
+  const charge = paymentIntent.latest_charge;
+  return charge && typeof charge !== 'string' ? charge.created : session.created;
+}
+
 async function handlePackPurchase(session: StripeCheckoutSession) {
   const metadata = session.metadata;
   if (!metadata?.packId || !metadata?.buyerEmail || !metadata?.sessionsCount) {
@@ -463,6 +480,18 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
 
   if (!Number.isFinite(sessionsCount) || sessionsCount < 1) {
     throw new Error(`Invalid sessionsCount in pack purchase metadata: ${metadata.sessionsCount}`);
+  }
+
+  // Only issue the pack (and its free-session code) once the money is in.
+  // A Multibanco voucher completes checkout as 'unpaid'; Stripe sends
+  // checkout.session.async_payment_succeeded (same handler) when it is paid,
+  // and nothing is issued if the voucher expires (async_payment_failed).
+  if (!canIssuePack(session.payment_status)) {
+    console.log('⏳ Pack purchase awaiting payment; code will be issued once paid:', {
+      sessionId: session.id,
+      paymentStatus: session.payment_status,
+    });
+    return { success: true, pendingPayment: true };
   }
   const safeExpirationDays =
     Number.isFinite(expirationDays) && expirationDays > 0 ? expirationDays : 180;
@@ -530,10 +559,12 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
       ? session.customer
       : (session.customer as Stripe.Customer | null)?.id;
 
-  // Use session.created (deterministic) instead of new Date() so that
-  // idempotent Stripe API calls produce identical parameters across webhook retries.
-  const sessionCreatedMs = session.created * 1000;
-  const expiresAt = new Date(sessionCreatedMs);
+  // Validity starts when the pack is paid: for a Multibanco voucher that can
+  // be days after checkout. Uses the charge's creation time (deterministic, so
+  // idempotent Stripe calls get identical parameters on webhook retries),
+  // falling back to the checkout session's creation time.
+  const paidAtMs = (await getPackPaidAtUnix(session)) * 1000;
+  const expiresAt = new Date(paidAtMs);
   expiresAt.setDate(expiresAt.getDate() + safeExpirationDays);
   const expiresAtUnix = Math.floor(expiresAt.getTime() / 1000);
 
@@ -1749,6 +1780,16 @@ export async function POST(request: NextRequest) {
 
             console.log('🧹 Cleaned up pending meeting and reservation for failed async payment:', {
               paymentIntentId: failedPaymentIntentId,
+            });
+          }
+
+          // A pack must not stay usable when its voucher was never paid (packs
+          // issued before payment by older code included).
+          if (failedSession.metadata?.type === 'pack_purchase') {
+            const cancelled = await cancelPackPurchaseForUnpaidSession(failedSession.id);
+            console.log('📦 Unpaid pack checkout closed:', {
+              sessionId: failedSession.id,
+              cancelledIssuedPack: cancelled,
             });
           }
 

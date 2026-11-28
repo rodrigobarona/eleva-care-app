@@ -563,7 +563,11 @@
       "step3Personalized": "Ingresa el código promocional al pagar para canjear una sesión gratuita",
       "bookSession": "Reservar {eventName}",
       "viewExpertProfile": "Ver Perfil de {expertName}",
-      "supportText": "¿Necesitas ayuda? Contacta a nuestro equipo de soporte."
+      "supportText": "¿Necesitas ayuda? Contacta a nuestro equipo de soporte.",
+      "pendingTitle": "Esperando tu pago",
+      "pendingDescription": "Tu pack está reservado. En cuanto se confirme tu pago, te enviaremos el código del pack por email. Algunos métodos de pago (como Multibanco) pueden tardar hasta un día hábil después del pago.",
+      "paymentFailedTitle": "Pago no completado",
+      "paymentFailedDescription": "No recibimos el pago de este pack, así que no se emitió ningún código. Puedes volver a comprar el pack desde la página del experto."
     },
     "expert": {
       "title": "Paquetes de Sesiones",
