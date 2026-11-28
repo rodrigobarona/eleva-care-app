@@ -25,8 +25,13 @@ import { sendEmail } from '@/lib/integrations/novu/email';
 import { elevaEmailService } from '@/lib/integrations/novu/email-service';
 import { stripe, withRetry } from '@/lib/integrations/stripe';
 import { createUserNotification } from '@/lib/notifications/core';
+import { PAID_BOOKING_RETRY_WINDOW_HOURS } from '@/lib/payments/booking-failure';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
-import { type BookingConflictType, refundConflictingBooking } from '@/lib/payments/refunds';
+import {
+  type BookingConflictType,
+  refundConflictingBooking,
+  refundUnfulfilledBooking,
+} from '@/lib/payments/refunds';
 import { findBlockedDateConflict } from '@/lib/utils/blocked-dates';
 import { extractLocaleFromPaymentIntent } from '@/lib/utils/locale';
 import { logAuditEvent } from '@/lib/utils/server/audit';
@@ -605,6 +610,67 @@ async function checkAppointmentConflict(
 }
 
 /**
+ * A Multibanco voucher was paid but no booking exists for it.
+ *
+ * The checkout handler re-runs on checkout.session.async_payment_succeeded
+ * and books (or refunds) the session, so first give it time: throw so Stripe
+ * redelivers this event. If there is still no booking once the retry window
+ * has passed since payment, refund in full (expert share and fee reversed)
+ * and tell the client, instead of keeping their money silently.
+ */
+export async function handlePaidVoucherWithoutBooking(
+  paymentIntent: Stripe.PaymentIntent,
+  latestCharge: Stripe.Charge | null,
+  meetingData: { expert: string; guest: string; guestName?: string; start: string },
+): Promise<void> {
+  const paidAt = new Date((latestCharge?.created ?? paymentIntent.created) * 1000);
+  const hoursSincePayment = (Date.now() - paidAt.getTime()) / (60 * 60 * 1000);
+
+  if (hoursSincePayment < PAID_BOOKING_RETRY_WINDOW_HOURS) {
+    throw new Error(
+      `Paid Multibanco payment ${paymentIntent.id} has no booking yet; retrying until the checkout handler books or refunds it`,
+    );
+  }
+
+  const { refund, alreadyRefunded } = await refundUnfulfilledBooking({
+    paymentIntentId: paymentIntent.id,
+    reason: 'requested_by_customer',
+    idempotencyKey: `paid-without-booking:${paymentIntent.id}`,
+    metadata: { booking_failure: 'no_booking_after_payment' },
+  });
+  console.error(`🚨 Paid Multibanco payment ${paymentIntent.id} had no booking; refunded`, {
+    refundId: refund.id,
+    alreadyRefunded,
+  });
+
+  if (alreadyRefunded || !meetingData.guest) return;
+
+  const expertUser = meetingData.expert
+    ? await db.query.UserTable.findFirst({
+        where: eq(UserTable.clerkUserId, meetingData.expert),
+        columns: { firstName: true, lastName: true },
+      })
+    : null;
+  const expertName = expertUser
+    ? `${expertUser.firstName || ''} ${expertUser.lastName || ''}`.trim() || 'Expert'
+    : 'Expert';
+
+  await notifyAppointmentConflict(
+    meetingData.guest,
+    meetingData.guestName || 'Guest',
+    expertName,
+    new Date(meetingData.start),
+    refund.amount,
+    paymentIntent.amount,
+    extractLocaleFromPaymentIntent(paymentIntent),
+    'unknown_conflict',
+    undefined,
+    undefined,
+    paymentIntent.id,
+  );
+}
+
+/**
  * Process full refund for appointment conflicts (customer-first policy v3.0:
  * 100% back to the client). The expert's share and Eleva's fee are reversed;
  * see `refundConflictingBooking` in lib/payments/refunds.ts.
@@ -1120,6 +1186,12 @@ export async function handlePaymentSucceeded(paymentIntent: Stripe.PaymentIntent
             console.warn(
               `❌ Fallback failed: No meeting found with eventId ${meetingData.id}, startTime ${meetingData.start}, guestEmail ${meetingData.guest}`,
             );
+            // A paid voucher with no booking (e.g. its slot was rejected while
+            // the voucher was open) must end in a booking or a refund.
+            if (isMultibancoPayment) {
+              await handlePaidVoucherWithoutBooking(paymentIntent, latestCharge, meetingData);
+              return;
+            }
           }
         }
       }
