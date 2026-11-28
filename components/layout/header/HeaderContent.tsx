@@ -5,14 +5,17 @@ import { Link, usePathname } from '@/lib/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 
+import { HeaderAuth } from './HeaderAuth';
+
 interface NavLinkProps {
   href: string;
   isScrolled: boolean;
   isRootPath: boolean;
+  className?: string;
   children: React.ReactNode;
 }
 
-const NavLink = ({ href, isScrolled, isRootPath, children }: NavLinkProps) => {
+const NavLink = ({ href, isScrolled, isRootPath, className = '', children }: NavLinkProps) => {
   const { scrollTo } = useSmoothScroll();
   const pathname = usePathname();
 
@@ -47,7 +50,7 @@ const NavLink = ({ href, isScrolled, isRootPath, children }: NavLinkProps) => {
       // @ts-expect-error - Allow hash-based navigation which isn't in the routing configuration
       href={href}
       onClick={handleClick}
-      className={`rounded-full px-4 py-1 text-sm font-medium transition-colors hover:bg-white/10 hover:text-sidebar-accent-foreground ${
+      className={`rounded-full px-3 py-1 text-center text-sm font-medium leading-tight sm:whitespace-nowrap sm:px-4 ${className} transition-colors hover:bg-white/10 hover:text-sidebar-accent-foreground ${
         isRootPath && !isScrolled ? 'text-white' : 'text-foreground'
       }`}
     >
@@ -133,13 +136,20 @@ export function HeaderContent() {
             variant={isRootPath && !isScrolled ? 'white' : 'default'}
           />
         </Link>
-        <nav className="ml-auto flex items-center gap-4 sm:gap-6">
+        <nav className="ml-auto flex items-center gap-1 sm:gap-6">
           <NavLink href="/#experts" isScrolled={isScrolled} isRootPath={isRootPath}>
             {t('findExpert')}
           </NavLink>
-          <NavLink href="/about" isScrolled={isScrolled} isRootPath={isRootPath}>
+          {/* Hidden on phones to make room for the sign-in button; also in the footer. */}
+          <NavLink
+            href="/about"
+            isScrolled={isScrolled}
+            isRootPath={isRootPath}
+            className="hidden sm:inline-flex"
+          >
             {t('mission')}
           </NavLink>
+          <HeaderAuth onDark={isRootPath && !isScrolled} />
         </nav>
       </div>
     </header>

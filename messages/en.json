@@ -5,7 +5,9 @@
   "language": "English",
   "Header": {
     "findExpert": "Find an Expert",
-    "mission": "Our Mission"
+    "mission": "Our Mission",
+    "signIn": "Sign in",
+    "dashboard": "Dashboard"
   },
   "metadata": {
     "title": "Connect with Expert Women's Health Specialists | Eleva Care",

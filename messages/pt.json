@@ -5,7 +5,9 @@
   "language": "Português (PT)",
   "Header": {
     "findExpert": "Encontrar um Especialista",
-    "mission": "A nossa Missão"
+    "mission": "A nossa Missão",
+    "signIn": "Entrar",
+    "dashboard": "Painel"
   },
   "metadata": {
     "title": "Cuidados especializados para Gravidez, Pós-parto e Saúde Sexual | Eleva Care",

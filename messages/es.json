@@ -5,7 +5,9 @@
   "language": "Español",
   "Header": {
     "findExpert": "Encontrar un Experto",
-    "mission": "Nuestra Misión"
+    "mission": "Nuestra Misión",
+    "signIn": "Iniciar sesión",
+    "dashboard": "Panel"
   },
   "metadata": {
     "title": "Cuidado experto para Embarazo, Posparto y Salud Sexual | Eleva Care",
