@@ -347,7 +347,7 @@ async function createDeferredCalendarEvent(
     // path — at this point the calendar event has succeeded and the meeting
     // is real; only the courtesy email is at risk.
     try {
-      const { triggerExpertAppointmentConfirmation } = await import('@/server/actions/meetings');
+      const { triggerExpertAppointmentConfirmation } = await import('@/server/meetings');
       await triggerExpertAppointmentConfirmation({
         meetingId: meeting.id,
         clerkUserId: meeting.clerkUserId,
@@ -2423,9 +2423,7 @@ export async function handlePaymentIntentCanceled(paymentIntent: Stripe.PaymentI
       // No matching reservation — the slot was already freed (e.g., by
       // a refund flow, the cleanup cron, or because this was a card
       // payment with no reservation in the first place).
-      console.log(
-        `No slot reservation to release for canceled PI ${paymentIntent.id}`,
-      );
+      console.log(`No slot reservation to release for canceled PI ${paymentIntent.id}`);
     }
   } catch (dbError) {
     // Same rationale as above — don't fail the webhook.
@@ -2451,4 +2449,3 @@ export async function handleDisputeUpdated(dispute: Stripe.Dispute) {
   // Intentionally minimal — the full lifecycle (refund handling, payout
   // recovery) is better managed manually based on `dispute.status`.
 }
-

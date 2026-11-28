@@ -61,8 +61,8 @@ import type { StripeWebhookPayload } from '@/lib/integrations/novu/utils';
 import { stripe } from '@/lib/integrations/stripe';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
-import { createMeeting } from '@/server/actions/meetings';
 import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
+import { createMeetingRecord } from '@/server/meetings';
 import { formatInTimeZone } from 'date-fns-tz';
 import { enUS, es, pt, ptBR } from 'date-fns/locale';
 import { and, eq, sql } from 'drizzle-orm';
@@ -907,7 +907,7 @@ async function handleCheckoutSession(session: StripeCheckoutSession) {
       configuredExpertAmount: paymentData ? Number.parseInt(paymentData.expert, 10) : null,
     });
 
-    const result = await createMeeting({
+    const result = await createMeetingRecord({
       eventId: meetingData.id,
       clerkUserId: meetingData.expert,
       startTime: new Date(meetingData.start),
