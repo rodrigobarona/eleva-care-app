@@ -447,13 +447,15 @@ export async function checkAppointmentConflict(
   /** Excluded from the overlap check so a retried webhook doesn't match its own meeting. */
   excludePaymentIntentId?: string,
   {
-    skipScheduleRules = false,
+    privateLinkCheckoutAt,
   }: {
     /**
-     * Private booking link: the expert deliberately offered this slot, so
-     * blocked dates and minimum notice don't apply (overlaps still do).
+     * Set for a private booking link: when its checkout was created. The
+     * expert deliberately offered this slot, so minimum notice and dates
+     * blocked BEFORE that moment don't apply. A slot that already started,
+     * dates blocked afterwards, and overlaps still count.
      */
-    skipScheduleRules?: boolean;
+    privateLinkCheckoutAt?: Date;
   } = {},
 ): Promise<{
   hasConflict: boolean;
@@ -485,11 +487,14 @@ export async function checkAppointmentConflict(
     // 🆕 PRIORITY 1: Check for BLOCKED DATES (Expert's responsibility - 100% refund)
     // Get all blocked dates for the expert (with their individual timezones)
     // Note: Each blocked date has its own timezone field that must be used for accurate detection
-    const blockedDates = skipScheduleRules
-      ? []
-      : await db.query.BlockedDatesTable.findMany({
-          where: eq(BlockedDatesTable.clerkUserId, expertId),
-        });
+    const allBlockedDates = await db.query.BlockedDatesTable.findMany({
+      where: eq(BlockedDatesTable.clerkUserId, expertId),
+    });
+    const blockedDates = privateLinkCheckoutAt
+      ? allBlockedDates.filter(
+          (blocked) => blocked.createdAt.getTime() > privateLinkCheckoutAt.getTime(),
+        )
+      : allBlockedDates;
 
     console.log(`🗓️  Checking ${blockedDates.length} blocked dates for expert ${expertId}`);
 
@@ -561,8 +566,13 @@ export async function checkAppointmentConflict(
 
     console.log('✅ No time range conflicts found');
 
-    if (skipScheduleRules) {
-      console.log(`✅ Private booking link: no overlap; schedule rules not applied`);
+    if (privateLinkCheckoutAt) {
+      // Even a private link can't book a session that has already started.
+      if (startTime.getTime() <= Date.now()) {
+        console.log(`⚠️ Private link session already started: ${startTime.toISOString()}`);
+        return { hasConflict: true, reason: 'minimum_notice_violation', minimumNoticeHours: 0 };
+      }
+      console.log(`✅ Private booking link: no overlap; minimum notice not applied`);
       return { hasConflict: false };
     }
 
@@ -621,9 +631,9 @@ export async function checkAppointmentConflict(
     // This helps operations teams detect systematic failures that might allow conflicting appointments
     // Example: await trackMetric('conflict_check_error', { expertId, eventId });
 
-    // In case of error, assume no conflict to avoid blocking legitimate payments
-    // Business decision: Prefer false negatives over false positives to maintain user experience
-    return { hasConflict: false };
+    // Never assume "no conflict" on an error (it could confirm a double
+    // booking): rethrow so the webhook fails and Stripe retries it.
+    throw error;
   }
 }
 
@@ -742,6 +752,43 @@ export async function notifyBookingRefund({
     undefined,
     paymentIntent.id,
   );
+}
+
+/**
+ * When this payment comes from a private booking link, the time its checkout
+ * was created; otherwise undefined. Decided the same way as the checkout
+ * handler: our own `privateLink` flag, or (for checkouts created before that
+ * flag existed) the link token on the Checkout Session, valid at checkout time.
+ */
+async function getPrivateLinkCheckoutTime(
+  paymentIntent: Stripe.PaymentIntent,
+  meetingData: { id: string; expert: string; start: string },
+): Promise<Date | undefined> {
+  if (paymentIntent.metadata?.privateLink === 'true') {
+    return new Date(paymentIntent.created * 1000);
+  }
+
+  const sessions = await stripe.checkout.sessions.list({
+    payment_intent: paymentIntent.id,
+    limit: 1,
+  });
+  const session = sessions.data[0];
+  if (!session) return undefined;
+
+  const checkoutAt = new Date(session.created * 1000);
+  if (session.metadata?.privateLink === 'true') return checkoutAt;
+
+  const { isValidPrivateBookingInvite } = await import('@/server/meetings');
+  const isPrivateLink = isValidPrivateBookingInvite(
+    session.metadata?.inviteToken,
+    {
+      eventId: meetingData.id,
+      clerkUserId: meetingData.expert,
+      startTime: new Date(meetingData.start),
+    },
+    { at: checkoutAt },
+  );
+  return isPrivateLink ? checkoutAt : undefined;
 }
 
 /**
@@ -1099,8 +1146,7 @@ export async function handlePaymentSucceeded(
           appointmentStart,
           meetingData.id,
           paymentIntent.id,
-          // Set by our checkout for a valid private booking link.
-          { skipScheduleRules: paymentIntent.metadata?.privateLink === 'true' },
+          { privateLinkCheckoutAt: await getPrivateLinkCheckoutTime(paymentIntent, meetingData) },
         );
 
         if (conflictResult.hasConflict) {

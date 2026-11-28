@@ -1017,25 +1017,28 @@ async function handleCheckoutSession(
       configuredExpertAmount: paymentData ? Number.parseInt(paymentData.expert, 10) : null,
     });
 
-    const result = await createMeetingRecord({
-      eventId: meetingData.id,
-      clerkUserId: meetingData.expert,
-      startTime: new Date(meetingData.start),
-      guestEmail: meetingData.guest,
-      guestName: getGuestName(meetingData),
-      guestPhone: meetingData.guestPhone,
-      guestNotes: meetingData.notes,
-      timezone: meetingData.timezone || 'UTC',
-      stripeSessionId: session.id,
-      stripePaymentIntentId: paymentIntentId, // 🔧 FIX: Store paymentIntentId for later lookup in payment_intent.succeeded
-      stripePaymentStatus: mapPaymentStatus(session.payment_status, session.id),
-      stripeAmount: resolvedAmounts.grossAmount || undefined,
-      stripeApplicationFeeAmount: resolvedAmounts.platformFeeAmount || undefined,
-      locale: meetingData.locale || 'en',
-      // Forwarded from the Checkout Session metadata so a private booking link
-      // can bypass schedule validation for deferred (e.g. Multibanco) payments.
-      inviteToken: session.metadata?.inviteToken || undefined,
-    });
+    const result = await createMeetingRecord(
+      {
+        eventId: meetingData.id,
+        clerkUserId: meetingData.expert,
+        startTime: new Date(meetingData.start),
+        guestEmail: meetingData.guest,
+        guestName: getGuestName(meetingData),
+        guestPhone: meetingData.guestPhone,
+        guestNotes: meetingData.notes,
+        timezone: meetingData.timezone || 'UTC',
+        stripeSessionId: session.id,
+        stripePaymentIntentId: paymentIntentId, // 🔧 FIX: Store paymentIntentId for later lookup in payment_intent.succeeded
+        stripePaymentStatus: mapPaymentStatus(session.payment_status, session.id),
+        stripeAmount: resolvedAmounts.grossAmount || undefined,
+        stripeApplicationFeeAmount: resolvedAmounts.platformFeeAmount || undefined,
+        locale: meetingData.locale || 'en',
+        // Forwarded from the Checkout Session metadata so a private booking link
+        // can bypass schedule validation for deferred (e.g. Multibanco) payments.
+        inviteToken: session.metadata?.inviteToken || undefined,
+      },
+      { inviteValidAt: new Date(session.created * 1000) },
+    );
 
     // Handle possible errors
     if (result.error) {

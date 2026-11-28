@@ -82,9 +82,11 @@ export type SlotValidationResult =
 export function isValidPrivateBookingInvite(
   inviteToken: string | undefined,
   { eventId, clerkUserId, startTime }: { eventId: string; clerkUserId: string; startTime: Date },
+  /** When the link must have been valid (default now; webhooks: checkout time). */
+  { at }: { at?: Date } = {},
 ): boolean {
   if (!inviteToken) return false;
-  const payload = verifyPrivateBookingToken(inviteToken);
+  const payload = verifyPrivateBookingToken(inviteToken, { at });
   return Boolean(
     payload &&
       payload.eventId === eventId &&
@@ -232,7 +234,15 @@ export async function validateBookingSlot({
  *
  * @throws Will not throw errors directly, but returns error information in the result object
  */
-export async function createMeetingRecord(unsafeData: z.infer<typeof meetingActionSchema>) {
+export async function createMeetingRecord(
+  unsafeData: z.infer<typeof meetingActionSchema>,
+  {
+    inviteValidAt,
+  }: {
+    /** Checkout creation time: the private link must have been valid then. */
+    inviteValidAt?: Date;
+  } = {},
+) {
   // NOTE: BotID protection is NOT needed here because this function is called by:
   // 1. Stripe webhooks (server-to-server, would be flagged as bot)
   // 2. Internal server actions (after payment is verified)
@@ -246,11 +256,11 @@ export async function createMeetingRecord(unsafeData: z.infer<typeof meetingActi
   // Private booking link: a valid token (matching this event, expert, and exact
   // slot) lets us bypass schedule/blocked-date/minimum-notice validation while
   // still honoring real double-booking and Google Calendar conflicts below.
-  const hasValidInvite = isValidPrivateBookingInvite(data.inviteToken, {
-    eventId: data.eventId,
-    clerkUserId: data.clerkUserId,
-    startTime: data.startTime,
-  });
+  const hasValidInvite = isValidPrivateBookingInvite(
+    data.inviteToken,
+    { eventId: data.eventId, clerkUserId: data.clerkUserId, startTime: data.startTime },
+    { at: inviteValidAt },
+  );
 
   try {
     // Step 2: Check for duplicate booking from the same user first

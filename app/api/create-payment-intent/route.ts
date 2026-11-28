@@ -1171,7 +1171,13 @@ export async function POST(request: NextRequest) {
         // ADD METADATA TO CHECKOUT SESSION (for webhook processing)
         // Carry the private booking token (if any) as a separate key so the
         // webhook can bypass schedule validation when creating the meeting.
-        metadata: inviteToken ? { ...sharedMetadata, inviteToken } : sharedMetadata,
+        metadata: inviteToken
+          ? {
+              ...sharedMetadata,
+              inviteToken,
+              ...(isPrivateLinkBooking ? { privateLink: 'true' } : {}),
+            }
+          : sharedMetadata,
         payment_intent_data: {
           application_fee_amount: platformFee,
           // Settlement merchant is the expert: their statement descriptor is
