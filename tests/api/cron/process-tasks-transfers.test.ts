@@ -17,8 +17,8 @@ jest.mock('@/drizzle/db', () => ({
     update: jest.fn(() => ({ set: jest.fn(() => ({ where: jest.fn() })) })),
   },
 }));
-jest.mock('@/lib/integrations/qstash/utils', () => ({
-  isVerifiedQStashRequest: jest.fn().mockResolvedValue(true),
+jest.mock('@/lib/integrations/qstash/cron-auth', () => ({
+  isAuthorizedCronRequest: jest.fn().mockResolvedValue(true),
 }));
 jest.mock('@/lib/integrations/stripe/transfer-utils', () => ({
   checkExistingTransfer: jest.fn(),

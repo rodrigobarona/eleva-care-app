@@ -15,11 +15,11 @@
  * - Reports to BetterStack heartbeat for monitoring
  *
  * ## Authentication
- * Supports multiple authentication methods (in priority order):
- * 1. QStash signature verification
- * 2. API key header (x-api-key)
- * 3. Upstash signature headers
- * 4. Legacy cron secret (x-cron-secret)
+ * Via `isAuthorizedCronRequest` (lib/integrations/qstash/cron-auth.ts):
+ * 1. API key header (x-api-key = CRON_API_KEY)
+ * 2. /api/qstash forwarder's internal verification token
+ * 3. QStash signature verified for this endpoint (header presence alone is rejected)
+ * 4. Legacy cron secret (x-cron-secret = CRON_SECRET)
  *
  * @example Response
  * ```json
@@ -45,7 +45,7 @@ import {
   sendHeartbeatSuccess,
 } from '@/lib/integrations/betterstack/heartbeat';
 import { triggerWorkflow } from '@/lib/integrations/novu';
-import { isVerifiedQStashRequest } from '@/lib/integrations/qstash/utils';
+import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
 import { format, toZonedTime } from 'date-fns-tz';
 import { and, eq, lt, or, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
@@ -62,53 +62,13 @@ export async function GET(request: NextRequest) {
     Object.fromEntries(request.headers.entries()),
   );
 
-  // Enhanced authentication with multiple fallbacks
-  // First try QStash verification
-  const verifiedQStash = await isVerifiedQStashRequest(request.headers);
-
-  // Check for API key as a fallback
-  const apiKey = request.headers.get('x-api-key');
-  const isValidApiKey = apiKey && apiKey === process.env.CRON_API_KEY;
-
-  // Check for Upstash signatures directly
-  const hasUpstashSignature =
-    request.headers.has('upstash-signature') || request.headers.has('x-upstash-signature');
-
-  // Check for Upstash user agent
-  const userAgent = request.headers.get('user-agent') || '';
-  const isUpstashUserAgent =
-    userAgent.toLowerCase().includes('upstash') || userAgent.toLowerCase().includes('qstash');
-
-  // Check for legacy cron secret
-  const cronSecret = request.headers.get('x-cron-secret');
-  const isValidCronSecret = cronSecret && cronSecret === process.env.CRON_SECRET;
-
-  // If in production, we can use a fallback mode for emergencies
-  const isProduction = process.env.NODE_ENV === 'production';
-  const allowFallback = process.env.ENABLE_CRON_FALLBACK === 'true';
-
-  // Allow the request if any authentication method succeeds
-  if (
-    verifiedQStash ||
-    isValidApiKey ||
-    isValidCronSecret ||
-    (hasUpstashSignature && isUpstashUserAgent) ||
-    (isProduction && allowFallback && isUpstashUserAgent)
-  ) {
-    console.log('🔓 Authentication successful for cleanup-expired-reservations');
-  } else {
+  // Auth: CRON_API_KEY, a verified QStash signature for this endpoint, or the
+  // /api/qstash internal token (see lib/integrations/qstash/cron-auth.ts).
+  if (!(await isAuthorizedCronRequest(request, { allowLegacyCronSecret: true }))) {
     console.error('❌ Unauthorized access attempt to cleanup-expired-reservations');
-    console.error('Authentication details:', {
-      verifiedQStash,
-      isValidApiKey,
-      isValidCronSecret,
-      hasUpstashSignature,
-      isUpstashUserAgent,
-      isProduction,
-      allowFallback,
-    });
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  console.log('🔓 Authentication successful for cleanup-expired-reservations');
 
   console.log('[CRON] Starting slot reservations cleanup (expired + duplicates)...');
 

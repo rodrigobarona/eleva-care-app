@@ -10,7 +10,7 @@ import {
   sendHeartbeatFailure,
   sendHeartbeatSuccess,
 } from '@/lib/integrations/betterstack/heartbeat';
-import { isVerifiedQStashRequest } from '@/lib/integrations/qstash/utils';
+import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
 import { createPayoutCompletedNotification } from '@/lib/notifications/payment';
 import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
@@ -83,29 +83,13 @@ export async function GET(request: Request) {
     Object.fromEntries(request.headers.entries()),
   );
 
-  // Enhanced authentication with multiple fallbacks
-  const verifiedQStash = await isVerifiedQStashRequest(request.headers);
-  const apiKey = request.headers.get('x-api-key');
-  const isValidApiKey = apiKey && apiKey === process.env.CRON_API_KEY;
-  const hasUpstashSignature =
-    request.headers.has('upstash-signature') || request.headers.has('x-upstash-signature');
-  const userAgent = request.headers.get('user-agent') || '';
-  const isUpstashUserAgent =
-    userAgent.toLowerCase().includes('upstash') || userAgent.toLowerCase().includes('qstash');
-  const isProduction = process.env.NODE_ENV === 'production';
-  const allowFallback = process.env.ENABLE_CRON_FALLBACK === 'true';
-
-  if (
-    verifiedQStash ||
-    isValidApiKey ||
-    (hasUpstashSignature && isUpstashUserAgent) ||
-    (isProduction && allowFallback && isUpstashUserAgent)
-  ) {
-    console.log('🔓 Authentication successful for process-pending-payouts');
-  } else {
+  // Auth: CRON_API_KEY, a verified QStash signature for this endpoint, or the
+  // /api/qstash internal token (see lib/integrations/qstash/cron-auth.ts).
+  if (!(await isAuthorizedCronRequest(request))) {
     console.error('❌ Unauthorized access attempt to process-pending-payouts');
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  console.log('🔓 Authentication successful for process-pending-payouts');
 
   const now = new Date();
   let databaseResults: PayoutResult[] = [];
