@@ -20,7 +20,7 @@ jest.mock('@/drizzle/db', () => ({
       UserTable: { findFirst: jest.fn() },
       EventTable: { findFirst: jest.fn() },
     },
-    update: jest.fn(() => ({ set: jest.fn(() => ({ where: jest.fn() })) })),
+    update: jest.fn(() => ({ set: (values: unknown) => mockSetTransfer(values) })),
   },
 }));
 
@@ -31,6 +31,7 @@ jest.mock('@/lib/integrations/betterstack/heartbeat', () => ({
   sendHeartbeatSuccess: jest.fn(),
   sendHeartbeatFailure: jest.fn(),
 }));
+const mockSetTransfer = jest.fn((_values: unknown) => ({ where: jest.fn() }));
 jest.mock('@/lib/notifications/payment', () => ({
   createPayoutCompletedNotification: jest.fn(),
   createPayoutFailedNotification: jest.fn(),
@@ -114,6 +115,35 @@ describe('process-expert-transfers cron', () => {
     expect(response.body.summary).toMatchObject({ successful: 1, failed: 0, skipped: 0 });
   });
 
+  it('fails a transfer at once when the payment was canceled, without notifying the expert', async () => {
+    findTransfers.mockResolvedValue([readyTransfer({ status: 'PENDING' })]);
+    mockRetrievePaymentIntent.mockResolvedValue({ status: 'canceled', latest_charge: null });
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { createPayoutFailedNotification } = jest.requireMock('@/lib/notifications/payment');
+
+    const response = await runCron();
+
+    expect(mockSetTransfer).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'FAILED', retryCount: 1 }),
+    );
+    expect(createPayoutFailedNotification).not.toHaveBeenCalled();
+    expect(response.body.summary).toMatchObject({ failed: 1, skipped: 0 });
+  });
+
+  it('keeps a READY row READY when a retryable error happens', async () => {
+    findTransfers.mockResolvedValue([readyTransfer()]);
+    mockRetrievePaymentIntent.mockRejectedValue(
+      Object.assign(new Error('Rate limited'), { code: 'rate_limit' }),
+    );
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    await runCron();
+
+    expect(mockSetTransfer).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'READY', retryCount: 1 }),
+    );
+  });
+
   it('skips an unpaid voucher without using a retry or marking it failed', async () => {
     findTransfers.mockResolvedValue([readyTransfer({ status: 'PENDING' })]);
     mockRetrievePaymentIntent.mockResolvedValue({ status: 'requires_action', latest_charge: null });
@@ -123,6 +153,7 @@ describe('process-expert-transfers cron', () => {
     expect(checkExisting).not.toHaveBeenCalled();
     expect(mockCreateTransfer).not.toHaveBeenCalled();
     expect(db.update).not.toHaveBeenCalled();
+    expect(mockSetTransfer).not.toHaveBeenCalled();
     expect(response.body.summary).toMatchObject({ successful: 0, failed: 0, skipped: 1 });
   });
 });

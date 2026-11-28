@@ -71,6 +71,14 @@ type SkippedResult = {
 
 type TransferResult = SuccessResult | ErrorResult | SkippedResult;
 
+/** The payment was canceled and will never settle: fail the transfer at once. */
+class PaymentCanceledError extends Error {
+  readonly code = 'payment_intent_canceled';
+  constructor(paymentIntentId: string) {
+    super(`PaymentIntent ${paymentIntentId} was canceled; nothing to transfer`);
+  }
+}
+
 function isSkipped(result: TransferResult): result is SkippedResult {
   return 'skipped' in result && result.skipped === true;
 }
@@ -254,9 +262,14 @@ export async function GET(request: Request) {
           // Retrieve the PaymentIntent to get the charge ID
           const paymentIntent = await stripe.paymentIntents.retrieve(transfer.paymentIntentId);
 
-          // Not paid yet (e.g. a Multibanco voucher still open): try again on
-          // a later run without using up a retry or marking it failed.
-          if (paymentIntent.status !== 'succeeded') {
+          // Canceled payment: it will never settle, close the row now.
+          if (paymentIntent.status === 'canceled') {
+            throw new PaymentCanceledError(transfer.paymentIntentId);
+          }
+
+          // Still open (e.g. a Multibanco voucher not paid yet): try again on a
+          // later run without using up a retry or marking it failed.
+          if (paymentIntent.status === 'requires_action' || paymentIntent.status === 'processing') {
             console.log(
               `⏳ Transfer ${transfer.id} skipped: payment ${transfer.paymentIntentId} is ${paymentIntent.status}`,
             );
@@ -358,10 +371,12 @@ export async function GET(request: Request) {
           const stripeError = error as Stripe.errors.StripeError;
           // Increment retry count, with maximum retry limit
           const newRetryCount = (transfer.retryCount || 0) + 1;
+          // Retries keep the row's own state (READY = payment confirmed,
+          // APPROVED = manually approved); canceled payments fail at once.
           const newStatus =
-            newRetryCount >= MAX_RETRY_COUNT
+            error instanceof PaymentCanceledError || newRetryCount >= MAX_RETRY_COUNT
               ? PAYMENT_TRANSFER_STATUS_FAILED
-              : PAYMENT_TRANSFER_STATUS_PENDING;
+              : transfer.status;
 
           // Update the transfer record with the error and increment retry count
           await db
@@ -375,8 +390,12 @@ export async function GET(request: Request) {
             })
             .where(eq(PaymentTransferTable.id, transfer.id));
 
-          // If we've reached the max retry count, send a notification to the expert
-          if (newStatus === PAYMENT_TRANSFER_STATUS_FAILED) {
+          // If we've reached the max retry count, send a notification to the
+          // expert (not for a canceled client payment: nothing was earned).
+          if (
+            newStatus === PAYMENT_TRANSFER_STATUS_FAILED &&
+            !(error instanceof PaymentCanceledError)
+          ) {
             try {
               await createPayoutFailedNotification({
                 userId: transfer.expertClerkUserId,

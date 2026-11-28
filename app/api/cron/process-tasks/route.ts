@@ -55,6 +55,14 @@ type SkippedResult = {
 
 type TransferResult = SuccessResult | ErrorResult | SkippedResult;
 
+/** The payment was canceled and will never settle: fail the transfer at once. */
+class PaymentCanceledError extends Error {
+  readonly code = 'payment_intent_canceled';
+  constructor(paymentIntentId: string) {
+    super(`PaymentIntent ${paymentIntentId} was canceled; nothing to transfer`);
+  }
+}
+
 function isSkipped(result: TransferResult): result is SkippedResult {
   return 'skipped' in result && result.skipped === true;
 }
@@ -122,13 +130,11 @@ export async function GET(request: Request) {
       where: and(
         or(
           // Regular time-based transfers
-          // READY = payment confirmed by payment_intent.succeeded; it follows
-          // the same schedule as PENDING (it used to be skipped forever).
+          // READY rows (payment confirmed) are handled only by
+          // process-expert-transfers, which applies the payout-delay and
+          // complaint-window checks.
           and(
-            or(
-              eq(PaymentTransferTable.status, 'PENDING'),
-              eq(PaymentTransferTable.status, 'READY'),
-            ),
+            eq(PaymentTransferTable.status, 'PENDING'),
             lte(PaymentTransferTable.scheduledTransferTime, now),
             eq(PaymentTransferTable.requiresApproval, false),
           ),
@@ -150,9 +156,14 @@ export async function GET(request: Request) {
           // Retrieve the PaymentIntent to get the charge ID
           const paymentIntent = await stripe.paymentIntents.retrieve(transfer.paymentIntentId);
 
-          // Not paid yet (e.g. a Multibanco voucher still open): try again on
-          // a later run without using up a retry or marking it failed.
-          if (paymentIntent.status !== 'succeeded') {
+          // Canceled payment: it will never settle, close the row now.
+          if (paymentIntent.status === 'canceled') {
+            throw new PaymentCanceledError(transfer.paymentIntentId);
+          }
+
+          // Still open (e.g. a Multibanco voucher not paid yet): try again on a
+          // later run without using up a retry or marking it failed.
+          if (paymentIntent.status === 'requires_action' || paymentIntent.status === 'processing') {
             console.log(
               `⏳ Transfer ${transfer.id} skipped: payment ${transfer.paymentIntentId} is ${paymentIntent.status}`,
             );
@@ -236,7 +247,12 @@ export async function GET(request: Request) {
 
           const stripeError = error as Stripe.errors.StripeError;
           const newRetryCount = (transfer.retryCount || 0) + 1;
-          const newStatus = newRetryCount >= MAX_RETRY_COUNT ? 'FAILED' : 'PENDING';
+          // Retries keep the row's own state (APPROVED = manually approved);
+          // canceled payments fail at once.
+          const newStatus =
+            error instanceof PaymentCanceledError || newRetryCount >= MAX_RETRY_COUNT
+              ? 'FAILED'
+              : transfer.status;
 
           // Update the transfer record with the error and increment retry count
           await db
