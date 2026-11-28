@@ -27,6 +27,7 @@ import { stripe, withRetry } from '@/lib/integrations/stripe';
 import { createUserNotification } from '@/lib/notifications/core';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
 import { type BookingConflictType, refundConflictingBooking } from '@/lib/payments/refunds';
+import { findBlockedDateConflict } from '@/lib/utils/blocked-dates';
 import { extractLocaleFromPaymentIntent } from '@/lib/utils/locale';
 import { logAuditEvent } from '@/lib/utils/server/audit';
 import { format, toZonedTime } from 'date-fns-tz';
@@ -475,46 +476,23 @@ async function checkAppointmentConflict(
 
     console.log(`🗓️  Checking ${blockedDates.length} blocked dates for expert ${expertId}`);
 
-    // Check if appointment falls on any blocked date in that date's specific timezone
-    for (const blockedDate of blockedDates) {
-      // Format both the appointment start and end times in the blocked date's timezone
-      const appointmentDateInBlockedTz = format(startTime, 'yyyy-MM-dd', {
-        timeZone: blockedDate.timezone,
-      });
-
-      const appointmentEndDateInBlockedTz = format(endTime, 'yyyy-MM-dd', {
-        timeZone: blockedDate.timezone,
-      });
-
-      // Check if the appointment conflicts with the blocked date:
-      // 1. Start date matches blocked date, OR
-      // 2. End date matches blocked date, OR
-      // 3. Appointment spans the blocked date (start and end dates differ, and either matches)
-      const startDateMatches = appointmentDateInBlockedTz === blockedDate.date;
-      const endDateMatches = appointmentEndDateInBlockedTz === blockedDate.date;
-      const spansBlockedDate =
-        appointmentDateInBlockedTz !== appointmentEndDateInBlockedTz &&
-        (startDateMatches || endDateMatches);
-
-      if (startDateMatches || endDateMatches || spansBlockedDate) {
-        console.log(
-          `🚫 BLOCKED DATE CONFLICT DETECTED!`,
-          `\n  - Appointment time (UTC): ${startTime.toISOString()} - ${endTime.toISOString()}`,
-          `\n  - Appointment start date in blocked timezone: ${appointmentDateInBlockedTz}`,
-          `\n  - Appointment end date in blocked timezone: ${appointmentEndDateInBlockedTz}`,
-          `\n  - Blocked date: ${blockedDate.date}`,
-          `\n  - Blocked date timezone: ${blockedDate.timezone}`,
-          `\n  - Expert: ${expertId}`,
-          `\n  - Reason: ${blockedDate.reason || 'Not specified'}`,
-          `\n  - Blocked ID: ${blockedDate.id}`,
-          `\n  - ⚠️  This warrants 100% refund - expert blocked after booking`,
-        );
-        return {
-          hasConflict: true,
-          reason: 'expert_blocked_date',
-          blockedDateReason: blockedDate.reason || undefined,
-        };
-      }
+    // Check if appointment falls on any blocked date, in that date's own timezone
+    const blockedDate = findBlockedDateConflict(startTime, endTime, blockedDates);
+    if (blockedDate) {
+      console.log(
+        `🚫 BLOCKED DATE CONFLICT DETECTED!`,
+        `\n  - Appointment time (UTC): ${startTime.toISOString()} - ${endTime.toISOString()}`,
+        `\n  - Blocked date: ${blockedDate.date} (${blockedDate.timezone})`,
+        `\n  - Expert: ${expertId}`,
+        `\n  - Reason: ${blockedDate.reason || 'Not specified'}`,
+        `\n  - Blocked ID: ${blockedDate.id}`,
+        `\n  - ⚠️  This warrants 100% refund - expert blocked after booking`,
+      );
+      return {
+        hasConflict: true,
+        reason: 'expert_blocked_date',
+        blockedDateReason: blockedDate.reason || undefined,
+      };
     }
 
     console.log(

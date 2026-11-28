@@ -1,13 +1,15 @@
 import { db } from '@/drizzle/db';
 import { MeetingTable } from '@/drizzle/schema';
+import { DEFAULT_BOOKING_WINDOW_DAYS, DEFAULT_MINIMUM_NOTICE } from '@/lib/constants/scheduling';
 import { triggerWorkflow } from '@/lib/integrations/novu';
+import { findBlockedDateConflict } from '@/lib/utils/blocked-dates';
 import { logAuditEvent } from '@/lib/utils/server/audit';
 import { hasTimedCalendarConflict } from '@/lib/utils/server/calendar-conflicts';
 import { verifyPrivateBookingToken } from '@/lib/utils/server/private-booking-token';
 import { getValidTimesFromSchedule } from '@/lib/utils/server/scheduling';
 import { meetingActionSchema } from '@/schema/meetings';
 import GoogleCalendarService, { createCalendarEvent } from '@/server/googleCalendar';
-import { addMinutes } from 'date-fns';
+import { addDays, addMinutes } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
 import { headers } from 'next/headers';
 import 'server-only';
@@ -22,6 +24,142 @@ import type { z } from 'zod';
  * `server/actions/meetings.ts`, which refuses paid events and strips payment
  * fields before calling {@link createMeetingRecord}.
  */
+
+type SlotEvent = {
+  id: string;
+  clerkUserId: string;
+  durationInMinutes: number;
+  isActive: boolean;
+};
+
+export type SlotValidationResult =
+  | { valid: true }
+  | {
+      valid: false;
+      reason:
+        | 'event_inactive'
+        | 'calendar_conflict'
+        | 'outside_schedule'
+        | 'blocked_date'
+        | 'outside_booking_window'
+        /** The expert's calendar couldn't be checked (Google error); retryable. */
+        | 'availability_unavailable';
+    };
+
+/**
+ * Whether a private booking token is valid for exactly this event, expert
+ * and start time.
+ */
+export function isValidPrivateBookingInvite(
+  inviteToken: string | undefined,
+  { eventId, clerkUserId, startTime }: { eventId: string; clerkUserId: string; startTime: Date },
+): boolean {
+  if (!inviteToken) return false;
+  const payload = verifyPrivateBookingToken(inviteToken);
+  return Boolean(
+    payload &&
+      payload.eventId === eventId &&
+      payload.clerkUserId === clerkUserId &&
+      new Date(payload.startTime).getTime() === startTime.getTime(),
+  );
+}
+
+/**
+ * Server-side check that a slot can be booked (used before paid checkout and
+ * before creating free bookings; never trust the browser's slot list).
+ *
+ * - Private booking link: only real conflicts count (the expert's calendar,
+ *   which includes their other bookings); schedule rules are bypassed.
+ * - Otherwise: the event must be active and the slot must be a valid time in
+ *   the expert's schedule (weekly availability, minimum notice, buffers,
+ *   calendar conflicts, active reservations of other guests), not on a
+ *   blocked date, and within the booking window.
+ */
+export async function validateBookingSlot({
+  event,
+  startTime,
+  guestEmail,
+  hasValidInvite,
+}: {
+  event: SlotEvent;
+  startTime: Date;
+  guestEmail: string;
+  hasValidInvite: boolean;
+}): Promise<SlotValidationResult> {
+  const endTime = addMinutes(startTime, event.durationInMinutes);
+
+  if (hasValidInvite) {
+    try {
+      const hasConflict = await hasTimedCalendarConflict(event.clerkUserId, startTime, endTime);
+      return hasConflict ? { valid: false, reason: 'calendar_conflict' } : { valid: true };
+    } catch (error) {
+      console.error('Could not check the expert calendar for a private link booking:', error);
+      return { valid: false, reason: 'availability_unavailable' };
+    }
+  }
+
+  if (!event.isActive) return { valid: false, reason: 'event_inactive' };
+
+  const [blockedDates, settings] = await Promise.all([
+    db.query.BlockedDatesTable.findMany({
+      where: (fields, { eq }) => eq(fields.clerkUserId, event.clerkUserId),
+      columns: { date: true, timezone: true },
+    }),
+    db.query.schedulingSettings.findFirst({
+      where: (fields, { eq }) => eq(fields.userId, event.clerkUserId),
+      columns: {
+        minimumNotice: true,
+        bookingWindowDays: true,
+        beforeEventBuffer: true,
+        afterEventBuffer: true,
+      },
+    }),
+  ]);
+
+  if (findBlockedDateConflict(startTime, endTime, blockedDates)) {
+    return { valid: false, reason: 'blocked_date' };
+  }
+
+  // Same window the booking page offers (minimum notice + booking window),
+  // with one day of slack for timezone differences.
+  const minimumNotice = settings?.minimumNotice ?? DEFAULT_MINIMUM_NOTICE;
+  const bookingWindowDays = settings?.bookingWindowDays ?? DEFAULT_BOOKING_WINDOW_DAYS;
+  const latestStart = addDays(addMinutes(new Date(), minimumNotice), bookingWindowDays + 1);
+  if (startTime > latestStart) return { valid: false, reason: 'outside_booking_window' };
+
+  // Busy times across the buffered window (the schedule check rejects a
+  // slot whose before/after buffer touches another event).
+  const beforeBuffer = settings?.beforeEventBuffer ?? 15;
+  const afterBuffer = settings?.afterEventBuffer ?? 15;
+  let calendarEvents: Array<{ start: Date; end: Date }>;
+  try {
+    const calendarService = GoogleCalendarService.getInstance();
+    calendarEvents = await calendarService.getCalendarEventTimes(event.clerkUserId, {
+      start: addMinutes(startTime, -beforeBuffer),
+      end: addMinutes(endTime, afterBuffer),
+    });
+  } catch (error) {
+    console.error('Could not check the expert calendar for a booking:', error);
+    return { valid: false, reason: 'availability_unavailable' };
+  }
+
+  const validTimes = await getValidTimesFromSchedule(
+    [startTime],
+    event,
+    calendarEvents,
+    guestEmail,
+    {
+      settings: settings
+        ? {
+            minimumNotice: settings.minimumNotice,
+            beforeEventBuffer: settings.beforeEventBuffer,
+            afterEventBuffer: settings.afterEventBuffer,
+          }
+        : null,
+    },
+  );
+  return validTimes.length > 0 ? { valid: true } : { valid: false, reason: 'outside_schedule' };
+}
 
 /**
  * Creates a new meeting between an expert and a guest (trusted callers only).
@@ -79,13 +217,11 @@ export async function createMeetingRecord(unsafeData: z.infer<typeof meetingActi
   // Private booking link: a valid token (matching this event, expert, and exact
   // slot) lets us bypass schedule/blocked-date/minimum-notice validation while
   // still honoring real double-booking and Google Calendar conflicts below.
-  const invitePayload = data.inviteToken ? verifyPrivateBookingToken(data.inviteToken) : null;
-  const hasValidInvite = Boolean(
-    invitePayload &&
-      invitePayload.eventId === data.eventId &&
-      invitePayload.clerkUserId === data.clerkUserId &&
-      new Date(invitePayload.startTime).getTime() === data.startTime.getTime(),
-  );
+  const hasValidInvite = isValidPrivateBookingInvite(data.inviteToken, {
+    eventId: data.eventId,
+    clerkUserId: data.clerkUserId,
+    startTime: data.startTime,
+  });
 
   try {
     // Step 2: Check for duplicate booking from the same user first
@@ -198,44 +334,29 @@ export async function createMeetingRecord(unsafeData: z.infer<typeof meetingActi
     const isAlreadyPaid = data.stripePaymentStatus === 'succeeded';
     const shouldSkipTimeValidation = isAlreadyPaid && data.stripeSessionId;
 
-    if (hasValidInvite && !shouldSkipTimeValidation) {
-      // Private booking link: skip schedule/blocked-date/minimum-notice checks
-      // but still reject if the slot conflicts with an existing Google Calendar
-      // event (which includes the expert's other booked meetings).
-      console.log('🔗 Validating private booking link slot (schedule bypass)...');
-
-      const endTime = addMinutes(startTimeUTC, event.durationInMinutes);
-      const hasConflict = await hasTimedCalendarConflict(event.clerkUserId, startTimeUTC, endTime);
-      if (hasConflict) {
-        console.error('❌ Private booking link slot conflicts with calendar:', {
-          requestedTime: startTimeUTC,
-          eventId: data.eventId,
-          guestEmail: data.guestEmail,
-        });
-        return { error: true, code: 'INVALID_TIME_SLOT' };
-      }
-
-      console.log('✅ Private booking link slot is free');
-    } else if (!shouldSkipTimeValidation) {
+    if (!shouldSkipTimeValidation) {
       console.log('⏰ Validating time slot availability...');
-
-      // Get calendar events for the time slot
-      const calendarService = GoogleCalendarService.getInstance();
-      const calendarEvents = await calendarService.getCalendarEventTimes(event.clerkUserId, {
-        start: startTimeUTC,
-        end: addMinutes(startTimeUTC, event.durationInMinutes),
+      const slotCheck = await validateBookingSlot({
+        event,
+        startTime: startTimeUTC,
+        guestEmail: data.guestEmail,
+        hasValidInvite,
       });
-
-      const validTimes = await getValidTimesFromSchedule([startTimeUTC], event, calendarEvents);
-      if (validTimes.length === 0) {
+      if (!slotCheck.valid) {
         console.error('❌ Time slot validation failed:', {
           requestedTime: startTimeUTC,
           eventId: data.eventId,
           guestEmail: data.guestEmail,
+          reason: slotCheck.reason,
         });
-        return { error: true, code: 'INVALID_TIME_SLOT' };
+        return {
+          error: true,
+          code:
+            slotCheck.reason === 'availability_unavailable'
+              ? 'AVAILABILITY_UNAVAILABLE'
+              : 'INVALID_TIME_SLOT',
+        };
       }
-
       console.log('✅ Time slot is valid');
     } else {
       console.log('⏭️ Skipping time slot validation (payment already succeeded):', {
