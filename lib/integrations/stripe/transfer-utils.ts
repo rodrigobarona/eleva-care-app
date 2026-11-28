@@ -1,6 +1,9 @@
 import { db } from '@/drizzle/db';
 import { PaymentTransferTable } from '@/drizzle/schema';
-import { PAYMENT_TRANSFER_STATUS_COMPLETED } from '@/lib/constants/payment-transfers';
+import {
+  PAYMENT_TRANSFER_STATUS_COMPLETED,
+  PAYMENT_TRANSFER_STATUS_REFUNDED,
+} from '@/lib/constants/payment-transfers';
 import { eq } from 'drizzle-orm';
 import Stripe from 'stripe';
 
@@ -39,15 +42,23 @@ export async function checkExistingTransfer(
     const existingTransferId =
       typeof charge.transfer === 'string' ? charge.transfer : charge.transfer.id;
 
+    // A transfer reversed by a refund (reverse_transfer) no longer holds the
+    // expert's money: record it as refunded, never as completed/paid.
+    const isFullyReversed =
+      typeof charge.transfer !== 'string' && Boolean(charge.transfer.reversed);
+    const status = isFullyReversed
+      ? PAYMENT_TRANSFER_STATUS_REFUNDED
+      : PAYMENT_TRANSFER_STATUS_COMPLETED;
+
     console.log(
-      `⚠️ Transfer ${existingTransferId} already exists for charge ${chargeId} (destination charge), skipping creation`,
+      `⚠️ Transfer ${existingTransferId} already exists for charge ${chargeId} (destination charge${isFullyReversed ? ', fully reversed' : ''}), skipping creation`,
     );
 
     // Update our database record with the existing transfer ID
     await db
       .update(PaymentTransferTable)
       .set({
-        status: PAYMENT_TRANSFER_STATUS_COMPLETED,
+        status,
         transferId: existingTransferId,
         updated: new Date(),
       })

@@ -2,26 +2,69 @@ import { stripe } from '@/lib/integrations/stripe';
 import type Stripe from 'stripe';
 
 /**
- * Refund parameters for a booking that could not happen (conflict, double
- * booking, failed meeting creation).
+ * Refunds for bookings that could not become a session (calendar conflict,
+ * blocked date, double booking).
  *
  * Bookings are Stripe destination charges: at payment time Stripe moves the
  * expert's share to their Connect account and keeps Eleva's application fee.
  * A plain refund would be paid entirely from Eleva's balance while the expert
- * kept their share. For a session that never takes place we undo both:
+ * kept their share, so by default we undo both:
  * - `reverse_transfer` takes the expert's share back from their account;
  * - `refund_application_fee` gives up Eleva's fee for that booking.
- * Eleva only absorbs Stripe's own processing cost.
+ *
+ * If Stripe can't take the share back (e.g. the expert's balance is too low or
+ * their account is restricted), the client is still refunded from Eleva's
+ * balance and the failure is logged for follow-up: the client must never be
+ * left without their money because of an expert-side problem.
  */
 export const UNFULFILLED_BOOKING_REFUND_PARAMS = {
   reverse_transfer: true,
   refund_application_fee: true,
 } as const satisfies Partial<Stripe.RefundCreateParams>;
 
+export type UnfulfilledBookingRefundResult = {
+  refund: Stripe.Refund;
+  /** The charge was already fully refunded; no new refund was created. */
+  alreadyRefunded: boolean;
+  /** False when Eleva had to cover the refund because the reversal failed. */
+  reversedExpertShare: boolean;
+};
+
 /**
- * Fully refunds a booking payment that could not become a session, reversing
- * the expert transfer and the platform fee (see above). Idempotent per
- * `idempotencyKey`, so webhook retries never create a second refund.
+ * Returns the most recent live refund when the PaymentIntent's charge is
+ * already fully refunded, or null when money is still owed to the client.
+ */
+async function findCompletedRefund(paymentIntentId: string): Promise<Stripe.Refund | null> {
+  const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, {
+    expand: ['latest_charge'],
+  });
+  const charge = paymentIntent.latest_charge;
+  if (!charge || typeof charge === 'string' || !charge.refunded) return null;
+
+  const refunds = await stripe.refunds.list({ payment_intent: paymentIntentId, limit: 10 });
+  return (
+    refunds.data.find((refund) => refund.status === 'succeeded' || refund.status === 'pending') ??
+    refunds.data[0] ??
+    null
+  );
+}
+
+/** Stripe error code, read structurally (works for any Stripe SDK error). */
+function stripeErrorCode(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'string' ? code : undefined;
+}
+
+/**
+ * Fully refunds a booking payment that could not become a session.
+ *
+ * - Already fully refunded → returns the existing refund (safe on retries).
+ * - Otherwise refunds whatever is still unrefunded, reversing the expert
+ *   transfer and the platform fee.
+ * - If that fails for any other reason, refunds from Eleva's balance instead.
+ *
+ * Throws only when both refund attempts fail, so the webhook can be retried.
  */
 export async function refundUnfulfilledBooking({
   paymentIntentId,
@@ -33,14 +76,89 @@ export async function refundUnfulfilledBooking({
   reason: Stripe.RefundCreateParams.Reason;
   metadata?: Stripe.MetadataParam;
   idempotencyKey: string;
-}): Promise<Stripe.Refund> {
-  return stripe.refunds.create(
-    {
-      payment_intent: paymentIntentId,
+}): Promise<UnfulfilledBookingRefundResult> {
+  const existing = await findCompletedRefund(paymentIntentId);
+  if (existing) {
+    console.log(`ℹ️ PaymentIntent ${paymentIntentId} is already fully refunded (${existing.id})`);
+    return { refund: existing, alreadyRefunded: true, reversedExpertShare: true };
+  }
+
+  try {
+    const refund = await stripe.refunds.create(
+      {
+        payment_intent: paymentIntentId,
+        reason,
+        ...UNFULFILLED_BOOKING_REFUND_PARAMS,
+        ...(metadata ? { metadata } : {}),
+      },
+      { idempotencyKey },
+    );
+    return { refund, alreadyRefunded: false, reversedExpertShare: true };
+  } catch (error) {
+    if (stripeErrorCode(error) === 'charge_already_refunded') {
+      const refund = await findCompletedRefund(paymentIntentId);
+      if (refund) return { refund, alreadyRefunded: true, reversedExpertShare: true };
+    }
+
+    console.error(
+      `🚨 Could not reverse the expert share for ${paymentIntentId}; refunding the client from Eleva's balance instead. Recover the expert share manually.`,
+      {
+        error: error instanceof Error ? error.message : error,
+        code: stripeErrorCode(error),
+      },
+    );
+
+    const refund = await stripe.refunds.create(
+      {
+        payment_intent: paymentIntentId,
+        reason,
+        metadata: { ...(metadata ?? {}), expert_share_reversal: 'failed_platform_covered' },
+      },
+      { idempotencyKey: `${idempotencyKey}:platform` },
+    );
+    return { refund, alreadyRefunded: false, reversedExpertShare: false };
+  }
+}
+
+export type BookingConflictType =
+  | 'expert_blocked_date'
+  | 'time_range_overlap'
+  | 'minimum_notice_violation'
+  | 'unknown_conflict';
+
+/**
+ * Full refund for a late (Multibanco) payment whose slot is no longer
+ * available. Customer-first policy v3.0: 100% back, no fees for the client.
+ */
+export function refundConflictingBooking({
+  paymentIntent,
+  reason,
+  conflictType,
+}: {
+  paymentIntent: Pick<Stripe.PaymentIntent, 'id' | 'amount'>;
+  reason: string;
+  conflictType: BookingConflictType;
+}) {
+  return refundUnfulfilledBooking({
+    paymentIntentId: paymentIntent.id,
+    reason: 'requested_by_customer',
+    // One conflict refund per payment, whatever the conflict type on a retry.
+    idempotencyKey: `conflict-refund:${paymentIntent.id}`,
+    metadata: {
       reason,
-      ...UNFULFILLED_BOOKING_REFUND_PARAMS,
-      ...(metadata ? { metadata } : {}),
+      conflict_type: conflictType,
+      original_amount: paymentIntent.amount.toString(),
+      refund_percentage: '100',
+      policy_version: '3.0',
     },
-    { idempotencyKey },
-  );
+  });
+}
+
+/** Full refund for a paid checkout whose slot was taken by someone else. */
+export function refundDoubleBooking(paymentIntentId: string) {
+  return refundUnfulfilledBooking({
+    paymentIntentId,
+    reason: 'duplicate',
+    idempotencyKey: `double-booking-refund:${paymentIntentId}`,
+  });
 }

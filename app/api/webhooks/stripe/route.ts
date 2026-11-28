@@ -60,7 +60,7 @@ import {
 import type { StripeWebhookPayload } from '@/lib/integrations/novu/utils';
 import { stripe } from '@/lib/integrations/stripe';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
-import { refundUnfulfilledBooking } from '@/lib/payments/refunds';
+import { refundDoubleBooking } from '@/lib/payments/refunds';
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
 import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
 import { createMeetingRecord } from '@/server/meetings';
@@ -1113,23 +1113,16 @@ async function handleCheckoutSession(session: StripeCheckoutSession) {
 }
 
 async function handleDoubleBookingRefund(paymentIntentId: string) {
-  // Check if a refund already exists
-  const existing = await stripe.refunds.list({
-    payment_intent: paymentIntentId,
-    limit: 1,
-  });
-
-  if (existing.data.length === 0) {
-    console.log('Initiating refund for double booking:', paymentIntentId);
-    // Also reverses the expert's share and Eleva's fee (no session happens).
-    await refundUnfulfilledBooking({
-      paymentIntentId,
-      reason: 'duplicate',
-      idempotencyKey: `double-booking-refund:${paymentIntentId}`,
-    });
-  } else {
-    console.log('Refund already exists for payment intent:', paymentIntentId);
-  }
+  // Refunds whatever is still unrefunded (no-op if already fully refunded) and
+  // reverses the expert's share and Eleva's fee: no session happens.
+  console.log('Initiating refund for double booking:', paymentIntentId);
+  const { refund, alreadyRefunded } = await refundDoubleBooking(paymentIntentId);
+  console.log(
+    alreadyRefunded
+      ? 'Refund already exists for payment intent:'
+      : 'Double-booking refund created:',
+    { paymentIntentId, refundId: refund.id, status: refund.status },
+  );
 }
 
 async function createPaymentTransferIfNotExists({
