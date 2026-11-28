@@ -17,7 +17,7 @@ const listRefunds = stripe.refunds.list as unknown as jest.Mock;
 const retrievePaymentIntent = stripe.paymentIntents.retrieve as unknown as jest.Mock;
 
 function paymentIntentWithCharge(refunded: boolean) {
-  return { id: 'pi_1', latest_charge: { id: 'ch_1', refunded } };
+  return { id: 'pi_1', latest_charge: { id: 'ch_1', refunded, amount: 8000 } };
 }
 
 describe('booking refunds', () => {
@@ -26,6 +26,7 @@ describe('booking refunds', () => {
     jest.spyOn(console, 'log').mockImplementation(() => {});
     jest.spyOn(console, 'error').mockImplementation(() => {});
     retrievePaymentIntent.mockResolvedValue(paymentIntentWithCharge(false));
+    listRefunds.mockResolvedValue({ data: [] });
     createRefund.mockResolvedValue({ id: 're_new', amount: 8000, status: 'succeeded' });
   });
 
@@ -66,6 +67,33 @@ describe('booking refunds', () => {
 
     expect(createRefund).not.toHaveBeenCalled();
     expect(result).toMatchObject({ alreadyRefunded: true, refund: { id: 're_done' } });
+  });
+
+  it('treats an in-progress refund covering the charge (e.g. Multibanco) as refunded', async () => {
+    listRefunds.mockResolvedValue({
+      data: [{ id: 're_mb', status: 'requires_action', amount: 8000 }],
+    });
+
+    const result = await refundUnfulfilledBooking({
+      paymentIntentId: 'pi_1',
+      reason: 'duplicate',
+      idempotencyKey: 'key-1',
+    });
+
+    expect(createRefund).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ alreadyRefunded: true, refund: { id: 're_mb' } });
+  });
+
+  it('still refunds when only part of the charge was refunded', async () => {
+    listRefunds.mockResolvedValue({ data: [{ id: 're_part', status: 'succeeded', amount: 2000 }] });
+
+    await refundUnfulfilledBooking({
+      paymentIntentId: 'pi_1',
+      reason: 'duplicate',
+      idempotencyKey: 'k',
+    });
+
+    expect(createRefund).toHaveBeenCalledTimes(1);
   });
 
   it('refunds from the platform balance when the reversal fails', async () => {

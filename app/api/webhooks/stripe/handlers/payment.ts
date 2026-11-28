@@ -29,6 +29,7 @@ import { PAID_BOOKING_RETRY_WINDOW_HOURS } from '@/lib/payments/booking-failure'
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
 import {
   type BookingConflictType,
+  findFullRefund,
   refundConflictingBooking,
   refundUnfulfilledBooking,
 } from '@/lib/payments/refunds';
@@ -612,20 +613,53 @@ async function checkAppointmentConflict(
 /**
  * A Multibanco voucher was paid but no booking exists for it.
  *
- * The checkout handler re-runs on checkout.session.async_payment_succeeded
- * and books (or refunds) the session, so first give it time: throw so Stripe
- * redelivers this event. If there is still no booking once the retry window
- * has passed since payment, refund in full (expert share and fee reversed)
- * and tell the client, instead of keeping their money silently.
+ * - Already (being) refunded, e.g. by the checkout handler → release the
+ *   held slot and stop.
+ * - Booked in the meantime (checkout.session.async_payment_succeeded re-runs
+ *   the checkout handler, H3) → nothing to do.
+ * - Otherwise retry (throw) for a while after payment, then refund in full
+ *   (expert share and fee reversed), release the slot and tell the client.
  */
 export async function handlePaidVoucherWithoutBooking(
   paymentIntent: Stripe.PaymentIntent,
   latestCharge: Stripe.Charge | null,
-  meetingData: { expert: string; guest: string; guestName?: string; start: string },
+  meetingData: {
+    id?: string;
+    expert: string;
+    guest: string;
+    guestName?: string;
+    start: string;
+  },
+  { eventCreatedAt }: { eventCreatedAt?: Date } = {},
 ): Promise<void> {
-  const paidAt = new Date((latestCharge?.created ?? paymentIntent.created) * 1000);
-  const hoursSincePayment = (Date.now() - paidAt.getTime()) / (60 * 60 * 1000);
+  const releaseHeldSlot = () =>
+    db
+      .delete(SlotReservationTable)
+      .where(eq(SlotReservationTable.stripePaymentIntentId, paymentIntent.id));
 
+  if (await findFullRefund(paymentIntent.id)) {
+    await releaseHeldSlot();
+    console.log(`ℹ️ Paid Multibanco payment ${paymentIntent.id} is already refunded`);
+    return;
+  }
+
+  const sessionId = paymentIntent.metadata?.session_id;
+  const bookedMeanwhile = await db.query.MeetingTable.findFirst({
+    where: sessionId
+      ? or(
+          eq(MeetingTable.stripePaymentIntentId, paymentIntent.id),
+          eq(MeetingTable.stripeSessionId, sessionId),
+        )
+      : eq(MeetingTable.stripePaymentIntentId, paymentIntent.id),
+    columns: { id: true },
+  });
+  if (bookedMeanwhile) return;
+
+  // Window counted from when this payment event happened (never from the
+  // voucher's creation, which can be days earlier).
+  const paidAt =
+    eventCreatedAt ?? (latestCharge ? new Date(latestCharge.created * 1000) : new Date());
+  const hoursSincePayment = (Date.now() - paidAt.getTime()) / (60 * 60 * 1000);
   if (hoursSincePayment < PAID_BOOKING_RETRY_WINDOW_HOURS) {
     throw new Error(
       `Paid Multibanco payment ${paymentIntent.id} has no booking yet; retrying until the checkout handler books or refunds it`,
@@ -638,12 +672,35 @@ export async function handlePaidVoucherWithoutBooking(
     idempotencyKey: `paid-without-booking:${paymentIntent.id}`,
     metadata: { booking_failure: 'no_booking_after_payment' },
   });
+  await releaseHeldSlot();
   console.error(`🚨 Paid Multibanco payment ${paymentIntent.id} had no booking; refunded`, {
     refundId: refund.id,
     alreadyRefunded,
   });
 
-  if (alreadyRefunded || !meetingData.guest) return;
+  if (!alreadyRefunded) {
+    await notifyBookingRefund({
+      paymentIntent,
+      meetingData,
+      reason: 'unknown_conflict',
+    });
+  }
+}
+
+/**
+ * Tells the client their payment was refunded because the booking couldn't
+ * be kept (branded refund email + in-app activity). Reports the full amount.
+ */
+export async function notifyBookingRefund({
+  paymentIntent,
+  meetingData,
+  reason,
+}: {
+  paymentIntent: Pick<Stripe.PaymentIntent, 'id' | 'amount' | 'metadata'>;
+  meetingData: { expert: string; guest: string; guestName?: string; start: string };
+  reason: 'time_range_overlap' | 'expert_blocked_date' | 'unknown_conflict';
+}): Promise<void> {
+  if (!meetingData.guest) return;
 
   const expertUser = meetingData.expert
     ? await db.query.UserTable.findFirst({
@@ -660,10 +717,10 @@ export async function handlePaidVoucherWithoutBooking(
     meetingData.guestName || 'Guest',
     expertName,
     new Date(meetingData.start),
-    refund.amount,
     paymentIntent.amount,
-    extractLocaleFromPaymentIntent(paymentIntent),
-    'unknown_conflict',
+    paymentIntent.amount,
+    extractLocaleFromPaymentIntent(paymentIntent as Stripe.PaymentIntent),
+    reason,
     undefined,
     undefined,
     paymentIntent.id,
@@ -847,7 +904,15 @@ async function notifyAppointmentConflict(
  * @see {@link createDeferredCalendarEvent} - Calendar creation with idempotency
  * @see {@link notifyAppointmentConflict} - Conflict notification emails
  */
-export async function handlePaymentSucceeded(paymentIntent: Stripe.PaymentIntent) {
+export async function handlePaymentSucceeded(
+  paymentIntent: Stripe.PaymentIntent,
+  {
+    eventCreatedAt,
+  }: {
+    /** When Stripe created the webhook event (start of retry windows). */
+    eventCreatedAt?: Date;
+  } = {},
+) {
   console.log('Payment succeeded:', paymentIntent.id);
 
   try {
@@ -1172,6 +1237,11 @@ export async function handlePaymentSucceeded(paymentIntent: Stripe.PaymentIntent
                 eq(MeetingTable.eventId, meetingData.id),
                 eq(MeetingTable.startTime, startTimeFromMetadata),
                 eq(MeetingTable.guestEmail, meetingData.guest),
+                // Never mark another payment's meeting as paid.
+                or(
+                  isNull(MeetingTable.stripePaymentIntentId),
+                  eq(MeetingTable.stripePaymentIntentId, paymentIntent.id),
+                ),
               ),
             )
             .returning();
@@ -1186,12 +1256,6 @@ export async function handlePaymentSucceeded(paymentIntent: Stripe.PaymentIntent
             console.warn(
               `❌ Fallback failed: No meeting found with eventId ${meetingData.id}, startTime ${meetingData.start}, guestEmail ${meetingData.guest}`,
             );
-            // A paid voucher with no booking (e.g. its slot was rejected while
-            // the voucher was open) must end in a booking or a refund.
-            if (isMultibancoPayment) {
-              await handlePaidVoucherWithoutBooking(paymentIntent, latestCharge, meetingData);
-              return;
-            }
           }
         }
       }
@@ -1207,6 +1271,16 @@ export async function handlePaymentSucceeded(paymentIntent: Stripe.PaymentIntent
       } else {
         console.log(`✅ Meeting ${meeting.id} already has a meeting URL: ${meeting.meetingUrl}`);
       }
+    }
+
+    // A paid voucher with no booking (e.g. its slot was rejected while the
+    // voucher was open, or its metadata is incomplete) must end in a booking
+    // or a refund. Card payments can legitimately arrive before their booking.
+    if (!meeting && isMultibancoPayment) {
+      await handlePaidVoucherWithoutBooking(paymentIntent, latestCharge, meetingData, {
+        eventCreatedAt,
+      });
+      return;
     }
 
     // Continue with transfer and email processing regardless of which path was used

@@ -87,6 +87,7 @@ import {
   handlePaymentIntentRequiresAction,
   handlePaymentSucceeded,
   handleRefundUpdated,
+  notifyBookingRefund,
 } from './handlers/payment';
 
 /**
@@ -1068,7 +1069,7 @@ async function handleCheckoutSession(
           `🚨 Paid checkout failed to create meeting (code: ${result.code}), issuing refund:`,
           { sessionId: session.id, paymentIntent: refundablePaymentIntentId },
         );
-        await refundFailedBooking(refundablePaymentIntentId, result.code);
+        await refundFailedBooking(refundablePaymentIntentId, result.code, meetingData);
       } else if (session.payment_status === STRIPE_PAYMENT_STATUS_NO_PAYMENT_REQUIRED) {
         console.error(
           `🚨 Pack-code booking could not be created (code: ${result.code}); the pack session needs a manual credit:`,
@@ -1260,35 +1261,44 @@ const SLOT_CONFLICT_CODES = new Set([
  * Full refund for a paid checkout that can't become a booking. Slot conflicts
  * are refunded as duplicates; anything else records its real cause.
  */
-async function refundFailedBooking(paymentIntentId: string, failureCode: string | undefined) {
-  if (failureCode && SLOT_CONFLICT_CODES.has(failureCode)) {
-    await handleDoubleBookingRefund(paymentIntentId);
-    return;
-  }
-  const { refund, alreadyRefunded } = await refundUnfulfilledBooking({
-    paymentIntentId,
-    reason: 'requested_by_customer',
-    idempotencyKey: `booking-failure-refund:${paymentIntentId}`,
-    metadata: { booking_failure: failureCode ?? 'unknown' },
-  });
+async function refundFailedBooking(
+  paymentIntentId: string,
+  failureCode: string | undefined,
+  meetingData?: ParsedMeetingMetadata,
+) {
+  const isSlotConflict = Boolean(failureCode && SLOT_CONFLICT_CODES.has(failureCode));
+  const { refund, alreadyRefunded } = isSlotConflict
+    ? await refundDoubleBooking(paymentIntentId)
+    : await refundUnfulfilledBooking({
+        paymentIntentId,
+        reason: 'requested_by_customer',
+        idempotencyKey: `booking-failure-refund:${paymentIntentId}`,
+        metadata: { booking_failure: failureCode ?? 'unknown' },
+      });
   console.log(alreadyRefunded ? 'Refund already exists:' : 'Booking-failure refund created:', {
     paymentIntentId,
     refundId: refund.id,
     failureCode,
   });
-}
 
-async function handleDoubleBookingRefund(paymentIntentId: string) {
-  // Refunds whatever is still unrefunded (no-op if already fully refunded) and
-  // reverses the expert's share and Eleva's fee: no session happens.
-  console.log('Initiating refund for double booking:', paymentIntentId);
-  const { refund, alreadyRefunded } = await refundDoubleBooking(paymentIntentId);
-  console.log(
-    alreadyRefunded
-      ? 'Refund already exists for payment intent:'
-      : 'Double-booking refund created:',
-    { paymentIntentId, refundId: refund.id, status: refund.status },
-  );
+  // Tell the client why their money came back (only when this refund is new).
+  if (!alreadyRefunded && meetingData?.guest) {
+    try {
+      const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+      await notifyBookingRefund({
+        paymentIntent,
+        meetingData: {
+          expert: meetingData.expert,
+          guest: meetingData.guest,
+          guestName: getGuestName(meetingData),
+          start: meetingData.start,
+        },
+        reason: isSlotConflict ? 'time_range_overlap' : 'unknown_conflict',
+      });
+    } catch (notifyError) {
+      console.error('Failed to send the booking refund email:', notifyError);
+    }
+  }
 }
 
 async function createPaymentTransferIfNotExists({
@@ -1891,7 +1901,9 @@ export async function POST(request: NextRequest) {
         }
         break;
       case 'payment_intent.succeeded':
-        await handlePaymentSucceeded(event.data.object as Stripe.PaymentIntent);
+        await handlePaymentSucceeded(event.data.object as Stripe.PaymentIntent, {
+          eventCreatedAt: new Date(event.created * 1000),
+        });
         break;
       case 'payment_intent.payment_failed':
         await handlePaymentFailed(event.data.object as Stripe.PaymentIntent);
