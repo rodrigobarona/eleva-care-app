@@ -59,6 +59,7 @@ import {
 } from '@/lib/integrations/novu/utils';
 import type { StripeWebhookPayload } from '@/lib/integrations/novu/utils';
 import { stripe } from '@/lib/integrations/stripe';
+import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
 import { refundDoubleBooking } from '@/lib/payments/refunds';
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
@@ -68,6 +69,7 @@ import { formatInTimeZone } from 'date-fns-tz';
 import { enUS, es, pt, ptBR } from 'date-fns/locale';
 import { and, eq, sql } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
+import { createHash } from 'node:crypto';
 import Stripe from 'stripe';
 import { z } from 'zod';
 
@@ -501,6 +503,28 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
     throw new Error(`Session pack ${packId} not found`);
   }
 
+  // The pack's coupon must only work for the event it was bought for, so it
+  // is limited to that event's Stripe product (booking checkouts reference
+  // the same product). Throws so the webhook retries if Stripe is unavailable,
+  // rather than issuing a code that works on any expert's sessions.
+  const packEvent = await db.query.EventTable.findFirst({
+    where: eq(EventTable.id, pack.eventId),
+    columns: {
+      id: true,
+      name: true,
+      description: true,
+      clerkUserId: true,
+      price: true,
+      currency: true,
+      stripeProductId: true,
+      stripePriceId: true,
+    },
+  });
+  if (!packEvent) {
+    throw new Error(`Event ${pack.eventId} for session pack ${packId} not found`);
+  }
+  const packEventProductId = await ensureEventStripeProduct(packEvent);
+
   const customerId =
     typeof session.customer === 'string'
       ? session.customer
@@ -513,37 +537,50 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
   expiresAt.setDate(expiresAt.getDate() + safeExpirationDays);
   const expiresAtUnix = Math.floor(expiresAt.getTime() / 1000);
 
-  const couponIdempotencyKey = `coupon:pack:${session.id}`;
+  // v2: coupon params gained applies_to; a fresh key avoids clashing with
+  // attempts made before that change.
+  const couponIdempotencyKey = `coupon:pack:v2:${session.id}`;
+  // Deterministic coupon id per checkout session: a retry can always fetch
+  // the coupon it created, without listing or searching.
+  const couponId = `pack_${createHash('sha256').update(session.id).digest('hex').slice(0, 32)}`;
 
   let coupon: Stripe.Coupon;
   try {
     coupon = await stripe.coupons.create(
       {
+        id: couponId,
         percent_off: 100,
         duration: 'once',
         max_redemptions: sessionsCount,
         name: `Pack: ${packName} (x${sessionsCount})`.slice(0, 40),
         redeem_by: expiresAtUnix,
-        metadata: { packId, type: 'session_pack' },
+        applies_to: { products: [packEventProductId] },
+        metadata: {
+          packId,
+          eventId: pack.eventId,
+          checkoutSessionId: session.id,
+          type: 'session_pack',
+        },
       },
       { idempotencyKey: couponIdempotencyKey },
     );
   } catch (err: unknown) {
+    const errCode = (err as { code?: unknown })?.code;
     if (
       err instanceof Stripe.errors.StripeIdempotencyError ||
+      errCode === 'resource_already_exists' ||
       (err instanceof Stripe.errors.StripeInvalidRequestError &&
-        (err.message?.includes('idempotent') || err.code === 'idempotency_key_in_use'))
+        (err.message?.includes('idempotent') || errCode === 'idempotency_key_in_use'))
     ) {
-      console.warn(
-        '⚠️ Coupon idempotency conflict, retrieving existing coupon for session:',
-        session.id,
-      );
-      const existingCoupons = await stripe.coupons.list({ limit: 10 });
-      const existing = existingCoupons.data.find(
-        (c) => c.metadata?.packId === packId && c.metadata?.type === 'session_pack',
-      );
-      if (!existing)
-        throw new Error(`Idempotency conflict but no existing coupon found for pack ${packId}`);
+      console.warn('⚠️ Coupon already created for session, retrieving it:', session.id);
+      // The id is unique to THIS checkout session; only reuse it if it is
+      // limited to the event's product (applies_to must be expanded).
+      const existing = await stripe.coupons.retrieve(couponId, { expand: ['applies_to'] });
+      if (!existing.applies_to?.products?.includes(packEventProductId)) {
+        throw new Error(
+          `Coupon ${couponId} for pack ${packId} is not limited to product ${packEventProductId}`,
+        );
+      }
       coupon = existing;
     } else {
       console.error('❌ Stripe coupon creation failed:', {
@@ -574,7 +611,7 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
     customer: customerId || undefined,
   } as unknown as Stripe.PromotionCodeCreateParams;
 
-  const promoIdempotencyKey = `promo:pack:${session.id}`;
+  const promoIdempotencyKey = `promo:pack:v2:${session.id}`;
 
   let promoCode: Stripe.PromotionCode;
   try {
@@ -1043,6 +1080,26 @@ async function handleCheckoutSession(session: StripeCheckoutSession) {
             const packPurchase = await db.query.PackPurchaseTable.findFirst({
               where: eq(PackPurchaseTable.stripePromotionCodeId, promoCodeId),
             });
+
+            if (packPurchase) {
+              // Codes issued before pack coupons were limited to their event
+              // could be redeemed on another event; flag it for follow-up.
+              const redeemedPack = await db.query.SessionPackTable.findFirst({
+                where: eq(SessionPackTable.id, packPurchase.packId),
+                columns: { eventId: true },
+              });
+              if (redeemedPack && redeemedPack.eventId !== meetingData.id) {
+                console.error(
+                  '🚨 Pack code redeemed on a different event than it was bought for:',
+                  {
+                    packPurchaseId: packPurchase.id,
+                    packEventId: redeemedPack.eventId,
+                    bookedEventId: meetingData.id,
+                    sessionId: session.id,
+                  },
+                );
+              }
+            }
 
             if (packPurchase && packPurchase.status === 'active') {
               const updated = await db

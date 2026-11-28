@@ -13,6 +13,7 @@ import {
   stripe,
   toStripeCheckoutLocale,
 } from '@/lib/integrations/stripe';
+import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { FormCache, RateLimitCache } from '@/lib/redis/manager';
 import { and, eq, gt, lt } from 'drizzle-orm';
 import { getTranslations } from 'next-intl/server';
@@ -308,6 +309,31 @@ function createSharedMetadata({
     }),
     approval: requiresApproval.toString(),
   };
+}
+
+/** Escapes characters Stripe's custom_text Markdown would interpret. */
+function escapeStripeMarkdown(value: string): string {
+  return value.replace(/[\\`*_{}[\]()#+\-.!|<>~]/g, (char) => `\\${char}`);
+}
+
+/** Formats the session start in the guest's timezone, falling back to UTC. */
+function formatSessionDate(start: string | Date, locale: string, timeZone?: string): string {
+  const options: Intl.DateTimeFormatOptions = {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  };
+  const date = new Date(start);
+  try {
+    return date.toLocaleString(locale, { ...options, timeZone: timeZone || 'UTC' });
+  } catch {
+    // Unknown timezone (RangeError) or locale: never block the checkout on it.
+    return date.toLocaleString('en', { ...options, timeZone: 'UTC' });
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -966,30 +992,31 @@ export async function POST(request: NextRequest) {
       meetingData,
     });
 
+    // Session details shown on the Stripe page (the event's product carries
+    // only the event name). Formatted in the guest's timezone when it is a
+    // valid IANA zone, otherwise in UTC; names are Markdown-escaped because
+    // Stripe renders this message as Markdown.
+    const sessionSummary = t('sessionSummary', {
+      eventName: escapeStripeMarkdown(event.name),
+      expertName: escapeStripeMarkdown(meetingMetadata.expertName),
+      duration: event.durationInMinutes,
+      date: formatSessionDate(meetingMetadata.start, meetingMetadata.loc, meetingData.timezone),
+    });
+
+    // Booking checkouts reference the event's Stripe product so session-pack
+    // codes (coupons limited to that product) only work for the event they
+    // were bought for. No silent fallback: if the product can't be ensured
+    // the checkout fails and the guest can retry, instead of quietly
+    // rejecting a valid pack code on the Stripe page.
+    const eventProductId = await ensureEventStripeProduct(event);
+
     const session = await stripe.checkout.sessions.create(
       {
         line_items: [
           {
             price_data: {
               currency: checkoutCurrency,
-              product_data: {
-                name: `${event.name} with ${meetingMetadata.expertName}`,
-                description: `${meetingMetadata.duration} minute session on ${new Date(
-                  meetingMetadata.start,
-                ).toLocaleString(meetingMetadata.loc, {
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  timeZoneName: 'short',
-                })}`,
-                ...(event.user.imageUrl?.startsWith('https://') && {
-                  images: [
-                    `${event.user.imageUrl}${event.user.imageUrl.includes('?') ? '&' : '?'}width=512&height=512&fit=crop`,
-                  ],
-                }),
-              },
+              product: eventProductId,
               unit_amount: price,
             },
             quantity: 1,
@@ -1036,23 +1063,17 @@ export async function POST(request: NextRequest) {
         consent_collection: {
           terms_of_service: 'required',
         },
-        ...(daysUntilMeeting > 8 && {
-          custom_text: {
-            submit: {
-              message: t('multibancoNotice', { paymentPoliciesUrl }),
-            },
-            terms_of_service_acceptance: {
-              message: t('termsOfService', { termsUrl, paymentPoliciesUrl }),
-            },
+        custom_text: {
+          submit: {
+            message:
+              daysUntilMeeting > 8
+                ? `${sessionSummary}\n\n${t('multibancoNotice', { paymentPoliciesUrl })}`
+                : sessionSummary,
           },
-        }),
-        ...(daysUntilMeeting <= 8 && {
-          custom_text: {
-            terms_of_service_acceptance: {
-              message: t('termsOfService', { termsUrl, paymentPoliciesUrl }),
-            },
+          terms_of_service_acceptance: {
+            message: t('termsOfService', { termsUrl, paymentPoliciesUrl }),
           },
-        }),
+        },
         locale: toStripeCheckoutLocale(meetingData.locale),
         customer_update: {
           name: 'auto',

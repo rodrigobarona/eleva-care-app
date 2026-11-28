@@ -154,7 +154,9 @@ export function EventForm({
             currency: values.currency,
             clerkUserId: user?.id || '',
           });
-        } else if (event.stripeProductId && event.stripePriceId) {
+        } else if (event.stripeProductId) {
+          // Keep the existing product (session-pack coupons are pinned to it);
+          // a missing price is simply created.
           stripeData = await updateStripeProduct({
             stripeProductId: event.stripeProductId,
             stripePriceId: event.stripePriceId,
@@ -164,11 +166,6 @@ export function EventForm({
             currency: values.currency,
             clerkUserId: user?.id || '',
           });
-        } else {
-          form.setError('root', {
-            message: 'Invalid Stripe product configuration',
-          });
-          return;
         }
 
         if (stripeData?.error) {
