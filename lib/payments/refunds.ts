@@ -30,23 +30,29 @@ export type UnfulfilledBookingRefundResult = {
   reversedExpertShare: boolean;
 };
 
+/** Refund states that mean the money is (being) returned to the client. */
+const LIVE_REFUND_STATUSES = new Set(['succeeded', 'pending', 'requires_action']);
+
 /**
  * Returns the most recent live refund when the PaymentIntent's charge is
- * already fully refunded, or null when money is still owed to the client.
+ * already fully refunded, or being refunded (e.g. a Multibanco refund waiting
+ * for the client's bank details), or null when money is still owed.
  */
-async function findCompletedRefund(paymentIntentId: string): Promise<Stripe.Refund | null> {
+export async function findFullRefund(paymentIntentId: string): Promise<Stripe.Refund | null> {
   const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, {
     expand: ['latest_charge'],
   });
   const charge = paymentIntent.latest_charge;
-  if (!charge || typeof charge === 'string' || !charge.refunded) return null;
+  if (!charge || typeof charge === 'string') return null;
 
-  const refunds = await stripe.refunds.list({ payment_intent: paymentIntentId, limit: 10 });
-  return (
-    refunds.data.find((refund) => refund.status === 'succeeded' || refund.status === 'pending') ??
-    refunds.data[0] ??
-    null
-  );
+  const refunds = await stripe.refunds.list({ payment_intent: paymentIntentId, limit: 100 });
+  const live = refunds.data.filter((refund) => LIVE_REFUND_STATUSES.has(refund.status ?? ''));
+  const refundedTotal = live.reduce((sum, refund) => sum + refund.amount, 0);
+
+  if (charge.refunded || refundedTotal >= charge.amount) {
+    return live[0] ?? refunds.data[0] ?? null;
+  }
+  return null;
 }
 
 /**
@@ -92,7 +98,7 @@ export async function refundUnfulfilledBooking({
   metadata?: Stripe.MetadataParam;
   idempotencyKey: string;
 }): Promise<UnfulfilledBookingRefundResult> {
-  const existing = await findCompletedRefund(paymentIntentId);
+  const existing = await findFullRefund(paymentIntentId);
   if (existing) {
     console.log(`ℹ️ PaymentIntent ${paymentIntentId} is already fully refunded (${existing.id})`);
     return { refund: existing, alreadyRefunded: true, reversedExpertShare: true };
@@ -111,7 +117,7 @@ export async function refundUnfulfilledBooking({
     return { refund, alreadyRefunded: false, reversedExpertShare: true };
   } catch (error) {
     if (stripeErrorCode(error) === 'charge_already_refunded') {
-      const refund = await findCompletedRefund(paymentIntentId);
+      const refund = await findFullRefund(paymentIntentId);
       if (refund) return { refund, alreadyRefunded: true, reversedExpertShare: true };
     }
 
