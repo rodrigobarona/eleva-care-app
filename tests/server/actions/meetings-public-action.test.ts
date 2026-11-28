@@ -21,7 +21,8 @@ const baseInput = {
   guestEmail: 'guest@example.com',
   guestName: 'Guest',
   timezone: 'Europe/Lisbon',
-  startTime: new Date('2026-12-04T09:30:00.000Z'),
+  // Relative to now: the real schema rejects start times in the past.
+  startTime: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
   locale: 'en',
 };
 
@@ -73,6 +74,16 @@ describe('createMeeting public action', () => {
     const result = await createMeeting(baseInput);
 
     expect(result).toMatchObject({ error: true, code: 'EVENT_NOT_FOUND' });
+    expect(createMeetingRecordMock).not.toHaveBeenCalled();
+  });
+
+  it('returns UNEXPECTED_ERROR instead of throwing when the event lookup fails', async () => {
+    findEvent.mockRejectedValue(new Error('db down'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const result = await createMeeting(baseInput);
+
+    expect(result).toMatchObject({ error: true, code: 'UNEXPECTED_ERROR' });
     expect(createMeetingRecordMock).not.toHaveBeenCalled();
   });
 

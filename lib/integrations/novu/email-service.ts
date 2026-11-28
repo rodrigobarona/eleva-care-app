@@ -7,13 +7,13 @@ import { AppointmentReminderEmail } from '@/emails/appointments/appointment-remi
 import ExpertNewAppointmentTemplate from '@/emails/experts/expert-new-appointment';
 import { ExpertNotificationEmail } from '@/emails/experts/expert-notification';
 import MarketplaceEventEmail from '@/emails/experts/marketplace-event';
-import SystemHealthAlertEmail from '@/emails/system/system-health-alert';
+import PackPurchaseConfirmationTemplate from '@/emails/packs/pack-purchase-confirmation';
 import { ExpertPayoutNotificationTemplate, RefundNotificationTemplate } from '@/emails/payments';
 import MultibancoBookingPendingTemplate from '@/emails/payments/multibanco-booking-pending';
 import MultibancoPaymentReminderTemplate from '@/emails/payments/multibanco-payment-reminder';
 import PaymentConfirmationTemplate from '@/emails/payments/payment-confirmation';
 import ReservationExpiredEmail from '@/emails/payments/reservation-expired';
-import PackPurchaseConfirmationTemplate from '@/emails/packs/pack-purchase-confirmation';
+import SystemHealthAlertEmail from '@/emails/system/system-health-alert';
 import WelcomeEmailTemplate from '@/emails/users/welcome-email';
 import { normalizeLocale, type SupportedLocale } from '@/emails/utils/i18n';
 import { generateAppointmentEmail, sendEmail } from '@/lib/integrations/novu/email';
@@ -898,7 +898,7 @@ const propAdapters: Record<string, Record<string, Record<string, PropAdapter>>> 
     },
   },
   // Direct workflow → AppointmentConfirmationTemplate. Called from
-  // `triggerExpertAppointmentConfirmation` in `server/actions/meetings.ts`
+  // `triggerExpertAppointmentConfirmation` in `server/meetings.ts`
   // for the expert side of the booking. Payload is already shaped for the
   // template; adapter is identity but kept explicit to match the
   // configuration-gap warning policy.

@@ -15,10 +15,10 @@
  * any email is sent.
  *
  * The other halves of the fix — the `stripePaymentStatus` guard in
- * `createMeeting` (Phase 3a) and the deferred call inside
+ * `createMeetingRecord` (Phase 3a) and the deferred call inside
  * `createDeferredCalendarEvent` (Phase 3b) — are exercised end-to-end by the
  * existing webhook integration tests and verified by code review of:
- *   - server/actions/meetings.ts:`createMeeting` step 10
+ *   - server/meetings.ts:`createMeetingRecord` step 10
  *   - app/api/webhooks/stripe/handlers/payment.ts:`createDeferredCalendarEvent`
  *   - app/api/cron/cleanup-expired-reservations/route.ts (expert branch removed)
  */

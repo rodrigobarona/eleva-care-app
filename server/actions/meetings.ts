@@ -26,11 +26,20 @@ export async function createMeeting(unsafeData: z.infer<typeof meetingActionSche
   delete data.stripeAmount;
   delete data.stripeApplicationFeeAmount;
 
-  const event = await db.query.EventTable.findFirst({
-    where: ({ id, clerkUserId }, { and, eq }) =>
-      and(eq(id, data.eventId), eq(clerkUserId, data.clerkUserId)),
-    columns: { price: true },
-  });
+  let event: { price: number } | undefined;
+  try {
+    event = await db.query.EventTable.findFirst({
+      where: ({ id, clerkUserId }, { and, eq }) =>
+        and(eq(id, data.eventId), eq(clerkUserId, data.clerkUserId)),
+      columns: { price: true },
+    });
+  } catch (error) {
+    console.error('❌ Failed to load event for booking:', {
+      eventId: data.eventId,
+      error: error instanceof Error ? error.message : error,
+    });
+    return { error: true, code: 'UNEXPECTED_ERROR' };
+  }
 
   if (!event) return { error: true, code: 'EVENT_NOT_FOUND' };
 

@@ -10,6 +10,7 @@ import GoogleCalendarService, { createCalendarEvent } from '@/server/googleCalen
 import { addMinutes } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
 import { headers } from 'next/headers';
+import 'server-only';
 import type { z } from 'zod';
 
 /**
@@ -20,10 +21,10 @@ import type { z } from 'zod';
  * code such as the Stripe webhook. Browsers go through the public action in
  * `server/actions/meetings.ts`, which refuses paid events and strips payment
  * fields before calling {@link createMeetingRecord}.
- * This file handles the creation and management of meetings between experts and guests,
- * including validation, scheduling, payment processing, and Google Calendar integration.
- 
- * Creates a new meeting between an expert and a guest.
+ */
+
+/**
+ * Creates a new meeting between an expert and a guest (trusted callers only).
  *
  * This function performs several validation and creation steps:
  * 1. Validates the incoming data against the meeting schema
@@ -397,7 +398,7 @@ export async function createMeetingRecord(unsafeData: z.infer<typeof meetingActi
       return { error: true, code: 'CREATION_ERROR' };
     }
   } catch (error) {
-    console.error('❌ Unexpected error in createMeeting:', {
+    console.error('❌ Unexpected error in createMeetingRecord:', {
       error: error instanceof Error ? error.message : 'Unknown error',
       stack: error instanceof Error ? error.stack : undefined,
       eventId: unsafeData.eventId,
