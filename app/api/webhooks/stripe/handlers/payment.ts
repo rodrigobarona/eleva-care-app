@@ -1787,9 +1787,45 @@ async function handleRefundedPackPurchase(paymentIntentId: string): Promise<bool
 
   if (!pack) return false;
 
+  await cancelPackPurchaseRow(pack, `refunded (PI: ${paymentIntentId})`);
+  return true;
+}
+
+/**
+ * Cancels the pack issued for a checkout session whose delayed payment
+ * (e.g. a Multibanco voucher) failed or expired. Packs are no longer issued
+ * before payment, but codes issued that way earlier must stop working too.
+ * Idempotent; returns false when no pack was issued for the session.
+ */
+export async function cancelPackPurchaseForUnpaidSession(sessionId: string): Promise<boolean> {
+  const pack = await db.query.PackPurchaseTable.findFirst({
+    where: eq(PackPurchaseTable.stripeSessionId, sessionId),
+  });
+
+  if (!pack) return false;
+
+  await cancelPackPurchaseRow(pack, `payment failed (session: ${sessionId})`);
+  return true;
+}
+
+/**
+ * Marks a pack purchase cancelled and deactivates its Stripe promotion code
+ * so no further sessions can be redeemed. The coupon is left in place
+ * (Stripe doesn't allow deleting coupons that have ever been used).
+ */
+async function cancelPackPurchaseRow(
+  pack: {
+    id: string;
+    status: string;
+    redemptionsUsed: number;
+    maxRedemptions: number;
+    stripePromotionCodeId: string | null;
+  },
+  reason: string,
+): Promise<void> {
   if (pack.status === 'cancelled') {
     console.log(`📦 Pack purchase ${pack.id} already cancelled — skipping.`);
-    return true;
+    return;
   }
 
   // 1) Mark the local pack as cancelled (the existing enum doesn't have
@@ -1801,7 +1837,7 @@ async function handleRefundedPackPurchase(paymentIntentId: string): Promise<bool
     .where(eq(PackPurchaseTable.id, pack.id));
 
   console.log(
-    `📦 Pack purchase ${pack.id} marked cancelled (PI: ${paymentIntentId}, redemptions used: ${pack.redemptionsUsed}/${pack.maxRedemptions}).`,
+    `📦 Pack purchase ${pack.id} marked cancelled: ${reason} (redemptions used: ${pack.redemptionsUsed}/${pack.maxRedemptions}).`,
   );
 
   // 2) Deactivate the Stripe promotion code so the buyer cannot redeem
@@ -1810,22 +1846,20 @@ async function handleRefundedPackPurchase(paymentIntentId: string): Promise<bool
     try {
       await stripe.promotionCodes.update(pack.stripePromotionCodeId, { active: false });
       console.log(
-        `🎟️ Deactivated promotion code ${pack.stripePromotionCodeId} for refunded pack ${pack.id}.`,
+        `🎟️ Deactivated promotion code ${pack.stripePromotionCodeId} for cancelled pack ${pack.id}.`,
       );
     } catch (promoError) {
       console.error(
-        `Failed to deactivate promotion code ${pack.stripePromotionCodeId} for refunded pack ${pack.id}:`,
+        `Failed to deactivate promotion code ${pack.stripePromotionCodeId} for cancelled pack ${pack.id}:`,
         promoError,
       );
-      // Don't throw — we want the rest of the refund flow to complete.
+      // Don't throw — we want the rest of the flow to complete.
     }
   } else {
     console.warn(
       `Pack purchase ${pack.id} has no stripePromotionCodeId — cannot deactivate promo code.`,
     );
   }
-
-  return true;
 }
 
 export async function handleChargeRefunded(charge: Stripe.Charge) {

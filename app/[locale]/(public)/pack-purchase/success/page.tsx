@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
+import { canIssuePack } from '@/lib/payments/pack-issuance';
 import { Badge, CheckCircle, Gift, Mail, Package } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
@@ -71,14 +72,41 @@ async function getDetailsFromDatabase(sessionId: string): Promise<PurchaseDetail
   };
 }
 
-async function getDetailsFromStripeSession(sessionId: string): Promise<PurchaseDetails | null> {
+/** The pack checkout session with its PaymentIntent, or null if unavailable. */
+async function retrievePackCheckoutSession(
+  sessionId: string,
+): Promise<Stripe.Checkout.Session | null> {
   try {
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '', {
       apiVersion: STRIPE_CONFIG.API_VERSION as Stripe.LatestApiVersion,
     });
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    const session = await stripe.checkout.sessions.retrieve(sessionId, {
+      expand: ['payment_intent'],
+    });
+    return session.metadata?.type === 'pack_purchase' ? session : null;
+  } catch (error) {
+    console.error('Failed to retrieve Stripe session for pack success page:', error);
+    return null;
+  }
+}
 
-    if (session.payment_status !== 'paid' || session.metadata?.type !== 'pack_purchase') {
+type PackPaymentState = 'issued' | 'awaiting' | 'failed';
+
+/** Whether the pack is paid, still waiting for a delayed payment, or failed. */
+function getPackPaymentState(session: Stripe.Checkout.Session): PackPaymentState {
+  if (canIssuePack(session.payment_status)) return 'issued';
+  const paymentIntent = session.payment_intent;
+  const piStatus = paymentIntent && typeof paymentIntent !== 'string' ? paymentIntent.status : null;
+  // A delayed method (e.g. a Multibanco voucher) waits in requires_action /
+  // processing; anything else means the payment failed or expired.
+  return piStatus === 'requires_action' || piStatus === 'processing' ? 'awaiting' : 'failed';
+}
+
+async function getDetailsFromStripeSession(
+  session: Stripe.Checkout.Session,
+): Promise<PurchaseDetails | null> {
+  try {
+    if (!canIssuePack(session.payment_status) || !session.metadata) {
       return null;
     }
 
@@ -154,13 +182,21 @@ export default async function PackPurchaseSuccessPage({
     return <GenericSuccessPage locale={locale} />;
   }
 
-  const details =
-    (await getDetailsFromDatabase(session_id)) ?? (await getDetailsFromStripeSession(session_id));
+  let details = await getDetailsFromDatabase(session_id);
 
   if (!details) {
-    if (await isAwaitingPackPayment(session_id)) {
-      return <AwaitingPaymentPage locale={locale} />;
+    // Not issued yet: ask Stripe once whether it is paid, still waiting for a
+    // delayed payment (e.g. Multibanco), or failed.
+    const checkoutSession = await retrievePackCheckoutSession(session_id);
+    if (checkoutSession) {
+      const state = getPackPaymentState(checkoutSession);
+      if (state === 'awaiting') return <PackPaymentStatusPage locale={locale} state="awaiting" />;
+      if (state === 'failed') return <PackPaymentStatusPage locale={locale} state="failed" />;
+      details = await getDetailsFromStripeSession(checkoutSession);
     }
+  }
+
+  if (!details) {
     return <GenericSuccessPage locale={locale} />;
   }
 
@@ -312,35 +348,33 @@ export default async function PackPurchaseSuccessPage({
   );
 }
 
-/** True for a pack checkout completed with a voucher (e.g. Multibanco) not yet paid. */
-async function isAwaitingPackPayment(sessionId: string): Promise<boolean> {
-  try {
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '', {
-      apiVersion: STRIPE_CONFIG.API_VERSION as Stripe.LatestApiVersion,
-    });
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
-    return (
-      session.metadata?.type === 'pack_purchase' &&
-      session.status === 'complete' &&
-      session.payment_status === 'unpaid'
-    );
-  } catch (error) {
-    console.error('Failed to check pack payment status:', error);
-    return false;
-  }
-}
-
-async function AwaitingPaymentPage({ locale }: { locale: string }) {
+/** Shown while a delayed payment is pending, or after it failed/expired. */
+async function PackPaymentStatusPage({
+  locale,
+  state,
+}: {
+  locale: string;
+  state: 'awaiting' | 'failed';
+}) {
   const t = await getTranslations({ locale, namespace: 'SessionPacks.success' });
+  const isAwaiting = state === 'awaiting';
 
   return (
     <div className="container flex min-h-[60vh] items-center justify-center py-16">
       <div className="mx-auto max-w-lg text-center">
-        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-amber-100">
-          <Mail className="h-8 w-8 text-amber-600" />
+        <div
+          className={`mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full ${
+            isAwaiting ? 'bg-amber-100' : 'bg-muted'
+          }`}
+        >
+          <Mail className={`h-8 w-8 ${isAwaiting ? 'text-amber-600' : 'text-muted-foreground'}`} />
         </div>
-        <h1 className="text-2xl font-semibold text-foreground">{t('pendingTitle')}</h1>
-        <p className="mt-2 text-muted-foreground">{t('pendingDescription')}</p>
+        <h1 className="text-2xl font-semibold text-foreground">
+          {isAwaiting ? t('pendingTitle') : t('paymentFailedTitle')}
+        </h1>
+        <p className="mt-2 text-muted-foreground">
+          {isAwaiting ? t('pendingDescription') : t('paymentFailedDescription')}
+        </p>
         <div className="mt-6 flex flex-col gap-3">
           <Button asChild variant="outline" className="w-full">
             <Link href={`/${locale}`}>{t('browseExperts')}</Link>

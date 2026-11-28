@@ -565,7 +565,9 @@
       "viewExpertProfile": "Ver Perfil de {expertName}",
       "supportText": "Precisa de ajuda? Entre em contato com nossa equipe de suporte.",
       "pendingTitle": "Aguardando seu pagamento",
-      "pendingDescription": "Seu pacote está reservado. Assim que o pagamento Multibanco for confirmado, enviaremos o código do pacote por e-mail. Isso pode levar até um dia útil após o pagamento."
+      "pendingDescription": "Seu pacote está reservado. Assim que o pagamento for confirmado, enviaremos o código do pacote por e-mail. Alguns métodos de pagamento (como Multibanco) podem levar até um dia útil após o pagamento.",
+      "paymentFailedTitle": "Pagamento não concluído",
+      "paymentFailedDescription": "Não recebemos o pagamento deste pacote, então nenhum código foi emitido. Você pode comprar o pacote novamente na página do especialista."
     },
     "expert": {
       "title": "Pacotes de Sessões",
