@@ -1202,14 +1202,18 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Link the slot reservation to the Stripe session for tracking
+    // Link the slot reservation to the Stripe session, and hold the slot for
+    // as long as the guest can still pay on that session (+5 min), so nobody
+    // else can pay for the same slot meanwhile.
     if (slotResult.type === 'RESERVED' || slotResult.type === 'REUSE_RESERVATION') {
       try {
+        const holdUntil = new Date(checkoutExpiresAt.getTime() + 5 * 60 * 1000);
         await db
           .update(SlotReservationTable)
           .set({
             stripeSessionId: session.id,
             stripePaymentIntentId: session.payment_intent?.toString() || null,
+            ...(holdUntil > slotResult.reservation.expiresAt ? { expiresAt: holdUntil } : {}),
           })
           .where(eq(SlotReservationTable.id, slotResult.reservation.id));
       } catch (reservationUpdateError) {
