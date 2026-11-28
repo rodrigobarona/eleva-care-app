@@ -2345,8 +2345,10 @@ export async function handlePaymentIntentRequiresAction(paymentIntent: Stripe.Pa
         const endDateTime = new Date(startDateTime);
         endDateTime.setMinutes(endDateTime.getMinutes() + event[0].durationInMinutes);
 
-        // Create slot reservation
-        await db.insert(SlotReservationTable).values({
+        // Hold the slot until the voucher expires. The guest's checkout
+        // already holds this slot (one hold per slot), so extend that hold
+        // instead of inserting a second one; another guest's hold is left alone.
+        const voucherHold = {
           eventId,
           clerkUserId,
           guestEmail: customerEmail || '',
@@ -2354,7 +2356,36 @@ export async function handlePaymentIntentRequiresAction(paymentIntent: Stripe.Pa
           endTime: endDateTime,
           expiresAt: voucherExpiresAt,
           stripePaymentIntentId: paymentIntent.id,
-        });
+        };
+        const sameGuest = sql`lower(${SlotReservationTable.guestEmail}) = lower(${customerEmail || ''})`;
+        try {
+          await db
+            .insert(SlotReservationTable)
+            .values(voucherHold)
+            .onConflictDoUpdate({
+              target: [SlotReservationTable.eventId, SlotReservationTable.startTime],
+              set: { expiresAt: voucherExpiresAt, stripePaymentIntentId: paymentIntent.id },
+              setWhere: sameGuest,
+            });
+        } catch (holdError) {
+          // 42P10: the (event, start) unique key is missing in this database;
+          // extend the guest's hold, or create one, without ON CONFLICT.
+          if ((holdError as { code?: string })?.code !== '42P10') throw holdError;
+          const extended = await db
+            .update(SlotReservationTable)
+            .set({ expiresAt: voucherExpiresAt, stripePaymentIntentId: paymentIntent.id })
+            .where(
+              and(
+                eq(SlotReservationTable.eventId, eventId),
+                eq(SlotReservationTable.startTime, startDateTime),
+                sameGuest,
+              ),
+            )
+            .returning({ id: SlotReservationTable.id });
+          if (extended.length === 0) {
+            await db.insert(SlotReservationTable).values(voucherHold);
+          }
+        }
 
         console.log(`Slot reservation created for payment intent ${paymentIntent.id}`);
 

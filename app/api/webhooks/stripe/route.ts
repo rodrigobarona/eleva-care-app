@@ -69,7 +69,7 @@ import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
 import { createMeetingRecord } from '@/server/meetings';
 import { formatInTimeZone } from 'date-fns-tz';
 import { enUS, es, pt, ptBR } from 'date-fns/locale';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import Stripe from 'stripe';
@@ -1093,7 +1093,14 @@ async function handleCheckoutSession(
       try {
         const deletedReservations = await db
           .delete(SlotReservationTable)
-          .where(eq(SlotReservationTable.stripePaymentIntentId, paymentIntentId))
+          .where(
+            or(
+              eq(SlotReservationTable.stripePaymentIntentId, paymentIntentId),
+              // Checkout holds are linked by session (their PI may be unknown
+              // when the session is created).
+              eq(SlotReservationTable.stripeSessionId, session.id),
+            ),
+          )
           .returning({ id: SlotReservationTable.id });
 
         if (deletedReservations.length > 0) {
@@ -1842,6 +1849,19 @@ export async function POST(request: NextRequest) {
           throw error;
         }
         break;
+      case 'checkout.session.expired': {
+        // Abandoned checkout: free the slot it was holding right away.
+        const expiredSession = event.data.object as StripeCheckoutSession;
+        const released = await db
+          .delete(SlotReservationTable)
+          .where(eq(SlotReservationTable.stripeSessionId, expiredSession.id))
+          .returning({ id: SlotReservationTable.id });
+        console.log('⌛ Checkout session expired; released slot holds:', {
+          sessionId: expiredSession.id,
+          released: released.length,
+        });
+        break;
+      }
       case 'checkout.session.async_payment_failed':
         try {
           const failedSession = event.data.object as StripeCheckoutSession;
@@ -1863,10 +1883,16 @@ export async function POST(request: NextRequest) {
               .set({ stripePaymentStatus: 'failed', updatedAt: new Date() })
               .where(eq(MeetingTable.stripePaymentIntentId, failedPaymentIntentId));
 
-            // Clean up slot reservation
+            // Clean up slot reservation (linked by PI or, for checkout holds,
+            // by session)
             await db
               .delete(SlotReservationTable)
-              .where(eq(SlotReservationTable.stripePaymentIntentId, failedPaymentIntentId));
+              .where(
+                or(
+                  eq(SlotReservationTable.stripePaymentIntentId, failedPaymentIntentId),
+                  eq(SlotReservationTable.stripeSessionId, failedSession.id),
+                ),
+              );
 
             console.log('🧹 Cleaned up pending meeting and reservation for failed async payment:', {
               paymentIntentId: failedPaymentIntentId,

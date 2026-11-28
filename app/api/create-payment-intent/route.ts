@@ -312,6 +312,18 @@ function createSharedMetadata({
   };
 }
 
+/** Keeps a guest's slot hold while unlinking it from a closed checkout. */
+async function detachReservationFromOldSession(reservationId: string) {
+  await db
+    .update(SlotReservationTable)
+    .set({
+      stripeSessionId: null,
+      stripePaymentIntentId: null,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    })
+    .where(eq(SlotReservationTable.id, reservationId));
+}
+
 /** Escapes characters Stripe's custom_text Markdown would interpret. */
 function escapeStripeMarkdown(value: string): string {
   return value.replace(/[\\`*_{}[\]()#+\-.!|<>~]/g, (char) => `\\${char}`);
@@ -916,16 +928,14 @@ export async function POST(request: NextRequest) {
           return NextResponse.json({ url: existingSession.url });
         }
 
-        // Session expired/completed, clean up reservation so we create a new one.
+        // Session expired/completed: keep holding the slot for this guest and
+        // detach the old session; the new session created below is linked to
+        // this same reservation (and extends it to its own expiry).
         // Do NOT clear the FormCache here -- we keep the lock for the rest of
         // this request, which proceeds to create a fresh Stripe session below.
-        await db
-          .delete(SlotReservationTable)
-          .where(eq(SlotReservationTable.id, slotResult.reservation.id));
+        await detachReservationFromOldSession(slotResult.reservation.id);
       } catch {
-        await db
-          .delete(SlotReservationTable)
-          .where(eq(SlotReservationTable.id, slotResult.reservation.id));
+        await detachReservationFromOldSession(slotResult.reservation.id);
       }
     }
 
@@ -1202,14 +1212,21 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Link the slot reservation to the Stripe session for tracking
+    // Link the slot reservation to the Stripe session, and hold the slot for
+    // as long as the guest can still pay on that session (+5 min), so nobody
+    // else can pay for the same slot meanwhile.
     if (slotResult.type === 'RESERVED' || slotResult.type === 'REUSE_RESERVATION') {
       try {
+        const sessionExpiresAt = session.expires_at
+          ? new Date(session.expires_at * 1000)
+          : checkoutExpiresAt;
+        const holdUntil = new Date(sessionExpiresAt.getTime() + 5 * 60 * 1000);
         await db
           .update(SlotReservationTable)
           .set({
             stripeSessionId: session.id,
             stripePaymentIntentId: session.payment_intent?.toString() || null,
+            ...(holdUntil > slotResult.reservation.expiresAt ? { expiresAt: holdUntil } : {}),
           })
           .where(eq(SlotReservationTable.id, slotResult.reservation.id));
       } catch (reservationUpdateError) {

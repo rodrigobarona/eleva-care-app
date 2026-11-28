@@ -267,6 +267,11 @@ export async function createMeetingRecord(unsafeData: z.infer<typeof meetingActi
             operators.eq(fields.eventId, data.eventId),
             operators.eq(fields.startTime, data.startTime),
             operators.eq(fields.guestEmail, data.guestEmail),
+            // The guest's own failed/refunded booking is not this booking.
+            operators.or(
+              operators.isNull(fields.stripePaymentStatus),
+              operators.notInArray(fields.stripePaymentStatus, ['failed', 'refunded']),
+            ),
           ),
         ),
     });
@@ -281,13 +286,20 @@ export async function createMeetingRecord(unsafeData: z.infer<typeof meetingActi
       return { error: false, meeting: existingUserMeeting };
     }
 
-    // Step 3: Check if time slot is already taken by a different user
+    // Step 3: Check if time slot is already taken by a different user.
+    // Bookings whose payment failed (e.g. an expired voucher) or was refunded
+    // no longer hold the slot. Free bookings (stored as 'pending', or null on
+    // legacy rows), open vouchers and paid bookings do.
     const conflictingMeeting = await db.query.MeetingTable.findFirst({
       where: (fields, operators) =>
         operators.and(
           operators.eq(fields.eventId, data.eventId),
           operators.eq(fields.startTime, data.startTime),
           operators.ne(fields.guestEmail, data.guestEmail),
+          operators.or(
+            operators.isNull(fields.stripePaymentStatus),
+            operators.notInArray(fields.stripePaymentStatus, ['failed', 'refunded']),
+          ),
         ),
     });
 
