@@ -12,12 +12,12 @@ import { createShortMeetLink } from '@/lib/integrations/dub/client';
 import { triggerWorkflow } from '@/lib/integrations/novu/utils';
 import { getGoogleAccessToken } from '@/server/utils/tokenUtils';
 import { createClerkClient } from '@clerk/nextjs/server';
-import { addMinutes } from 'date-fns';
-import { formatInTimeZone } from 'date-fns-tz';
 // Calendar-only client: the full `googleapis` package loads every Google API
 // definition at import time, which slowed cold starts of the booking page,
 // meetings actions and the Stripe webhook that import this module.
 import { calendar, auth as googleAuth } from '@googleapis/calendar';
+import { addMinutes } from 'date-fns';
+import { formatInTimeZone } from 'date-fns-tz';
 import 'use-server';
 
 /**
@@ -445,6 +445,20 @@ class GoogleCalendarService {
    * @param userId Clerk user ID to check for valid tokens
    * @returns True if valid tokens exist, false otherwise
    */
+  /**
+   * Deletes an event created by this service (e.g. when the booking that
+   * created it could not be saved), notifying attendees of the cancellation.
+   */
+  async deleteCalendarEvent(clerkUserId: string, calendarEventId: string): Promise<void> {
+    const oAuthClient = await this.getOAuthClient(clerkUserId);
+    await calendar('v3').events.delete({
+      calendarId: 'primary',
+      eventId: calendarEventId,
+      auth: oAuthClient,
+      sendUpdates: 'all',
+    });
+  }
+
   async hasValidTokens(userId: string): Promise<boolean> {
     try {
       const clerk = createClerkClient({

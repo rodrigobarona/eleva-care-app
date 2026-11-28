@@ -63,7 +63,7 @@ import { decidePaidBookingFailure } from '@/lib/payments/booking-failure';
 import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
 import { canIssuePack } from '@/lib/payments/pack-issuance';
-import { refundDoubleBooking } from '@/lib/payments/refunds';
+import { refundDoubleBooking, refundUnfulfilledBooking } from '@/lib/payments/refunds';
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
 import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
 import { createMeetingRecord } from '@/server/meetings';
@@ -858,7 +858,15 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
   return { success: true, purchaseId: purchase?.id };
 }
 
-async function handleCheckoutSession(session: StripeCheckoutSession) {
+async function handleCheckoutSession(
+  session: StripeCheckoutSession,
+  {
+    eventCreatedAt,
+  }: {
+    /** When Stripe created this webhook event; starts the retry window. */
+    eventCreatedAt?: Date;
+  } = {},
+) {
   console.log('🎯 Starting checkout session processing:', {
     sessionId: session.id,
     paymentStatus: session.payment_status,
@@ -873,7 +881,84 @@ async function handleCheckoutSession(session: StripeCheckoutSession) {
       return await handlePackPurchase(session);
     }
 
-    // First check if we already have a meeting for this session
+    const refundablePaymentIntentId =
+      typeof session.payment_intent === 'string'
+        ? session.payment_intent
+        : (session.payment_intent as Stripe.PaymentIntent | null)?.id;
+    const isPaid = session.payment_status === STRIPE_PAYMENT_STATUS_PAID;
+
+    let meetingData: ParsedMeetingMetadata;
+    let paymentData: ParsedPaymentMetadata | undefined;
+    let transferData: ParsedTransferMetadata | undefined;
+    try {
+      // Parse and validate metadata with Zod schemas
+      meetingData = validateAndParseMetadata(
+        session.metadata?.meeting,
+        'meeting',
+        session.id,
+        MeetingMetadataSchema,
+        {
+          id: '',
+          expert: '',
+          guest: '',
+          start: '',
+          dur: 0,
+        },
+      );
+
+      if (session.payment_intent) {
+        paymentData = validateAndParseMetadata(
+          session.metadata?.payment,
+          'payment',
+          session.id,
+          PaymentMetadataSchema,
+          {
+            amount: '0',
+            fee: '0',
+            expert: '0',
+          },
+        );
+
+        transferData = validateAndParseMetadata(
+          session.metadata?.transfer,
+          'transfer',
+          session.id,
+          TransferMetadataSchema,
+          {
+            status: PAYMENT_TRANSFER_STATUS_PENDING,
+            account: '',
+            country: '',
+            delay: { aging: 0, remaining: 0, required: 0 },
+            scheduled: '',
+          },
+        );
+      }
+
+      // Validate critical meeting metadata
+      validateMeetingMetadata(meetingData, session.id, session.metadata?.meeting);
+
+      // Validate critical transfer metadata if payment intent exists
+      if (session.payment_intent) {
+        if (!paymentData || !transferData) {
+          throw new Error('Payment and transfer metadata required when payment_intent exists');
+        }
+        validateTransferMetadata(transferData, session.id, session.metadata?.transfer);
+      }
+    } catch (metadataError) {
+      // Broken metadata never fixes itself on retry: a paid checkout is
+      // refunded instead of failing forever with the client charged.
+      console.error('❌ Invalid checkout metadata:', {
+        sessionId: session.id,
+        error: metadataError instanceof Error ? metadataError.message : metadataError,
+      });
+      if (isPaid && refundablePaymentIntentId) {
+        await refundFailedBooking(refundablePaymentIntentId, 'INVALID_METADATA');
+      }
+      return { success: false, error: 'Invalid checkout metadata' };
+    }
+
+    // Already booked (webhook redelivery): make sure the expert's payout
+    // record exists too, in case it failed after the meeting was saved.
     const existingMeeting = await db.query.MeetingTable.findFirst({
       where: ({ stripeSessionId }, { eq }) => eq(stripeSessionId, session.id),
     });
@@ -884,64 +969,10 @@ async function handleCheckoutSession(session: StripeCheckoutSession) {
         meetingId: existingMeeting.id,
         hasUrl: !!existingMeeting.meetingUrl,
       });
-      return { success: true, meetingId: existingMeeting.id };
-    }
-
-    // Parse and validate metadata with Zod schemas
-    const meetingData = validateAndParseMetadata(
-      session.metadata?.meeting,
-      'meeting',
-      session.id,
-      MeetingMetadataSchema,
-      {
-        id: '',
-        expert: '',
-        guest: '',
-        start: '',
-        dur: 0,
-      },
-    );
-
-    let paymentData: ParsedPaymentMetadata | undefined;
-    let transferData: ParsedTransferMetadata | undefined;
-
-    if (session.payment_intent) {
-      paymentData = validateAndParseMetadata(
-        session.metadata?.payment,
-        'payment',
-        session.id,
-        PaymentMetadataSchema,
-        {
-          amount: '0',
-          fee: '0',
-          expert: '0',
-        },
-      );
-
-      transferData = validateAndParseMetadata(
-        session.metadata?.transfer,
-        'transfer',
-        session.id,
-        TransferMetadataSchema,
-        {
-          status: PAYMENT_TRANSFER_STATUS_PENDING,
-          account: '',
-          country: '',
-          delay: { aging: 0, remaining: 0, required: 0 },
-          scheduled: '',
-        },
-      );
-    }
-
-    // Validate critical meeting metadata
-    validateMeetingMetadata(meetingData, session.id, session.metadata?.meeting);
-
-    // Validate critical transfer metadata if payment intent exists
-    if (session.payment_intent) {
-      if (!paymentData || !transferData) {
-        throw new Error('Payment and transfer metadata required when payment_intent exists');
+      if (session.payment_intent) {
+        await createPaymentTransferIfNotExists({ session, meetingData, paymentData, transferData });
       }
-      validateTransferMetadata(transferData, session.id, session.metadata?.transfer);
+      return { success: true, meetingId: existingMeeting.id };
     }
 
     // If we have a Clerk user ID, ensure synchronization
@@ -1005,34 +1036,36 @@ async function handleCheckoutSession(session: StripeCheckoutSession) {
         message: result.message,
       });
 
-      // A PAID checkout must never end without a booking or a refund.
-      // Transient failures throw so Stripe redelivers the webhook; everything
-      // else (or a transient failure past the retry window) is refunded.
-      // Unpaid (e.g. Multibanco) checkouts have nothing to refund yet: the
-      // payment_intent.succeeded handler deals with them once paid.
-      const refundablePaymentIntentId =
-        typeof session.payment_intent === 'string'
-          ? session.payment_intent
-          : (session.payment_intent as Stripe.PaymentIntent | null)?.id;
+      // A checkout must never end silently without a booking:
+      // - transient failures throw so Stripe redelivers the webhook (within a
+      //   window counted from this event, so a late Multibanco payment still
+      //   gets its retries);
+      // - a paid checkout that still can't be booked is refunded in full;
+      // - an unpaid voucher has nothing to refund yet (refunded if paid later);
+      // - a pack-code booking can't be refunded: flagged for manual credit.
+      const decision = decidePaidBookingFailure({
+        code: result.code,
+        checkoutCreatedAt: eventCreatedAt ?? new Date(session.created * 1000),
+        now: new Date(),
+      });
 
-      if (session.payment_status === STRIPE_PAYMENT_STATUS_PAID && refundablePaymentIntentId) {
-        const decision = decidePaidBookingFailure({
-          code: result.code,
-          checkoutCreatedAt: new Date(session.created * 1000),
-          now: new Date(),
-        });
+      if (decision === 'retry') {
+        throw new Error(
+          `Checkout ${session.id} could not create its meeting (${result.code}); retrying`,
+        );
+      }
 
-        if (decision === 'retry') {
-          throw new Error(
-            `Paid checkout ${session.id} could not create its meeting (${result.code}); retrying`,
-          );
-        }
-
+      if (isPaid && refundablePaymentIntentId) {
         console.error(
           `🚨 Paid checkout failed to create meeting (code: ${result.code}), issuing refund:`,
           { sessionId: session.id, paymentIntent: refundablePaymentIntentId },
         );
-        await handleDoubleBookingRefund(refundablePaymentIntentId);
+        await refundFailedBooking(refundablePaymentIntentId, result.code);
+      } else if (session.payment_status === STRIPE_PAYMENT_STATUS_NO_PAYMENT_REQUIRED) {
+        console.error(
+          `🚨 Pack-code booking could not be created (code: ${result.code}); the pack session needs a manual credit:`,
+          { sessionId: session.id, guest: meetingData.guest, eventId: meetingData.id },
+        );
       }
 
       return { success: false, error: result.error };
@@ -1207,6 +1240,34 @@ async function handleCheckoutSession(session: StripeCheckoutSession) {
     console.error('Error processing checkout session:', error);
     throw error;
   }
+}
+
+const SLOT_CONFLICT_CODES = new Set([
+  'SLOT_ALREADY_BOOKED',
+  'SLOT_TEMPORARILY_RESERVED',
+  'INVALID_TIME_SLOT',
+]);
+
+/**
+ * Full refund for a paid checkout that can't become a booking. Slot conflicts
+ * are refunded as duplicates; anything else records its real cause.
+ */
+async function refundFailedBooking(paymentIntentId: string, failureCode: string | undefined) {
+  if (failureCode && SLOT_CONFLICT_CODES.has(failureCode)) {
+    await handleDoubleBookingRefund(paymentIntentId);
+    return;
+  }
+  const { refund, alreadyRefunded } = await refundUnfulfilledBooking({
+    paymentIntentId,
+    reason: 'requested_by_customer',
+    idempotencyKey: `booking-failure-refund:${paymentIntentId}`,
+    metadata: { booking_failure: failureCode ?? 'unknown' },
+  });
+  console.log(alreadyRefunded ? 'Refund already exists:' : 'Booking-failure refund created:', {
+    paymentIntentId,
+    refundId: refund.id,
+    failureCode,
+  });
 }
 
 async function handleDoubleBookingRefund(paymentIntentId: string) {
@@ -1732,6 +1793,7 @@ export async function POST(request: NextRequest) {
           });
           const sessionResult = await handleCheckoutSession(
             event.data.object as StripeCheckoutSession,
+            { eventCreatedAt: new Date(event.created * 1000) },
           );
           console.log('✅ Checkout session processing completed:', sessionResult);
         } catch (error) {
@@ -1751,6 +1813,7 @@ export async function POST(request: NextRequest) {
           });
           const asyncResult = await handleCheckoutSession(
             event.data.object as StripeCheckoutSession,
+            { eventCreatedAt: new Date(event.created * 1000) },
           );
           console.log('✅ Async payment succeeded processing completed:', asyncResult);
         } catch (error) {

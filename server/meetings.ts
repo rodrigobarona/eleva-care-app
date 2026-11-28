@@ -25,6 +25,35 @@ import type { z } from 'zod';
  * fields before calling {@link createMeetingRecord}.
  */
 
+/**
+ * Runs the meeting insert; if it fails after a calendar invite was sent,
+ * deletes that invite (best effort) and rethrows the original error.
+ */
+export async function insertMeetingOrCancelInvite<T>(
+  calendarEventId: string | null,
+  clerkUserId: string,
+  insert: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await insert();
+  } catch (insertError) {
+    if (calendarEventId) {
+      try {
+        await GoogleCalendarService.getInstance().deleteCalendarEvent(clerkUserId, calendarEventId);
+        console.warn('🧹 Removed calendar invite for a booking that could not be saved', {
+          calendarEventId,
+        });
+      } catch (deleteError) {
+        console.error('Could not remove the calendar invite of an unsaved booking:', {
+          calendarEventId,
+          error: deleteError instanceof Error ? deleteError.message : deleteError,
+        });
+      }
+    }
+    throw insertError;
+  }
+}
+
 type SlotEvent = {
   id: string;
   clerkUserId: string;
@@ -425,32 +454,39 @@ export async function createMeetingRecord(unsafeData: z.infer<typeof meetingActi
         );
       }
 
-      // Step 8: Create the meeting record in the database
-      const [meeting] = await db
-        .insert(MeetingTable)
-        .values({
-          eventId: data.eventId,
-          clerkUserId: data.clerkUserId,
-          guestEmail: data.guestEmail,
-          guestName: data.guestName,
-          guestPhone: data.guestPhone,
-          guestNotes: data.guestNotes,
-          startTime: startTimeUTC,
-          endTime: endTimeUTC,
-          timezone: data.timezone,
-          meetingUrl: meetingUrl,
-          stripePaymentIntentId: data.stripePaymentIntentId,
-          stripeSessionId: data.stripeSessionId,
-          stripePaymentStatus: data.stripePaymentStatus as
-            | 'pending'
-            | 'processing'
-            | 'succeeded'
-            | 'failed'
-            | 'refunded',
-          stripeAmount: data.stripeAmount,
-          stripeApplicationFeeAmount: data.stripeApplicationFeeAmount,
-        })
-        .returning();
+      // Step 8: Create the meeting record in the database. If it can't be
+      // saved, remove the calendar invite we just sent, so a retried webhook
+      // doesn't leave the guest and expert with duplicate invites.
+      const [meeting] = await insertMeetingOrCancelInvite(
+        calendarEvent?.id ?? null,
+        data.clerkUserId,
+        () =>
+          db
+            .insert(MeetingTable)
+            .values({
+              eventId: data.eventId,
+              clerkUserId: data.clerkUserId,
+              guestEmail: data.guestEmail,
+              guestName: data.guestName,
+              guestPhone: data.guestPhone,
+              guestNotes: data.guestNotes,
+              startTime: startTimeUTC,
+              endTime: endTimeUTC,
+              timezone: data.timezone,
+              meetingUrl: meetingUrl,
+              stripePaymentIntentId: data.stripePaymentIntentId,
+              stripeSessionId: data.stripeSessionId,
+              stripePaymentStatus: data.stripePaymentStatus as
+                | 'pending'
+                | 'processing'
+                | 'succeeded'
+                | 'failed'
+                | 'refunded',
+              stripeAmount: data.stripeAmount,
+              stripeApplicationFeeAmount: data.stripeApplicationFeeAmount,
+            })
+            .returning(),
+      );
 
       // Step 9: Log audit event
       await logAuditEvent(
