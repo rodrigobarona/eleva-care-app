@@ -26,6 +26,7 @@ import { elevaEmailService } from '@/lib/integrations/novu/email-service';
 import { stripe, withRetry } from '@/lib/integrations/stripe';
 import { createUserNotification } from '@/lib/notifications/core';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
+import { type BookingConflictType, refundConflictingBooking } from '@/lib/payments/refunds';
 import { extractLocaleFromPaymentIntent } from '@/lib/utils/locale';
 import { logAuditEvent } from '@/lib/utils/server/audit';
 import { format, toZonedTime } from 'date-fns-tz';
@@ -626,71 +627,40 @@ async function checkAppointmentConflict(
 }
 
 /**
- * Process full refund for appointment conflicts
+ * Process full refund for appointment conflicts (customer-first policy v3.0:
+ * 100% back to the client). The expert's share and Eleva's fee are reversed;
+ * see `refundConflictingBooking` in lib/payments/refunds.ts.
  *
- * CUSTOMER-FIRST POLICY (v3.0):
- * - 100% refund for ALL conflicts (blocked dates, time overlaps, minimum notice)
- * - No processing fees charged to customers
- * - Eleva Care absorbs payment processing costs
- *
- * @param paymentIntent - Stripe Payment Intent object
- * @param reason - Human-readable conflict reason
- * @param conflictType - Type of conflict detected (for logging and analytics)
- * @returns Stripe Refund object or null if failed
+ * Throws when no refund could be made, so the webhook fails and Stripe retries
+ * instead of confirming a booking for a slot that is no longer available.
  */
 async function processPartialRefund(
   paymentIntent: Stripe.PaymentIntent,
   reason: string,
-  conflictType:
-    | 'expert_blocked_date'
-    | 'time_range_overlap'
-    | 'minimum_notice_violation'
-    | 'unknown_conflict',
-): Promise<Stripe.Refund | null> {
-  try {
-    const originalAmount = paymentIntent.amount;
+  conflictType: BookingConflictType,
+): Promise<Stripe.Refund> {
+  console.log(
+    `💰 Processing full (100%) conflict refund:`,
+    `\n  - Conflict Type: ${conflictType}`,
+    `\n  - Amount: €${(paymentIntent.amount / 100).toFixed(2)}`,
+    `\n  - Reason: ${reason}`,
+  );
 
-    // 🆕 CUSTOMER-FIRST POLICY (v3.0): Always 100% refund for any conflict
-    // No processing fees charged - Eleva Care absorbs the cost
-    const refundAmount = originalAmount; // Always 100% refund
-    const processingFee = 0; // No fee charged
-    const refundPercentage = '100';
+  const { refund, alreadyRefunded, reversedExpertShare } = await refundConflictingBooking({
+    paymentIntent,
+    reason,
+    conflictType,
+  });
 
-    console.log(
-      `💰 Processing 🎁 FULL (100%) refund:`,
-      `\n  - Conflict Type: ${conflictType}`,
-      `\n  - Original: €${(originalAmount / 100).toFixed(2)}`,
-      `\n  - Refund: €${(refundAmount / 100).toFixed(2)} (${refundPercentage}%)`,
-      `\n  - Fee Retained: €${(processingFee / 100).toFixed(2)}`,
-      `\n  - Reason: ${reason}`,
-    );
+  console.log(
+    `✅ Full conflict refund ${alreadyRefunded ? '(already existed)' : 'processed'}:`,
+    `\n  - Refund ID: ${refund.id}`,
+    `\n  - Amount: €${(refund.amount / 100).toFixed(2)}`,
+    `\n  - Status: ${refund.status}`,
+    `\n  - Expert share reversed: ${reversedExpertShare}`,
+  );
 
-    const refund = await stripe.refunds.create({
-      payment_intent: paymentIntent.id,
-      amount: refundAmount,
-      reason: 'requested_by_customer',
-      metadata: {
-        reason: reason,
-        conflict_type: conflictType,
-        original_amount: originalAmount.toString(),
-        processing_fee: processingFee.toString(),
-        refund_percentage: refundPercentage,
-        policy_version: '3.0', // Customer-first: Always 100% refund
-      },
-    });
-
-    console.log(
-      `✅ 🎁 Full refund (100%) processed:`,
-      `\n  - Refund ID: ${refund.id}`,
-      `\n  - Amount: €${(refund.amount / 100).toFixed(2)}`,
-      `\n  - Status: ${refund.status}`,
-    );
-
-    return refund;
-  } catch (error) {
-    console.error('❌ Error processing refund:', error);
-    return null;
-  }
+  return refund;
 }
 
 /**

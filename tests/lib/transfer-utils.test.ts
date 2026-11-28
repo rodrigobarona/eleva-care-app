@@ -1,6 +1,9 @@
 import { db } from '@/drizzle/db';
 import { PaymentTransferTable } from '@/drizzle/schema';
-import { PAYMENT_TRANSFER_STATUS_COMPLETED } from '@/lib/constants/payment-transfers';
+import {
+  PAYMENT_TRANSFER_STATUS_COMPLETED,
+  PAYMENT_TRANSFER_STATUS_REFUNDED,
+} from '@/lib/constants/payment-transfers';
 import { checkExistingTransfer } from '@/lib/integrations/stripe/transfer-utils';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import Stripe from 'stripe';
@@ -123,6 +126,25 @@ describe('Transfer Utils', () => {
       expect(mockSet).toHaveBeenCalledWith({
         status: PAYMENT_TRANSFER_STATUS_COMPLETED,
         transferId: 'tr_existing123',
+        updated: expect.any(Date),
+      });
+    });
+
+    it('records a fully reversed transfer as REFUNDED, not COMPLETED', async () => {
+      retrieveMock.mockResolvedValue({
+        id: 'ch_123',
+        transfer: { id: 'tr_reversed', object: 'transfer', reversed: true, amount_reversed: 6800 },
+      });
+
+      const result = await checkExistingTransfer(mockStripe, 'ch_123', {
+        id: 3,
+        paymentIntentId: 'pi_123',
+      });
+
+      expect(result).toEqual({ existingTransferId: 'tr_reversed', shouldCreateTransfer: false });
+      expect(mockSet).toHaveBeenCalledWith({
+        status: PAYMENT_TRANSFER_STATUS_REFUNDED,
+        transferId: 'tr_reversed',
         updated: expect.any(Date),
       });
     });
