@@ -236,6 +236,7 @@ jest.mock('drizzle-orm', () => ({
   count: jest.fn(() => ({ count: true })),
   sql: jest.fn((query) => ({ sql: query })),
   isNull: jest.fn((field) => ({ isNull: field })),
+  isNotNull: jest.fn((field) => ({ isNotNull: field })),
   gt: jest.fn((field, value) => ({ field, value, operator: 'gt' })),
   gte: jest.fn((field, value) => ({ field, value, operator: 'gte' })),
   lt: jest.fn((field, value) => ({ field, value, operator: 'lt' })),

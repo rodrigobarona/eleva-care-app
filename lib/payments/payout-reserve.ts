@@ -11,7 +11,29 @@ export type ReservableTransfer = {
   currency: string;
   sessionStartTime: Date;
   eventId: string;
+  /**
+   * Whether this payment's money is already in the expert's *available*
+   * balance (destination-charge funds are pending for ~7 days first). Only
+   * available money can be paid out, so only it needs holding back.
+   * Defaults to true (conservative).
+   */
+  fundsAvailable?: boolean;
 };
+
+/** Time (ms) when a session's money stops being held: session end + complaint window. */
+export function reserveWindowEndsAt(
+  transfer: Pick<ReservableTransfer, 'sessionStartTime' | 'eventId'>,
+  durationByEventId: Map<string, number>,
+  complaintWindowHours: number,
+): number {
+  // Unknown duration: assume a long session (3h) rather than none.
+  const durationMinutes = durationByEventId.get(transfer.eventId) ?? 180;
+  return (
+    transfer.sessionStartTime.getTime() +
+    durationMinutes * 60 * 1000 +
+    complaintWindowHours * 60 * 60 * 1000
+  );
+}
 
 export function calculateUnfinishedSessionsReserve({
   transfers,
@@ -26,12 +48,10 @@ export function calculateUnfinishedSessionsReserve({
   now: Date;
   complaintWindowHours: number;
 }): number {
-  const windowMs = complaintWindowHours * 60 * 60 * 1000;
   return transfers.reduce((reserved, transfer) => {
     if (transfer.currency.toLowerCase() !== currency.toLowerCase()) return reserved;
-    // Unknown duration: assume a long session (3h) rather than none.
-    const durationMinutes = durationByEventId.get(transfer.eventId) ?? 180;
-    const releaseAt = transfer.sessionStartTime.getTime() + durationMinutes * 60 * 1000 + windowMs;
+    if (transfer.fundsAvailable === false) return reserved;
+    const releaseAt = reserveWindowEndsAt(transfer, durationByEventId, complaintWindowHours);
     return releaseAt > now.getTime() ? reserved + transfer.amount : reserved;
   }, 0);
 }

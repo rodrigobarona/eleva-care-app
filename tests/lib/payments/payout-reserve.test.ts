@@ -66,4 +66,16 @@ describe('calculateUnfinishedSessionsReserve', () => {
     // 3h default + 24h window from 26h ago => released 1h from now.
     expect(reserve).toBe(3000);
   });
+
+  it('does not hold money that is still pending (not yet payable)', () => {
+    const reserve = calculateUnfinishedSessionsReserve({
+      ...base,
+      transfers: [
+        { ...transfer(48, 6800), fundsAvailable: false },
+        { ...transfer(72, 5950), fundsAvailable: true },
+      ],
+    });
+
+    expect(reserve).toBe(5950);
+  });
 });
