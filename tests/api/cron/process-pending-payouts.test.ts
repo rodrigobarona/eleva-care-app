@@ -8,6 +8,7 @@ const mockStripe = {
   paymentIntents: { retrieve: jest.fn() as jest.Mock },
   charges: { retrieve: jest.fn() as jest.Mock },
   payouts: { create: jest.fn() },
+  transfers: { retrieve: jest.fn() as jest.Mock },
 };
 
 jest.mock('stripe', () => jest.fn().mockImplementation(() => mockStripe));
@@ -46,12 +47,18 @@ const findEvents = db.query.EventTable.findMany as unknown as jest.Mock;
 const HOUR = 60 * 60 * 1000;
 const EVENT_ID = '123e4567-e89b-12d3-a456-426614174000';
 
-function unfinishedTransfer(hoursFromNow: number, paymentIntentId: string, amount = 6800) {
+function unfinishedTransfer(
+  hoursFromNow: number,
+  paymentIntentId: string,
+  amount = 6800,
+  transferId: string | null = null,
+) {
   return {
     amount,
     currency: 'eur',
     eventId: EVENT_ID,
     paymentIntentId,
+    transferId,
     sessionStartTime: new Date(Date.now() + hoursFromNow * HOUR),
   };
 }
@@ -148,5 +155,30 @@ describe('process-pending-payouts compliance fallback', () => {
     await runCron();
 
     expect(mockStripe.payouts.create).not.toHaveBeenCalled();
+  });
+
+  it('holds an early-approved separate transfer already available to the expert', async () => {
+    mockStripe.balance.retrieve.mockResolvedValue({
+      available: [{ amount: 20000, currency: 'eur' }],
+    });
+    findTransfers
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([unfinishedTransfer(48, 'pi_sep', 6800, 'tr_sep')]);
+    mockStripe.paymentIntents.retrieve.mockResolvedValue({
+      id: 'pi_sep',
+      latest_charge: { id: 'ch_sep', transfer: null },
+    });
+    mockStripe.transfers.retrieve.mockResolvedValue({ destination_payment: 'py_sep' });
+    mockStripe.charges.retrieve.mockResolvedValue({
+      balance_transaction: { status: 'available' },
+    });
+
+    await runCron();
+
+    expect(mockStripe.transfers.retrieve).toHaveBeenCalledWith('tr_sep');
+    expect(mockStripe.payouts.create).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 20000 - 6800 }),
+      { stripeAccount: 'acct_1' },
+    );
   });
 });

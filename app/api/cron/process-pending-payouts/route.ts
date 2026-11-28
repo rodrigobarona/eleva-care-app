@@ -498,6 +498,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 async function isPaymentAvailableInConnectBalance(
   paymentIntentId: string,
   connectAccountId: string,
+  separateTransferId: string | null,
 ): Promise<boolean> {
   const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, {
     expand: ['latest_charge.transfer'],
@@ -505,7 +506,13 @@ async function isPaymentAvailableInConnectBalance(
   const charge = paymentIntent.latest_charge;
   if (!charge || typeof charge === 'string') return false;
 
-  const transfer = charge.transfer;
+  // Destination charge: Stripe's own transfer on the charge. Otherwise a
+  // separate transfer we created (e.g. an early manual approval). With
+  // neither, the money is still on the platform: not in the expert's balance.
+  let transfer = charge.transfer;
+  if (!transfer && separateTransferId) {
+    transfer = await stripe.transfers.retrieve(separateTransferId);
+  }
   const destinationPaymentId =
     transfer && typeof transfer !== 'string'
       ? typeof transfer.destination_payment === 'string'
@@ -561,6 +568,7 @@ async function getUnfinishedSessionTransfers(
       sessionStartTime: true,
       eventId: true,
       paymentIntentId: true,
+      transferId: true,
     },
   });
 
@@ -587,6 +595,7 @@ async function getUnfinishedSessionTransfers(
       fundsAvailable: await isPaymentAvailableInConnectBalance(
         row.paymentIntentId,
         connectAccountId,
+        row.transferId,
       ),
     })),
   );
