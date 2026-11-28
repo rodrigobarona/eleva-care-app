@@ -45,7 +45,19 @@ type ErrorResult = {
   status: string;
 };
 
-type TransferResult = SuccessResult | ErrorResult;
+/** Payment not settled yet (e.g. an unpaid voucher): left untouched, no retry used. */
+type SkippedResult = {
+  success: false;
+  skipped: true;
+  paymentTransferId: number;
+  reason: string;
+};
+
+type TransferResult = SuccessResult | ErrorResult | SkippedResult;
+
+function isSkipped(result: TransferResult): result is SkippedResult {
+  return 'skipped' in result && result.skipped === true;
+}
 
 /**
  * Processes pending expert transfers and keeps the app alive
@@ -110,8 +122,13 @@ export async function GET(request: Request) {
       where: and(
         or(
           // Regular time-based transfers
+          // READY = payment confirmed by payment_intent.succeeded; it follows
+          // the same schedule as PENDING (it used to be skipped forever).
           and(
-            eq(PaymentTransferTable.status, 'PENDING'),
+            or(
+              eq(PaymentTransferTable.status, 'PENDING'),
+              eq(PaymentTransferTable.status, 'READY'),
+            ),
             lte(PaymentTransferTable.scheduledTransferTime, now),
             eq(PaymentTransferTable.requiresApproval, false),
           ),
@@ -132,6 +149,20 @@ export async function GET(request: Request) {
         try {
           // Retrieve the PaymentIntent to get the charge ID
           const paymentIntent = await stripe.paymentIntents.retrieve(transfer.paymentIntentId);
+
+          // Not paid yet (e.g. a Multibanco voucher still open): try again on
+          // a later run without using up a retry or marking it failed.
+          if (paymentIntent.status !== 'succeeded') {
+            console.log(
+              `⏳ Transfer ${transfer.id} skipped: payment ${transfer.paymentIntentId} is ${paymentIntent.status}`,
+            );
+            return {
+              success: false,
+              skipped: true,
+              paymentTransferId: transfer.id,
+              reason: `payment ${paymentIntent.status}`,
+            } as SkippedResult;
+          }
 
           if (!paymentIntent.latest_charge) {
             throw new Error(
@@ -236,8 +267,13 @@ export async function GET(request: Request) {
       successful: results.filter(
         (r) => r.status === 'fulfilled' && (r.value as TransferResult).success,
       ).length,
+      skipped: results.filter(
+        (r) => r.status === 'fulfilled' && isSkipped(r.value as TransferResult),
+      ).length,
       failed: results.filter(
-        (r) => r.status !== 'fulfilled' || !(r.value as TransferResult).success,
+        (r) =>
+          r.status !== 'fulfilled' ||
+          (!(r.value as TransferResult).success && !isSkipped(r.value as TransferResult)),
       ).length,
       details: results.map((r) => {
         if (r.status === 'fulfilled') {

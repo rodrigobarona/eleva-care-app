@@ -1,0 +1,128 @@
+import { db } from '@/drizzle/db';
+import { checkExistingTransfer } from '@/lib/integrations/stripe/transfer-utils';
+
+process.env.STRIPE_SECRET_KEY = 'sk_test_dummy';
+
+const mockRetrievePaymentIntent = jest.fn();
+const mockCreateTransfer = jest.fn();
+
+jest.mock('stripe', () =>
+  jest.fn().mockImplementation(() => ({
+    paymentIntents: { retrieve: (...args: unknown[]) => mockRetrievePaymentIntent(...args) },
+    transfers: { create: (...args: unknown[]) => mockCreateTransfer(...args) },
+  })),
+);
+
+jest.mock('@/drizzle/db', () => ({
+  db: {
+    query: {
+      PaymentTransferTable: { findMany: jest.fn() },
+      UserTable: { findFirst: jest.fn() },
+      EventTable: { findFirst: jest.fn() },
+    },
+    update: jest.fn(() => ({ set: jest.fn(() => ({ where: jest.fn() })) })),
+  },
+}));
+
+jest.mock('@/lib/integrations/qstash/utils', () => ({
+  isVerifiedQStashRequest: jest.fn().mockResolvedValue(true),
+}));
+jest.mock('@/lib/integrations/betterstack/heartbeat', () => ({
+  sendHeartbeatSuccess: jest.fn(),
+  sendHeartbeatFailure: jest.fn(),
+}));
+jest.mock('@/lib/notifications/payment', () => ({
+  createPayoutCompletedNotification: jest.fn(),
+  createPayoutFailedNotification: jest.fn(),
+}));
+jest.mock('@/lib/integrations/stripe/transfer-utils', () => ({
+  checkExistingTransfer: jest.fn(),
+}));
+jest.mock('next/server', () => ({
+  NextResponse: { json: (body: unknown, init?: { status?: number }) => ({ body, init }) },
+}));
+
+const findTransfers = db.query.PaymentTransferTable.findMany as unknown as jest.Mock;
+const findUser = db.query.UserTable.findFirst as unknown as jest.Mock;
+const findEvent = db.query.EventTable.findFirst as unknown as jest.Mock;
+const checkExisting = checkExistingTransfer as unknown as jest.Mock;
+
+const DAY = 24 * 60 * 60 * 1000;
+
+function readyTransfer(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 42,
+    status: 'READY',
+    paymentIntentId: 'pi_ready',
+    expertClerkUserId: 'user_expert',
+    expertConnectAccountId: 'acct_1',
+    eventId: 'evt-1',
+    amount: 6800,
+    currency: 'eur',
+    retryCount: 0,
+    created: new Date(Date.now() - 10 * DAY),
+    sessionStartTime: new Date(Date.now() - 3 * DAY),
+    scheduledTransferTime: new Date(Date.now() - DAY),
+    ...overrides,
+  };
+}
+
+async function runCron() {
+  const { GET } = await import('@/app/api/cron/process-expert-transfers/route');
+  return GET(new Request('https://eleva.care/api/cron/process-expert-transfers')) as unknown as {
+    body: { summary?: { successful: number; failed: number; skipped: number } };
+  };
+}
+
+describe('process-expert-transfers cron', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    findUser.mockResolvedValue({ country: 'PT' });
+    findEvent.mockResolvedValue({ durationInMinutes: 60 });
+  });
+
+  it('selects READY transfers as well as PENDING ones', async () => {
+    findTransfers.mockResolvedValue([]);
+
+    await runCron();
+
+    // drizzle-orm is mocked globally (tests/setup.ts): eq() returns
+    // { field, value }, so collect every compared value in the where tree.
+    const values: unknown[] = [];
+    const collect = (node: unknown): void => {
+      if (!node || typeof node !== 'object') return;
+      const { and, or, value } = node as { and?: unknown[]; or?: unknown[]; value?: unknown };
+      if ('value' in node) values.push(value);
+      [...(and ?? []), ...(or ?? [])].forEach(collect);
+    };
+    collect(findTransfers.mock.calls[0][0].where);
+    expect(values).toEqual(expect.arrayContaining(['PENDING', 'READY', 'APPROVED']));
+  });
+
+  it('processes a READY transfer whose payment succeeded', async () => {
+    findTransfers.mockResolvedValue([readyTransfer()]);
+    mockRetrievePaymentIntent.mockResolvedValue({ status: 'succeeded', latest_charge: 'ch_1' });
+    checkExisting.mockResolvedValue({ existingTransferId: 'tr_dest', shouldCreateTransfer: false });
+
+    const response = await runCron();
+
+    expect(checkExisting).toHaveBeenCalledWith(expect.anything(), 'ch_1', {
+      id: 42,
+      paymentIntentId: 'pi_ready',
+    });
+    expect(response.body.summary).toMatchObject({ successful: 1, failed: 0, skipped: 0 });
+  });
+
+  it('skips an unpaid voucher without using a retry or marking it failed', async () => {
+    findTransfers.mockResolvedValue([readyTransfer({ status: 'PENDING' })]);
+    mockRetrievePaymentIntent.mockResolvedValue({ status: 'requires_action', latest_charge: null });
+
+    const response = await runCron();
+
+    expect(checkExisting).not.toHaveBeenCalled();
+    expect(mockCreateTransfer).not.toHaveBeenCalled();
+    expect(db.update).not.toHaveBeenCalled();
+    expect(response.body.summary).toMatchObject({ successful: 0, failed: 0, skipped: 1 });
+  });
+});
