@@ -94,8 +94,8 @@ export async function GET(request: Request) {
     time: new Date().toISOString(),
   });
 
-  // Enhanced authentication with multiple fallbacks
-  // First try QStash verification
+  // Auth: CRON_API_KEY, a verified QStash signature for this endpoint, or the
+  // /api/qstash internal token (see lib/integrations/qstash/cron-auth.ts).
   if (!(await isAuthorizedCronRequest(request))) {
     console.error('❌ Unauthorized access attempt to process-expert-transfers');
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

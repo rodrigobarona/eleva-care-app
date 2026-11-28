@@ -15,11 +15,11 @@
  * - Reports to BetterStack heartbeat for monitoring
  *
  * ## Authentication
- * Supports multiple authentication methods (in priority order):
- * 1. QStash signature verification
- * 2. API key header (x-api-key)
- * 3. Upstash signature headers
- * 4. Legacy cron secret (x-cron-secret)
+ * Via `isAuthorizedCronRequest` (lib/integrations/qstash/cron-auth.ts):
+ * 1. API key header (x-api-key = CRON_API_KEY)
+ * 2. /api/qstash forwarder's internal verification token
+ * 3. QStash signature verified for this endpoint (header presence alone is rejected)
+ * 4. Legacy cron secret (x-cron-secret = CRON_SECRET)
  *
  * @example Response
  * ```json
@@ -62,9 +62,9 @@ export async function GET(request: NextRequest) {
     Object.fromEntries(request.headers.entries()),
   );
 
-  // Enhanced authentication with multiple fallbacks
-  // First try QStash verification
-  if (!(await isAuthorizedCronRequest(request))) {
+  // Auth: CRON_API_KEY, a verified QStash signature for this endpoint, or the
+  // /api/qstash internal token (see lib/integrations/qstash/cron-auth.ts).
+  if (!(await isAuthorizedCronRequest(request, { allowLegacyCronSecret: true }))) {
     console.error('❌ Unauthorized access attempt to cleanup-expired-reservations');
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
