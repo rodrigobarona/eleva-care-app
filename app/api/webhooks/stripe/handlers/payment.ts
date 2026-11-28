@@ -2345,16 +2345,25 @@ export async function handlePaymentIntentRequiresAction(paymentIntent: Stripe.Pa
         const endDateTime = new Date(startDateTime);
         endDateTime.setMinutes(endDateTime.getMinutes() + event[0].durationInMinutes);
 
-        // Create slot reservation
-        await db.insert(SlotReservationTable).values({
-          eventId,
-          clerkUserId,
-          guestEmail: customerEmail || '',
-          startTime: startDateTime,
-          endTime: endDateTime,
-          expiresAt: voucherExpiresAt,
-          stripePaymentIntentId: paymentIntent.id,
-        });
+        // Hold the slot until the voucher expires. The guest's checkout
+        // already holds this slot (one hold per slot), so extend that hold
+        // instead of inserting a second one; another guest's hold is left alone.
+        await db
+          .insert(SlotReservationTable)
+          .values({
+            eventId,
+            clerkUserId,
+            guestEmail: customerEmail || '',
+            startTime: startDateTime,
+            endTime: endDateTime,
+            expiresAt: voucherExpiresAt,
+            stripePaymentIntentId: paymentIntent.id,
+          })
+          .onConflictDoUpdate({
+            target: [SlotReservationTable.eventId, SlotReservationTable.startTime],
+            set: { expiresAt: voucherExpiresAt, stripePaymentIntentId: paymentIntent.id },
+            setWhere: sql`lower(${SlotReservationTable.guestEmail}) = lower(${customerEmail || ''})`,
+          });
 
         console.log(`Slot reservation created for payment intent ${paymentIntent.id}`);
 
