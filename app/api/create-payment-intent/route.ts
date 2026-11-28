@@ -13,6 +13,7 @@ import {
   stripe,
   toStripeCheckoutLocale,
 } from '@/lib/integrations/stripe';
+import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { FormCache, RateLimitCache } from '@/lib/redis/manager';
 import { and, eq, gt, lt } from 'drizzle-orm';
 import { getTranslations } from 'next-intl/server';
@@ -966,32 +967,65 @@ export async function POST(request: NextRequest) {
       meetingData,
     });
 
+    // Session details shown on the Stripe page (the event's product carries
+    // only the event name). Formatted in the guest's own timezone.
+    const sessionSummary = t('sessionSummary', {
+      eventName: event.name,
+      expertName: meetingMetadata.expertName,
+      date: new Date(meetingMetadata.start).toLocaleString(meetingMetadata.loc, {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: meetingData.timezone,
+        timeZoneName: 'short',
+      }),
+    });
+
+    // Booking checkouts reference the event's Stripe product so session-pack
+    // codes (coupons limited to that product) only work for the event they
+    // were bought for. If the product can't be ensured, fall back to an
+    // inline product: booking still works, pack codes just won't apply.
+    let eventProductId: string | null = null;
+    try {
+      eventProductId = await ensureEventStripeProduct(event);
+    } catch (productError) {
+      console.error('⚠️ Could not ensure Stripe product for event; using inline product:', {
+        eventId,
+        error: productError instanceof Error ? productError.message : productError,
+      });
+    }
+
     const session = await stripe.checkout.sessions.create(
       {
         line_items: [
           {
-            price_data: {
-              currency: checkoutCurrency,
-              product_data: {
-                name: `${event.name} with ${meetingMetadata.expertName}`,
-                description: `${meetingMetadata.duration} minute session on ${new Date(
-                  meetingMetadata.start,
-                ).toLocaleString(meetingMetadata.loc, {
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  timeZoneName: 'short',
-                })}`,
-                ...(event.user.imageUrl?.startsWith('https://') && {
-                  images: [
-                    `${event.user.imageUrl}${event.user.imageUrl.includes('?') ? '&' : '?'}width=512&height=512&fit=crop`,
-                  ],
-                }),
-              },
-              unit_amount: price,
-            },
+            price_data: eventProductId
+              ? { currency: checkoutCurrency, product: eventProductId, unit_amount: price }
+              : {
+                  currency: checkoutCurrency,
+                  product_data: {
+                    name: `${event.name} with ${meetingMetadata.expertName}`,
+                    description: `${meetingMetadata.duration} minute session on ${new Date(
+                      meetingMetadata.start,
+                    ).toLocaleString(meetingMetadata.loc, {
+                      year: 'numeric',
+                      month: 'long',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      timeZoneName: 'short',
+                    })}`,
+                    ...(event.user.imageUrl?.startsWith('https://') && {
+                      images: [
+                        `${event.user.imageUrl}${event.user.imageUrl.includes('?') ? '&' : '?'}width=512&height=512&fit=crop`,
+                      ],
+                    }),
+                  },
+                  unit_amount: price,
+                },
             quantity: 1,
           },
         ],
@@ -1036,23 +1070,17 @@ export async function POST(request: NextRequest) {
         consent_collection: {
           terms_of_service: 'required',
         },
-        ...(daysUntilMeeting > 8 && {
-          custom_text: {
-            submit: {
-              message: t('multibancoNotice', { paymentPoliciesUrl }),
-            },
-            terms_of_service_acceptance: {
-              message: t('termsOfService', { termsUrl, paymentPoliciesUrl }),
-            },
+        custom_text: {
+          submit: {
+            message:
+              daysUntilMeeting > 8
+                ? `${sessionSummary}\n\n${t('multibancoNotice', { paymentPoliciesUrl })}`
+                : sessionSummary,
           },
-        }),
-        ...(daysUntilMeeting <= 8 && {
-          custom_text: {
-            terms_of_service_acceptance: {
-              message: t('termsOfService', { termsUrl, paymentPoliciesUrl }),
-            },
+          terms_of_service_acceptance: {
+            message: t('termsOfService', { termsUrl, paymentPoliciesUrl }),
           },
-        }),
+        },
         locale: toStripeCheckoutLocale(meetingData.locale),
         customer_update: {
           name: 'auto',

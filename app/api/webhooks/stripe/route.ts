@@ -59,6 +59,7 @@ import {
 } from '@/lib/integrations/novu/utils';
 import type { StripeWebhookPayload } from '@/lib/integrations/novu/utils';
 import { stripe } from '@/lib/integrations/stripe';
+import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
 import { refundDoubleBooking } from '@/lib/payments/refunds';
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
@@ -501,6 +502,19 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
     throw new Error(`Session pack ${packId} not found`);
   }
 
+  // The pack's coupon must only work for the event it was bought for, so it
+  // is limited to that event's Stripe product (booking checkouts reference
+  // the same product). Throws so the webhook retries if Stripe is unavailable,
+  // rather than issuing a code that works on any expert's sessions.
+  const packEvent = await db.query.EventTable.findFirst({
+    where: eq(EventTable.id, pack.eventId),
+    columns: { id: true, name: true, clerkUserId: true, stripeProductId: true },
+  });
+  if (!packEvent) {
+    throw new Error(`Event ${pack.eventId} for session pack ${packId} not found`);
+  }
+  const packEventProductId = await ensureEventStripeProduct(packEvent);
+
   const customerId =
     typeof session.customer === 'string'
       ? session.customer
@@ -524,7 +538,8 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
         max_redemptions: sessionsCount,
         name: `Pack: ${packName} (x${sessionsCount})`.slice(0, 40),
         redeem_by: expiresAtUnix,
-        metadata: { packId, type: 'session_pack' },
+        applies_to: { products: [packEventProductId] },
+        metadata: { packId, eventId: pack.eventId, type: 'session_pack' },
       },
       { idempotencyKey: couponIdempotencyKey },
     );
@@ -1043,6 +1058,26 @@ async function handleCheckoutSession(session: StripeCheckoutSession) {
             const packPurchase = await db.query.PackPurchaseTable.findFirst({
               where: eq(PackPurchaseTable.stripePromotionCodeId, promoCodeId),
             });
+
+            if (packPurchase) {
+              // Codes issued before pack coupons were limited to their event
+              // could be redeemed on another event; flag it for follow-up.
+              const redeemedPack = await db.query.SessionPackTable.findFirst({
+                where: eq(SessionPackTable.id, packPurchase.packId),
+                columns: { eventId: true },
+              });
+              if (redeemedPack && redeemedPack.eventId !== meetingData.id) {
+                console.error(
+                  '🚨 Pack code redeemed on a different event than it was bought for:',
+                  {
+                    packPurchaseId: packPurchase.id,
+                    packEventId: redeemedPack.eventId,
+                    bookedEventId: meetingData.id,
+                    sessionId: session.id,
+                  },
+                );
+              }
+            }
 
             if (packPurchase && packPurchase.status === 'active') {
               const updated = await db
