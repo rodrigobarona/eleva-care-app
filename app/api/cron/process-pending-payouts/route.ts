@@ -98,6 +98,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   console.log('🔓 Authentication successful for process-pending-payouts');
+  payoutsEnabledCache.clear(); // fresh Stripe account state on every run
 
   const now = new Date();
   let databaseResults: PayoutResult[] = [];
@@ -142,6 +143,14 @@ export async function GET(request: Request) {
           console.error(
             `Expert user ${transfer.expertClerkUserId} has no Connect account for transfer ${transfer.id}`,
           );
+          continue;
+        }
+
+        // Stripe disables payouts after e.g. a failed payout to a closed bank
+        // account: wait until they're re-enabled instead of retrying a
+        // known-broken account (checked live, once per account per run).
+        if (!(await arePayoutsEnabled(expertUser.stripeConnectAccountId))) {
+          console.log(`Skipping transfer ${transfer.id}: payouts disabled on the Connect account`);
           continue;
         }
 
@@ -488,6 +497,22 @@ async function createPayoutForTransfer(
   }
 }
 
+const payoutsEnabledCache = new Map<string, Promise<boolean>>();
+
+/** Whether Stripe currently allows payouts on this Connect account. */
+function arePayoutsEnabled(connectAccountId: string): Promise<boolean> {
+  let cached = payoutsEnabledCache.get(connectAccountId);
+  if (!cached) {
+    cached = stripe.accounts
+      .retrieve(connectAccountId)
+      .then((account) => account.payouts_enabled !== false)
+      // If Stripe can't be asked, try the payout anyway (it fails safely).
+      .catch(() => true);
+    payoutsEnabledCache.set(connectAccountId, cached);
+  }
+  return cached;
+}
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -632,6 +657,18 @@ async function checkConnectAccountForOverdueBalance(
     // Check if account has manual payout schedule (requirement for legal compliance)
     const account = await stripe.accounts.retrieve(accountId);
     const payoutSchedule = account.settings?.payouts?.schedule;
+
+    if (account.payouts_enabled === false) {
+      console.log(`Account ${accountId} has payouts disabled, skipping compliance payout`);
+      return {
+        success: true,
+        payoutId: 'payouts-disabled',
+        connectAccountId: accountId,
+        amount: 0,
+        currency: 'eur',
+        source: 'stripe_fallback',
+      };
+    }
 
     if (payoutSchedule?.interval !== 'manual') {
       console.log(`Account ${accountId} has automatic payouts enabled, skipping manual check`);

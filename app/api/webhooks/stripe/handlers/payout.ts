@@ -19,11 +19,13 @@ import { db } from '@/drizzle/db';
 import { EventTable, MeetingTable, PaymentTransferTable, UserTable } from '@/drizzle/schema';
 import {
   PAYMENT_TRANSFER_STATUS_COMPLETED,
+  PAYMENT_TRANSFER_STATUS_DISPUTED,
   PAYMENT_TRANSFER_STATUS_PAID_OUT,
+  PAYMENT_TRANSFER_STATUS_REFUNDED,
 } from '@/lib/constants/payment-transfers';
 import { triggerWorkflow } from '@/lib/integrations/novu';
 import { addDays, format } from 'date-fns';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import type { Stripe } from 'stripe';
 
 /**
@@ -39,7 +41,7 @@ import type { Stripe } from 'stripe';
  * ```typescript
  * // Called from stripe-connect webhook handler
  * case 'payout.paid':
- *   await handlePayoutPaid(payout);
+ *   await handlePayoutPaid(payout, event.account ?? null);
  *   break;
  * ```
  *
@@ -51,6 +53,10 @@ import type { Stripe } from 'stripe';
  */
 export async function handlePayoutPaid(payout: Stripe.Payout, connectAccountId: string | null) {
   console.log('Payout processed:', payout.id);
+
+  // State first, outside the best-effort email block: a database error here
+  // must fail the webhook so Stripe retries it.
+  await recordPayoutOnSessions(payout);
 
   try {
     // The expert is identified by the Connect account the event belongs to
@@ -68,10 +74,6 @@ export async function handlePayoutPaid(payout: Stripe.Payout, connectAccountId: 
       console.error('User not found for Connect account:', connectAccountId);
       return;
     }
-
-    // Record when the money reached the bank on every session this payout
-    // covered (the earnings page shows it).
-    await recordPayoutOnSessions(payout);
 
     // First, try to find the exact meeting by stripePayoutId
     const meeting = await db
@@ -180,7 +182,7 @@ export async function handlePayoutPaid(payout: Stripe.Payout, connectAccountId: 
  * ```typescript
  * // Called from stripe-connect webhook handler
  * case 'payout.failed':
- *   await handlePayoutFailed(payout);
+ *   await handlePayoutFailed(payout, event.account ?? null);
  *   break;
  * ```
  *
@@ -191,6 +193,26 @@ export async function handlePayoutPaid(payout: Stripe.Payout, connectAccountId: 
  */
 export async function handlePayoutFailed(payout: Stripe.Payout, connectAccountId: string | null) {
   console.log('Payout failed:', payout.id);
+
+  // State first (a database error must fail the webhook so Stripe retries):
+  // the money went back to the expert's Stripe balance, so put the paid-out
+  // sessions back in the payout queue and clear any bank date already shown.
+  // Refunded/disputed sessions keep their status.
+  const requeued = await db
+    .update(PaymentTransferTable)
+    .set({ status: PAYMENT_TRANSFER_STATUS_COMPLETED, payoutId: null, updated: new Date() })
+    .where(
+      and(
+        eq(PaymentTransferTable.payoutId, payout.id),
+        eq(PaymentTransferTable.status, PAYMENT_TRANSFER_STATUS_PAID_OUT),
+      ),
+    )
+    .returning({ id: PaymentTransferTable.id });
+  await db
+    .update(MeetingTable)
+    .set({ stripePayoutId: null, stripePayoutPaidAt: null, updatedAt: new Date() })
+    .where(eq(MeetingTable.stripePayoutId, payout.id));
+  console.log(`Re-queued ${requeued.length} transfer(s) after failed payout ${payout.id}`);
 
   try {
     if (!connectAccountId) {
@@ -206,15 +228,6 @@ export async function handlePayoutFailed(payout: Stripe.Payout, connectAccountId
       console.error('User not found for Connect account:', connectAccountId);
       return;
     }
-
-    // The money went back to the expert's Stripe balance: put the sessions
-    // back in the payout queue so the next run pays them again.
-    const requeued = await db
-      .update(PaymentTransferTable)
-      .set({ status: PAYMENT_TRANSFER_STATUS_COMPLETED, payoutId: null, updated: new Date() })
-      .where(eq(PaymentTransferTable.payoutId, payout.id))
-      .returning({ id: PaymentTransferTable.id });
-    console.log(`Re-queued ${requeued.length} transfer(s) after failed payout ${payout.id}`);
 
     const amount = (payout.amount / 100).toFixed(2);
     const failureReason = payout.failure_message || 'Unknown reason';
@@ -255,7 +268,16 @@ async function recordPayoutOnSessions(payout: Stripe.Payout): Promise<void> {
   const transfers = await db
     .update(PaymentTransferTable)
     .set({ status: PAYMENT_TRANSFER_STATUS_PAID_OUT, updated: new Date() })
-    .where(eq(PaymentTransferTable.payoutId, payout.id))
+    .where(
+      and(
+        eq(PaymentTransferTable.payoutId, payout.id),
+        // A refund or dispute that happened meanwhile keeps its status.
+        notInArray(PaymentTransferTable.status, [
+          PAYMENT_TRANSFER_STATUS_REFUNDED,
+          PAYMENT_TRANSFER_STATUS_DISPUTED,
+        ]),
+      ),
+    )
     .returning({ paymentIntentId: PaymentTransferTable.paymentIntentId });
 
   const paymentIntentIds = transfers.map((transfer) => transfer.paymentIntentId);

@@ -16,10 +16,19 @@ jest.mock('@/drizzle/db', () => ({
       UserTable: {
         findFirst: jest.fn(),
       },
+      // Event dedupe: nothing processed yet.
+      StripeProcessedEventTable: {
+        findFirst: jest.fn().mockResolvedValue(undefined),
+      },
     },
     update: jest.fn().mockReturnValue({
       set: jest.fn().mockReturnValue({
         where: jest.fn().mockResolvedValue({}),
+      }),
+    }),
+    insert: jest.fn().mockReturnValue({
+      values: jest.fn().mockReturnValue({
+        onConflictDoNothing: jest.fn().mockResolvedValue(undefined),
       }),
     }),
   },
@@ -301,6 +310,25 @@ describe('Stripe Connect Webhook Handler', () => {
         expect.objectContaining({ id: 'po_test_456' }),
         'acct_test_123',
       );
+    });
+  });
+
+  describe('POST - Duplicate events', () => {
+    it('skips an event that was already processed', async () => {
+      (db.query.StripeProcessedEventTable.findFirst as jest.Mock).mockResolvedValueOnce({
+        eventId: 'evt_dup',
+      });
+      mockStripeConstructEvent.mockReturnValue({
+        type: 'payout.paid',
+        id: 'evt_dup',
+        account: 'acct_test_123',
+        data: { object: { id: 'po_dup', amount: 5000, currency: 'eur' } },
+      });
+
+      const response = await POST(mockRequest);
+
+      expect(response.status).toBe(200);
+      expect(handlePayoutPaid).not.toHaveBeenCalled();
     });
   });
 

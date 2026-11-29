@@ -21,7 +21,7 @@
  */
 import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
-import { UserTable } from '@/drizzle/schema';
+import { StripeProcessedEventTable, UserTable } from '@/drizzle/schema';
 import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
@@ -84,6 +84,17 @@ export const POST = async (request: Request) => {
       id: event.id,
       timestamp: new Date().toISOString(),
     });
+
+    // Skip events already processed (Stripe redelivers). Recorded only after
+    // successful handling, so failed attempts are retried.
+    const alreadyProcessed = await db.query.StripeProcessedEventTable.findFirst({
+      where: eq(StripeProcessedEventTable.eventId, event.id),
+      columns: { eventId: true },
+    });
+    if (alreadyProcessed) {
+      console.log('Skipping already processed Connect event:', event.id);
+      return NextResponse.json({ received: true, status: 'duplicate' });
+    }
 
     // Handle the event
     switch (event.type) {
@@ -205,16 +216,9 @@ export const POST = async (request: Request) => {
           timestamp: new Date().toISOString(),
         });
 
-        // Send payout notification to expert (wrapped in try-catch to prevent webhook failures)
-        try {
-          await handlePayoutPaid(payout, event.account ?? null);
-        } catch (payoutHandlerError) {
-          console.error('Error in handlePayoutPaid, continuing webhook processing:', {
-            payoutId: payout.id,
-            error:
-              payoutHandlerError instanceof Error ? payoutHandlerError.message : payoutHandlerError,
-          });
-        }
+        // Records the payout on its sessions (errors fail the webhook so Stripe
+        // retries) and notifies the expert (best effort, inside the handler).
+        await handlePayoutPaid(payout, event.account ?? null);
         break;
       }
 
@@ -284,6 +288,12 @@ export const POST = async (request: Request) => {
       default:
         console.log(`Unhandled event type ${event.type}`);
     }
+
+    await db
+      .insert(StripeProcessedEventTable)
+      .values({ eventId: event.id, eventType: event.type })
+      .onConflictDoNothing()
+      .catch((err) => console.warn('⚠️ Failed to record processed Connect event:', err));
 
     return NextResponse.json({ received: true, status: 'success' });
   } catch (error) {
