@@ -228,14 +228,8 @@ export const POST = async (request: Request) => {
         // NOT on the platform. Without this branch the platform endpoint
         // would never see the refund and the DB stays at 'succeeded'.
         const charge = event.data.object as Stripe.Charge;
-        try {
-          await handleChargeRefunded(charge);
-        } catch (handlerError) {
-          console.error('Error in handleChargeRefunded (connect endpoint):', {
-            chargeId: charge.id,
-            error: handlerError instanceof Error ? handlerError.message : handlerError,
-          });
-        }
+        // Errors fail the webhook so Stripe retries (handler is idempotent).
+        await handleChargeRefunded(charge);
         break;
       }
 
@@ -243,14 +237,8 @@ export const POST = async (request: Request) => {
         // Reverses our earlier refund-state assumption when a refund
         // ultimately fails or is canceled (e.g., bank rejected the credit).
         const refund = event.data.object as Stripe.Refund;
-        try {
-          await handleRefundUpdated(refund);
-        } catch (handlerError) {
-          console.error('Error in handleRefundUpdated (connect endpoint):', {
-            refundId: refund.id,
-            error: handlerError instanceof Error ? handlerError.message : handlerError,
-          });
-        }
+        // Errors fail the webhook so Stripe retries (handler is idempotent).
+        await handleRefundUpdated(refund);
         break;
       }
 

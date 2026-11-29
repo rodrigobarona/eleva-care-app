@@ -1989,8 +1989,15 @@ export async function POST(request: NextRequest) {
 
     // 🔔 NEW: Trigger Novu notification workflows after processing the event
     // This is a non-blocking operation - if it fails, we still want to acknowledge the webhook
+    // A partial refund (e.g. a goodwill discount) keeps the booking: don't
+    // send the client a "payment refunded" email for it.
+    const isPartialRefund =
+      event.type === 'charge.refunded' &&
+      !(event.data.object as Stripe.Charge).refunded &&
+      (event.data.object as Stripe.Charge).amount_refunded <
+        (event.data.object as Stripe.Charge).amount;
     try {
-      await triggerNovuNotificationFromStripeEvent(event);
+      if (!isPartialRefund) await triggerNovuNotificationFromStripeEvent(event);
       console.log('✅ Novu notification workflow triggered successfully');
     } catch (novuError) {
       console.error('⚠️ Novu notification failed (non-blocking):', {
