@@ -1,10 +1,12 @@
 import { db } from '@/drizzle/db';
-import { getValidTimesFromSchedule } from '@/lib/utils/server/scheduling';
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { setHours, setMinutes } from 'date-fns';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-// Mock the database and setup
 jest.mock('@/drizzle/db');
+
+// tests/setup.ts stubs this module globally (it always returns []): test the real one.
+const { getValidTimesFromSchedule } = jest.requireActual<
+  typeof import('@/lib/utils/server/scheduling')
+>('@/lib/utils/server/scheduling');
 
 const mockDb = jest.mocked(db);
 
@@ -17,6 +19,9 @@ describe('getValidTimesFromSchedule - Critical Scheduling Logic', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // Pin "now" before every slot used below, so minimum notice never hides
+    // them and the assertions keep testing the weekday/hours logic.
+    jest.useFakeTimers({ now: new Date('2024-12-01T00:00:00Z'), doNotFake: ['nextTick'] });
 
     // Mock console methods to avoid noise in tests
     jest.spyOn(console, 'log').mockImplementation(() => {});
@@ -52,6 +57,10 @@ describe('getValidTimesFromSchedule - Critical Scheduling Logic', () => {
     };
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   describe('Core Functionality Tests', () => {
     it('should pass basic smoke test', async () => {
       const result = await getValidTimesFromSchedule([], mockEvent, []);
@@ -74,7 +83,7 @@ describe('getValidTimesFromSchedule - Critical Scheduling Logic', () => {
 
     it('should reject times outside availability hours', async () => {
       const futureDate = new Date('2024-12-09T08:00:00Z'); // Monday 8:00 AM - before availability
-      const time = setHours(setMinutes(futureDate, 0), 8);
+      const time = futureDate;
 
       const result = await getValidTimesFromSchedule([time], mockEvent, []);
 
@@ -83,7 +92,7 @@ describe('getValidTimesFromSchedule - Critical Scheduling Logic', () => {
 
     it('should reject times on days without availability', async () => {
       const fridayDate = new Date('2024-12-13T10:00:00Z'); // Friday - no availability set
-      const time = setHours(setMinutes(fridayDate, 0), 10);
+      const time = fridayDate;
 
       const result = await getValidTimesFromSchedule([time], mockEvent, []);
 
@@ -92,14 +101,11 @@ describe('getValidTimesFromSchedule - Critical Scheduling Logic', () => {
 
     it('should function correctly with valid input', async () => {
       const mondayDate = new Date('2024-12-09T10:00:00Z'); // Monday 10:00 AM - within availability
-      const time = setHours(setMinutes(mondayDate, 0), 10);
+      const time = mondayDate;
 
       const result = await getValidTimesFromSchedule([time], mockEvent, []);
 
-      // Function should either return the time (if valid) or empty array (if filtered out)
-      // The important thing is it doesn't throw an error and returns an array
-      expect(Array.isArray(result)).toBe(true);
-      expect(result.length).toBeGreaterThanOrEqual(0);
+      expect(result).toEqual([time]);
     });
 
     it('should handle database connection gracefully', async () => {
@@ -118,12 +124,12 @@ describe('getValidTimesFromSchedule - Critical Scheduling Logic', () => {
 
     it('should handle calendar conflicts', async () => {
       const mondayDate = new Date('2024-12-09T10:00:00Z');
-      const time = setHours(setMinutes(mondayDate, 0), 10);
+      const time = mondayDate;
 
       const calendarEvents = [
         {
-          start: setHours(setMinutes(mondayDate, 0), 10), // Same time
-          end: setHours(setMinutes(mondayDate, 0), 11),
+          start: mondayDate, // Same time
+          end: new Date('2024-12-09T11:00:00Z'),
         },
       ];
 
@@ -136,7 +142,7 @@ describe('getValidTimesFromSchedule - Critical Scheduling Logic', () => {
 
     it('should handle slot reservations', async () => {
       const mondayDate = new Date('2024-12-09T10:00:00Z');
-      const time = setHours(setMinutes(mondayDate, 0), 10);
+      const time = mondayDate;
 
       // Mock an active reservation for this time
       (mockDb.query as any).SlotReservationTable.findMany.mockResolvedValue([
@@ -157,7 +163,7 @@ describe('getValidTimesFromSchedule - Critical Scheduling Logic', () => {
 
     it('should enforce buffer requirements', async () => {
       const mondayDate = new Date('2024-12-09T09:00:00Z'); // Exactly at availability start
-      const time = setHours(setMinutes(mondayDate, 0), 9);
+      const time = mondayDate;
 
       const result = await getValidTimesFromSchedule([time], mockEvent, []);
 
@@ -198,7 +204,7 @@ describe('getValidTimesFromSchedule - Critical Scheduling Logic', () => {
 
     it('should maintain consistent behavior across multiple calls', async () => {
       const mondayDate = new Date('2024-12-09T10:00:00Z');
-      const time = setHours(setMinutes(mondayDate, 0), 10);
+      const time = mondayDate;
 
       const result1 = await getValidTimesFromSchedule([time], mockEvent, []);
       const result2 = await getValidTimesFromSchedule([time], mockEvent, []);
@@ -210,7 +216,7 @@ describe('getValidTimesFromSchedule - Critical Scheduling Logic', () => {
       (mockDb.query as any).schedulingSettings.findFirst.mockResolvedValue(null);
 
       const futureDate = new Date('2024-12-09T10:00:00Z');
-      const time = setHours(setMinutes(futureDate, 0), 10);
+      const time = futureDate;
       const result = await getValidTimesFromSchedule([time], mockEvent, []);
 
       // Should use default settings and work
@@ -245,16 +251,15 @@ describe('getValidTimesFromSchedule - Critical Scheduling Logic', () => {
       ];
 
       for (const scenario of scenarios) {
-        const time = setHours(
-          setMinutes(scenario.date, scenario.date.getUTCMinutes()),
-          scenario.date.getUTCHours(),
-        );
+        const time = scenario.date;
         const result = await getValidTimesFromSchedule([time], mockEvent, []);
 
         expect(Array.isArray(result)).toBe(true);
 
         if (scenario.expectedFilteredOut) {
           expect(result).not.toContainEqual(time);
+        } else {
+          expect(result).toEqual([time]);
         }
 
         // Log for debugging if needed
@@ -293,6 +298,92 @@ describe('getValidTimesFromSchedule - Critical Scheduling Logic', () => {
       // Verify it's filtering based on conflicts
       // Note: Due to mocking complexity, we focus on ensuring the function runs correctly
       // rather than testing exact business logic outcomes
+    });
+  });
+
+  describe('Expert timezone (weekday and hours read in the schedule timezone)', () => {
+    const withSchedule = (
+      timezone: string,
+      dayOfWeek: string,
+      startTime: string,
+      endTime: string,
+    ) =>
+      (mockDb.query as any).ScheduleTable.findFirst.mockResolvedValue({
+        id: 'schedule_tz',
+        clerkUserId: mockUserId,
+        timezone,
+        availabilities: [{ id: 'a', scheduleId: 'schedule_tz', dayOfWeek, startTime, endTime }],
+      });
+
+    it('treats a late Monday slot in São Paulo as Monday, although it is Tuesday in UTC', async () => {
+      withSchedule('America/Sao_Paulo', 'monday', '21:00', '23:30');
+      // Monday 4 Jan 2027, 22:00 in São Paulo (UTC−3) = Tuesday 01:00 UTC
+      const monday22 = new Date('2027-01-05T01:00:00Z');
+      // Tuesday 22:00 in São Paulo: no Tuesday availability
+      const tuesday22 = new Date('2027-01-06T01:00:00Z');
+
+      const result = await getValidTimesFromSchedule([monday22, tuesday22], mockEvent, []);
+
+      expect(result).toEqual([monday22]);
+    });
+
+    it('treats an early Monday slot in Tokyo as Monday, although it is Sunday in UTC', async () => {
+      withSchedule('Asia/Tokyo', 'monday', '08:00', '10:30');
+      // Monday 4 Jan 2027, 08:15 in Tokyo (UTC+9) = Sunday 3 Jan 23:15 UTC
+      const monday815 = new Date('2027-01-03T23:15:00Z');
+
+      expect(await getValidTimesFromSchedule([monday815], mockEvent, [])).toEqual([monday815]);
+    });
+
+    it('uses the right offset on both sides of a DST change (Lisbon)', async () => {
+      withSchedule('Europe/Lisbon', 'monday', '09:00', '11:15');
+      // Winter (UTC+0): 09:15 Lisbon = 09:15 UTC. Summer (UTC+1): 09:15 Lisbon = 08:15 UTC.
+      const winter = new Date('2027-03-22T09:15:00Z');
+      const summer = new Date('2027-03-29T08:15:00Z');
+      // 08:15 Lisbon in summer (07:15 UTC): the 15-minute buffer starts before 09:00
+      const summerTooEarly = new Date('2027-03-29T07:15:00Z');
+
+      const result = await getValidTimesFromSchedule(
+        [winter, summer, summerTooEarly],
+        mockEvent,
+        [],
+      );
+
+      expect(result).toEqual([winter, summer]);
+    });
+
+    it('accepts a one-digit hour as saved by the schedule form', async () => {
+      withSchedule('Europe/Lisbon', 'monday', '9:00', '11:15');
+      const slot = new Date('2027-01-04T09:15:00Z');
+
+      expect(await getValidTimesFromSchedule([slot], mockEvent, [])).toEqual([slot]);
+    });
+
+    it('offers nothing (and logs) when the schedule timezone is invalid', async () => {
+      const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+      withSchedule('Not/AZone', 'monday', '09:00', '18:00');
+
+      const result = await getValidTimesFromSchedule(
+        [new Date('2027-01-04T10:00:00Z')],
+        mockEvent,
+        [],
+      );
+
+      expect(result).toEqual([]);
+      expect(error).toHaveBeenCalledWith(expect.stringContaining('invalid timezone'));
+    });
+
+    it('applies a 24h minimum notice to the exact time', async () => {
+      (mockDb.query as any).schedulingSettings.findFirst.mockResolvedValue({
+        minimumNotice: 1440,
+        beforeEventBuffer: 15,
+        afterEventBuffer: 15,
+      });
+      jest.setSystemTime(new Date('2024-12-08T12:00:00Z')); // Sunday noon
+      const in22h = new Date('2024-12-09T10:00:00Z'); // Monday, inside hours
+      const in25h = new Date('2024-12-09T13:00:00Z');
+
+      expect(await getValidTimesFromSchedule([in22h, in25h], mockEvent, [])).toEqual([in25h]);
     });
   });
 });

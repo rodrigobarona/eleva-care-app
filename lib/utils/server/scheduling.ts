@@ -2,22 +2,8 @@ import type { DAYS_OF_WEEK_IN_ORDER } from '@/app/data/constants';
 import { db } from '@/drizzle/db';
 import type { ScheduleAvailabilityTable } from '@/drizzle/schema';
 import 'core-js/actual/object/group-by';
-import {
-  addMinutes,
-  isFriday,
-  isMonday,
-  isSameDay,
-  isSaturday,
-  isSunday,
-  isThursday,
-  isTuesday,
-  isWednesday,
-  isWithinInterval,
-  setHours,
-  setMinutes,
-  startOfDay,
-} from 'date-fns';
-import { fromZonedTime } from 'date-fns-tz';
+import { addMinutes, isWithinInterval } from 'date-fns';
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 
 interface ScheduleEvent {
   clerkUserId: string;
@@ -73,6 +59,15 @@ export async function getValidTimesFromSchedule(
 
   if (schedule == null) return [];
 
+  // Every window is computed in the expert's timezone; an unknown zone would
+  // make date formatting throw on the public booking page.
+  if (!isValidTimeZone(schedule.timezone)) {
+    console.error(
+      `[getValidTimesFromSchedule] Schedule for ${event.clerkUserId} has an invalid timezone "${schedule.timezone}"; no times offered`,
+    );
+    return [];
+  }
+
   // Convert reservations to a Set for faster lookup (exclude returning guest's own reservations)
   const reservedTimes = new Set(
     activeReservations
@@ -103,15 +98,7 @@ export async function getValidTimesFromSchedule(
   const beforeEventBuffer = settings?.beforeEventBuffer ?? 15; // Default to 15 minutes if not set
   const afterEventBuffer = settings?.afterEventBuffer ?? 15; // Default to 15 minutes if not set
 
-  const now = new Date();
-  const earliestPossibleTime = addMinutes(now, minimumNotice);
-
-  // Calculate if we should use day-level granularity
-  // If minimum notice is 24 hours or more, we'll use day-level granularity
-  const useDayGranularity = minimumNotice >= 1440;
-
-  // For day-level granularity, calculate the earliest possible day
-  const earliestStartOfDay = startOfDay(earliestPossibleTime);
+  const earliestPossibleTime = addMinutes(new Date(), minimumNotice);
 
   // --- Loop-invariant work, hoisted out of the per-slot loop ---------------
   // A booking page evaluates thousands of slots (e.g. 60 days x 48 slots/day)
@@ -126,19 +113,26 @@ export async function getValidTimesFromSchedule(
 
   const groupedAvailabilities = Object.groupBy(schedule.availabilities, (a) => a.dayOfWeek);
 
-  // Availability windows depend only on the slot's calendar day (in the server's
-  // local time, matching getAvailabilities' setHours/isMonday semantics), so
-  // compute them once per day instead of once per slot.
-  const availabilitiesByDay = new Map<string, Array<{ start: Date; end: Date }>>();
+  // Availability windows depend only on the slot's calendar day in the
+  // expert's timezone. Slots come in ascending order, so keep the current
+  // day's UTC bounds and only redo the timezone math when a slot leaves them.
+  let currentDay: {
+    startMs: number;
+    endMs: number;
+    windows: Array<{ start: Date; end: Date }>;
+  } | null = null;
   const getDayAvailabilities = (time: Date) => {
-    // Seconds/ms are part of the key: getAvailabilities copies them from `time`.
-    const dayKey = `${time.getFullYear()}-${time.getMonth()}-${time.getDate()}-${time.getSeconds()}-${time.getMilliseconds()}`;
-    let availabilities = availabilitiesByDay.get(dayKey);
-    if (availabilities === undefined) {
-      availabilities = getAvailabilities(groupedAvailabilities, time, schedule.timezone);
-      availabilitiesByDay.set(dayKey, availabilities);
+    const timeMs = time.getTime();
+    if (currentDay && timeMs >= currentDay.startMs && timeMs < currentDay.endMs) {
+      return currentDay.windows;
     }
-    return availabilities;
+    const zonedDay = formatInTimeZone(time, schedule.timezone, 'yyyy-MM-dd');
+    currentDay = {
+      startMs: fromZonedTime(`${zonedDay}T00:00:00`, schedule.timezone).getTime(),
+      endMs: fromZonedTime(`${nextCalendarDay(zonedDay)}T00:00:00`, schedule.timezone).getTime(),
+      windows: getAvailabilities(groupedAvailabilities, zonedDay, schedule.timezone),
+    };
+    return currentDay.windows;
   };
 
   const beforeBufferMs = beforeEventBuffer * MINUTE_MS;
@@ -157,24 +151,10 @@ export async function getValidTimesFromSchedule(
       continue;
     }
 
-    // For short notice periods (< 24 hours), use exact time comparison
-    if (!useDayGranularity) {
-      if (time < earliestPossibleTime) continue;
-    } else {
-      // For longer notice periods (>= 24 hours)
-      const timeStartOfDay = startOfDay(time);
-
-      // If the day is before the earliest possible day, skip it
-      if (timeStartOfDay < earliestStartOfDay) continue;
-
-      // If it's the transition day (the day when minimum notice ends),
-      // only show times after the minimum notice period
-      if (isSameDay(timeStartOfDay, earliestStartOfDay)) {
-        if (time < earliestPossibleTime) continue;
-      }
-      // For all subsequent days, show all available times
-      // No additional time filtering needed here
-    }
+    // Minimum notice. (The old per-day rule for notices of 24h+ — skip
+    // earlier days, cut the transition day at the notice — was exactly this
+    // comparison, but computed day boundaries in the server's timezone.)
+    if (time < earliestPossibleTime) continue;
 
     // Meeting window including buffers (epoch ms)
     const timeMs = time.getTime();
@@ -220,59 +200,63 @@ export async function getValidTimesFromSchedule(
   return validTimes;
 }
 
-function getAvailabilities(
+function isValidTimeZone(timezone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: timezone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** "yyyy-MM-dd" → the next calendar date, "yyyy-MM-dd". */
+function nextCalendarDay(day: string): string {
+  const date = new Date(`${day}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+/** ISO weekday (1 = Monday … 7 = Sunday) → schedule day name. */
+const ISO_WEEKDAYS = [
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+  'sunday',
+] as const satisfies readonly (typeof DAYS_OF_WEEK_IN_ORDER)[number][];
+
+/** "9:00" / "09:00" → "09:00" (the schedule form allows a 1-digit hour). */
+function padTime(time: string): string {
+  const [hours = '0', minutes = '0'] = time.split(':');
+  return `${hours.padStart(2, '0')}:${minutes.padStart(2, '0')}`;
+}
+
+/**
+ * The expert's availability windows on one calendar day of *their* timezone
+ * (`zonedDay` = "yyyy-MM-dd"), as UTC instants. Both the weekday and the
+ * wall-clock hours are read in the schedule's timezone, never the server's,
+ * so a 23:00 Monday slot in São Paulo (02:00 Tuesday UTC) is a Monday slot,
+ * and DST days get the right offset.
+ */
+export function getAvailabilities(
   groupedAvailabilities: Partial<
     Record<
       (typeof DAYS_OF_WEEK_IN_ORDER)[number],
       (typeof ScheduleAvailabilityTable.$inferSelect)[]
     >
   >,
-  date: Date,
+  zonedDay: string,
   timezone: string,
 ) {
-  let availabilities: (typeof ScheduleAvailabilityTable.$inferSelect)[] | undefined;
-
-  if (isMonday(date)) {
-    availabilities = groupedAvailabilities.monday;
-  }
-  if (isTuesday(date)) {
-    availabilities = groupedAvailabilities.tuesday;
-  }
-  if (isWednesday(date)) {
-    availabilities = groupedAvailabilities.wednesday;
-  }
-  if (isThursday(date)) {
-    availabilities = groupedAvailabilities.thursday;
-  }
-  if (isFriday(date)) {
-    availabilities = groupedAvailabilities.friday;
-  }
-  if (isSaturday(date)) {
-    availabilities = groupedAvailabilities.saturday;
-  }
-  if (isSunday(date)) {
-    availabilities = groupedAvailabilities.sunday;
-  }
-
+  // Noon UTC on that date is the same calendar day in every timezone.
+  const isoWeekday = new Date(`${zonedDay}T12:00:00Z`).getUTCDay() || 7;
+  const availabilities = groupedAvailabilities[ISO_WEEKDAYS[isoWeekday - 1]];
   if (availabilities == null) return [];
 
-  return availabilities.map(({ startTime, endTime }) => {
-    const start = fromZonedTime(
-      setMinutes(
-        setHours(date, Number.parseInt(startTime.split(':')[0])),
-        Number.parseInt(startTime.split(':')[1]),
-      ),
-      timezone,
-    );
-
-    const end = fromZonedTime(
-      setMinutes(
-        setHours(date, Number.parseInt(endTime.split(':')[0])),
-        Number.parseInt(endTime.split(':')[1]),
-      ),
-      timezone,
-    );
-
-    return { start, end };
-  });
+  return availabilities.map(({ startTime, endTime }) => ({
+    start: fromZonedTime(`${zonedDay}T${padTime(startTime)}:00`, timezone),
+    end: fromZonedTime(`${zonedDay}T${padTime(endTime)}:00`, timezone),
+  }));
 }
