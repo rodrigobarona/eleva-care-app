@@ -3,7 +3,7 @@
 import { db } from '@/drizzle/db';
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- ScheduleTable used in db.query.ScheduleTable (Drizzle ORM pattern)
 import { BlockedDatesTable, ScheduleTable } from '@/drizzle/schema';
-import { auth } from '@clerk/nextjs/server';
+import { getAuthorizedExpertId } from '@/lib/auth/roles.server';
 import { formatInTimeZone, toDate } from 'date-fns-tz';
 import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
@@ -22,7 +22,8 @@ interface BlockedDate {
 }
 
 export async function addBlockedDates(dates: BlockedDateInput[]): Promise<void> {
-  const { userId } = await auth();
+  // Expert-only: actions are callable from any URL, so check the role here.
+  const userId = await getAuthorizedExpertId();
   if (!userId) throw new Error('Unauthorized');
 
   // Get user's timezone from their schedule as fallback
@@ -49,7 +50,8 @@ export async function addBlockedDates(dates: BlockedDateInput[]): Promise<void> 
 }
 
 export async function removeBlockedDate(id: number): Promise<void> {
-  const { userId } = await auth();
+  // Expert-only: actions are callable from any URL, so check the role here.
+  const userId = await getAuthorizedExpertId();
   if (!userId) throw new Error('Unauthorized');
 
   await db
@@ -60,32 +62,12 @@ export async function removeBlockedDate(id: number): Promise<void> {
 }
 
 export async function getBlockedDates(): Promise<BlockedDate[]> {
-  const { userId } = await auth();
+  // Expert-only: actions are callable from any URL, so check the role here.
+  const userId = await getAuthorizedExpertId();
   if (!userId) throw new Error('Unauthorized');
 
   const blockedDates = await db.query.BlockedDatesTable.findMany({
     where: (table, { eq }) => eq(table.clerkUserId, userId),
-    orderBy: (table) => [table.date],
-  });
-
-  return blockedDates.map((blocked) => {
-    // Create a date object at midnight in the blocked timezone
-    const dateStr = `${blocked.date}T00:00:00`;
-    const date = toDate(dateStr, { timeZone: blocked.timezone });
-
-    return {
-      id: blocked.id,
-      date,
-      reason: blocked.reason || undefined,
-      timezone: blocked.timezone,
-    };
-  });
-}
-
-// New function to get blocked dates for a specific user (for public booking pages)
-export async function getBlockedDatesForUser(clerkUserId: string): Promise<BlockedDate[]> {
-  const blockedDates = await db.query.BlockedDatesTable.findMany({
-    where: (table, { eq }) => eq(table.clerkUserId, clerkUserId),
     orderBy: (table) => [table.date],
   });
 
@@ -110,7 +92,8 @@ export async function updateBlockedDate(
   id: number,
   updates: { date: Date; reason?: string; timezone: string },
 ): Promise<BlockedDate> {
-  const { userId } = await auth();
+  // Expert-only: actions are callable from any URL, so check the role here.
+  const userId = await getAuthorizedExpertId();
 
   if (!userId) {
     throw new Error('User not authenticated');

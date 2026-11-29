@@ -26,7 +26,7 @@ import {
   verifyPrivateBookingToken,
 } from '@/lib/utils/server/private-booking-token';
 import { getValidTimesFromSchedule } from '@/lib/utils/server/scheduling';
-import { getBlockedDatesForUser } from '@/server/actions/blocked-dates';
+import { getPublicBlockedDates } from '@/server/blocked-dates-public';
 import GoogleCalendarService from '@/server/googleCalendar';
 import type { User } from '@clerk/nextjs/server';
 import {
@@ -367,7 +367,7 @@ async function CalendarWithAvailability({
   }
 
   // Fetch blocked dates for this user
-  const blockedDates = await getBlockedDatesForUser(userId);
+  const blockedDates = await getPublicBlockedDates(userId);
 
   // Enhanced MeetingForm with better metadata and buffer times
   return (

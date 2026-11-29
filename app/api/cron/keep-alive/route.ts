@@ -4,7 +4,7 @@ import { ProfileTable } from '@/drizzle/schema';
 import { qstashHealthCheck } from '@/lib/integrations/qstash/config';
 import { cleanupPaymentRateLimitCache } from '@/lib/redis/cleanup';
 import { redisManager } from '@/lib/redis/manager';
-import { updateSetupStepForUser } from '@/server/actions/expert-setup';
+import { updateSetupStepForUser } from '@/server/expert-setup-steps';
 import { getGoogleAccessToken } from '@/server/utils/tokenUtils';
 import { gt, sql } from 'drizzle-orm';
 

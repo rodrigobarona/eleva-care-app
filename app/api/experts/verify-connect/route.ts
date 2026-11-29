@@ -1,5 +1,6 @@
+import { isExpertRole } from '@/lib/auth/roles';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
-import { verifyExpertConnectAccount } from '@/server/actions/experts';
+import { verifyExpertConnectAccount } from '@/server/expert-connect-verification';
 import { auth } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
 
@@ -19,7 +20,8 @@ export async function POST() {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    const isExpert = user.publicMetadata?.role === 'expert';
+    // Roles are stored as a list (e.g. ["user", "top_expert"]).
+    const isExpert = isExpertRole(user.publicMetadata?.role);
 
     if (!isExpert) {
       return NextResponse.json(

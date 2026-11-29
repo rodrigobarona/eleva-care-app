@@ -4,7 +4,7 @@ import { NOTIFICATION_TYPE_ACCOUNT_UPDATE } from '@/lib/constants/notifications'
 import { triggerWorkflow } from '@/lib/integrations/novu';
 import { withRetry } from '@/lib/integrations/stripe';
 import { createUserNotification } from '@/lib/notifications/core';
-import { markStepCompleteForUser } from '@/server/actions/expert-setup';
+import { markStepCompleteForUser } from '@/server/expert-setup-steps';
 import { eq } from 'drizzle-orm';
 import type { Stripe } from 'stripe';
 

@@ -2,10 +2,10 @@
 
 import { db } from '@/drizzle/db';
 import { ScheduleAvailabilityTable, ScheduleTable } from '@/drizzle/schema';
+import { getAuthorizedExpertId } from '@/lib/auth/roles.server';
 import { logAuditEvent } from '@/lib/utils/server/audit';
 import { scheduleFormSchema } from '@/schema/schedule';
 import { markStepComplete } from '@/server/actions/expert-setup';
-import { auth } from '@clerk/nextjs/server';
 import { eq } from 'drizzle-orm';
 import { headers } from 'next/headers';
 import 'use-server';
@@ -55,7 +55,8 @@ import type { z } from 'zod';
  */
 export async function saveSchedule(unsafeData: z.infer<typeof scheduleFormSchema>) {
   // Get user authentication and request metadata
-  const { userId } = await auth();
+  // Expert-only: actions are callable from any URL, so check the role here.
+  const userId = await getAuthorizedExpertId();
   const headersList = await headers();
   const ipAddress = headersList.get('x-forwarded-for') ?? 'Unknown';
   const userAgent = headersList.get('user-agent') ?? 'Unknown';

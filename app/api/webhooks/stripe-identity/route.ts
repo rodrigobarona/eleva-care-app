@@ -158,7 +158,7 @@ async function handleVerificationSessionEvent(event: Stripe.Event) {
     if (isVerified) {
       try {
         // Call the markStepCompleteForUser function, imported dynamically to avoid circular dependencies
-        const { markStepCompleteForUser } = await import('@/server/actions/expert-setup');
+        const { markStepCompleteForUser } = await import('@/server/expert-setup-steps');
         await markStepCompleteForUser('identity', user.clerkUserId);
         console.log(`Marked identity step as complete for user ${user.clerkUserId}`);
 

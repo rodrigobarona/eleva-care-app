@@ -1,5 +1,3 @@
-'use server';
-
 import { normalizeLocale, type SupportedLocale } from '@/emails/utils/i18n';
 import { getTranslations } from 'next-intl/server';
 import type { CreateEmailOptions } from 'resend';

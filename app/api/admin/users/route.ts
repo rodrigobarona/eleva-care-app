@@ -1,5 +1,5 @@
 import type { UserRoles } from '@/lib/auth/roles';
-import { hasRole, updateUserRole } from '@/lib/auth/roles.server';
+import { hasRole, RoleUpdateError, updateUserRole } from '@/lib/auth/roles.server';
 import type { ApiResponse, ApiUser, UpdateRoleRequest } from '@/types/api';
 import { auth, clerkClient } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
@@ -88,12 +88,14 @@ export async function PATCH(req: Request) {
       message: `Roles updated successfully to: ${rolesStr}`,
     } as ApiResponse<null>);
   } catch (error) {
+    if (error instanceof RoleUpdateError) {
+      return NextResponse.json({ success: false, error: error.message } as ApiResponse<null>, {
+        status: error.status,
+      });
+    }
     console.error('Error updating user role:', error);
     return NextResponse.json(
-      {
-        success: false,
-        error: (error as Error).message,
-      } as ApiResponse<null>,
+      { success: false, error: 'Failed to update roles' } as ApiResponse<null>,
       { status: 500 },
     );
   }

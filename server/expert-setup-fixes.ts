@@ -1,5 +1,3 @@
-'use server';
-
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
 import { invalidateUserCache } from '@/lib/cache/clerk-cache-utils';
 import { clerkClient } from '@clerk/nextjs/server';
