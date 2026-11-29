@@ -43,6 +43,17 @@ export {
   SPECIAL_AUTH_ROUTES,
 };
 
+/**
+ * Roles from Clerk's `publicMetadata.role` (a string or an array) as an
+ * array; users without a role are plain users. Shared by the server layout
+ * and the client AuthorizationProvider so both read roles the same way.
+ */
+export function normalizeRoles(value: unknown): UserRole[] {
+  if (Array.isArray(value)) return value as UserRole[];
+  if (typeof value === 'string' && value) return [value as UserRole];
+  return [ROLE_USER];
+}
+
 // Role priority for UI purposes
 export const ROLE_PRIORITY: Record<UserRole, number> = {
   [ROLE_SUPERADMIN]: 6,

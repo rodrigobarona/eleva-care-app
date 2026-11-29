@@ -1,6 +1,6 @@
 'use client';
 
-import type { UserRole } from '@/lib/auth/roles';
+import { normalizeRoles, type UserRole } from '@/lib/auth/roles';
 import { useUser } from '@clerk/nextjs';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -18,18 +18,28 @@ const AuthorizationContext = createContext<AuthorizationContextType>({
   isLoading: true,
 });
 
-export function AuthorizationProvider({ children }: { children: React.ReactNode }) {
+export function AuthorizationProvider({
+  children,
+  initialRoles,
+}: {
+  children: React.ReactNode;
+  /**
+   * Roles the server already read (private layout). Used until Clerk's
+   * browser script has loaded, so role-gated UI (the sidebar) renders in
+   * the server HTML instead of appearing only after Clerk loads.
+   */
+  initialRoles?: UserRole[];
+}) {
   const { user, isLoaded, isSignedIn } = useUser();
 
-  // Derive roles directly from user metadata
+  // Derive roles directly from user metadata (live once Clerk has loaded)
   const roles = useMemo((): UserRole[] => {
-    if (!isLoaded || !isSignedIn) return [];
-    const userRoles = user?.publicMetadata?.role as UserRole | UserRole[] | undefined;
-    return userRoles ? (Array.isArray(userRoles) ? userRoles : [userRoles]) : ['user'];
-  }, [isLoaded, isSignedIn, user]);
+    if (!isLoaded) return initialRoles ?? [];
+    if (!isSignedIn) return [];
+    return normalizeRoles(user?.publicMetadata?.role);
+  }, [isLoaded, isSignedIn, user, initialRoles]);
 
-  // Derive loading state from isLoaded
-  const isLoading = !isLoaded;
+  const isLoading = !isLoaded && !initialRoles;
 
   const hasRole = (roleToCheck: UserRole | UserRole[]): boolean => {
     if (roles.length === 0) return false;
