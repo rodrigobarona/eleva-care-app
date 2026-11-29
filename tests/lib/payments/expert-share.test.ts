@@ -71,6 +71,7 @@ beforeEach(() => {
   setNx = jest
     .spyOn(redisManager, 'setNxStrict')
     .mockResolvedValue(true) as unknown as jest.Mock<any>;
+  jest.spyOn(redisManager, 'setNx').mockResolvedValue(true);
 });
 
 describe('ensureExpertShareDelivered', () => {

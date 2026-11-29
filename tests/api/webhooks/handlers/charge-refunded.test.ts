@@ -1,9 +1,13 @@
 import { handleChargeRefunded } from '@/app/api/webhooks/stripe/handlers/payment';
 import { db } from '@/drizzle/db';
 import { createUserNotification } from '@/lib/notifications/core';
+import { redisManager } from '@/lib/redis/manager';
 import type Stripe from 'stripe';
 
 const mockReturning = jest.fn();
+const mockSet = jest.fn();
+const mockRetrievePaymentIntent = jest.fn();
+const mockRetrieveCharge = jest.fn();
 jest.mock('@/drizzle/db', () => ({
   db: {
     query: {
@@ -11,11 +15,20 @@ jest.mock('@/drizzle/db', () => ({
       PaymentTransferTable: { findFirst: jest.fn() },
     },
     update: jest.fn(() => ({
-      set: () => ({ where: () => ({ returning: (...a: unknown[]) => mockReturning(...a) }) }),
+      set: (values: unknown) => {
+        mockSet(values);
+        return { where: () => ({ returning: (...a: unknown[]) => mockReturning(...a) }) };
+      },
     })),
   },
 }));
-jest.mock('@/lib/integrations/stripe', () => ({ stripe: {}, withRetry: jest.fn() }));
+jest.mock('@/lib/integrations/stripe', () => ({
+  stripe: {
+    paymentIntents: { retrieve: (...a: unknown[]) => mockRetrievePaymentIntent(...a) },
+    charges: { retrieve: (...a: unknown[]) => mockRetrieveCharge(...a) },
+  },
+  withRetry: jest.fn(),
+}));
 jest.mock('@/lib/integrations/novu/email-service');
 jest.mock('@/lib/notifications/core', () => ({ createUserNotification: jest.fn() }));
 jest.mock('@/lib/integrations/novu/utils');
@@ -91,5 +104,51 @@ describe('handleChargeRefunded', () => {
     (createUserNotification as jest.Mock).mockRejectedValueOnce(new Error('novu down'));
 
     await expect(handleChargeRefunded(charge(8000, true))).resolves.toBeUndefined();
+  });
+
+  it('records the prorated share and flags the excess once after a partial refund of a discounted booking', async () => {
+    jest.spyOn(redisManager, 'setNx').mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    // €80 list, €10 code: €70 paid, expert raised to €68 at release (€10 of
+    // the €12 fee refunded). Then half is refunded with reverse_transfer.
+    const partial = {
+      id: 'ch_1',
+      payment_intent: 'pi_1',
+      amount: 7000,
+      amount_refunded: 3500,
+      refunded: false,
+      transfer: 'tr_dest',
+    } as unknown as Stripe.Charge;
+    findTransfer.mockResolvedValue({
+      id: 101,
+      amount: 6800,
+      status: 'PAID_OUT',
+      paymentIntentId: 'pi_1',
+    });
+    mockRetrievePaymentIntent.mockResolvedValue({
+      amount_received: 7000,
+      metadata: { payment: JSON.stringify({ amount: '8000', fee: '1200', expert: '6800' }) },
+    });
+    mockRetrieveCharge.mockResolvedValue({
+      ...partial,
+      transfer: { id: 'tr_dest', amount: 7000, amount_reversed: 3500, reversed: false },
+      application_fee: { id: 'fee_1', amount: 1200, amount_refunded: 1200 },
+    });
+
+    await handleChargeRefunded(partial);
+    await handleChargeRefunded(partial); // Stripe redelivery
+
+    // Owed: half of €68 = €34 of the €35 kept; Eleva's fee €1.
+    expect(mockSet).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 3400, platformFee: 100 }),
+    );
+    expect(mockSet).toHaveBeenCalledWith(
+      expect.objectContaining({ stripeApplicationFeeAmount: 100 }),
+    );
+    // The expert holds €35: €1 over, alerted once.
+    const alerts = (console.error as jest.Mock).mock.calls.filter((call) =>
+      String(call[0]).includes('MANUAL RECOVERY'),
+    );
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0][0]).toContain('holds 100 more');
   });
 });

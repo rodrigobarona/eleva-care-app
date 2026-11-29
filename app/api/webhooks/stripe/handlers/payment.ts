@@ -2842,8 +2842,8 @@ export async function handleDisputeUpdated(dispute: Stripe.Dispute) {
   );
   // Intentionally minimal — the full lifecycle (refund handling, payout
   // recovery) is better managed manually based on `dispute.status`.
-  // One exception: a lost dispute on a discounted booking is flagged, because
-  // part of Eleva's fee was given to the expert and isn't taken back by Stripe.
+  // One exception: a lost dispute is flagged once. Stripe debits Eleva for a
+  // destination charge and doesn't take the expert's share back.
   const disputedPaymentIntentId =
     typeof dispute.payment_intent === 'string'
       ? dispute.payment_intent
@@ -2854,15 +2854,13 @@ export async function handleDisputeUpdated(dispute: Stripe.Dispute) {
       columns: { id: true },
     });
     if (transfer) {
-      const paymentIntent = await stripe.paymentIntents.retrieve(disputedPaymentIntentId);
-      const { listAmount } = parsePaymentMetadata(paymentIntent);
       // Both dispute.updated and dispute.closed arrive as 'lost': alert once.
       const firstAlert = await redisManager
         .setNx(`dispute-lost-alert:${dispute.id}`, '1', 30 * 24 * 60 * 60)
         .catch(() => true);
-      if (firstAlert && listAmount && paymentIntent.amount_received < listAmount) {
+      if (firstAlert) {
         console.error(
-          `🚨 MANUAL RECOVERY: lost dispute ${dispute.id} on a discounted booking (payment transfer ${transfer.id}); the part of Eleva's fee given to the expert is not taken back automatically.`,
+          `🚨 MANUAL RECOVERY: lost dispute ${dispute.id} (payment transfer ${transfer.id}); Eleva was debited and the expert's share (plus any fee refunded to them) is not taken back automatically.`,
         );
       }
     }

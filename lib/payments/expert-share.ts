@@ -5,8 +5,9 @@ import type Stripe from 'stripe';
  * Eleva covers booking discounts out of its own fee, never beyond it: the
  * expert keeps 85% of the list price (the PaymentIntent's `payment.expert`
  * metadata, also stored as the payment transfer's `amount`), but never more
- * than the client actually paid. Eleva doesn't add money of its own, so a
- * very large discount (e.g. a 90% test code) leaves the expert with what the
+ * than the client actually paid. Eleva gives up at most its application fee
+ * (it still pays Stripe's processing fee, as on every booking), so a very
+ * large discount (e.g. a 90% test code) leaves the expert with what the
  * client paid and Eleva with no fee.
  *
  * A destination charge can't know about the discount when the checkout is
@@ -225,6 +226,7 @@ export async function ensureExpertShareDelivered(
  * more than their share of what the client still paid (because Eleva had
  * refunded part of its fee to them), log it for manual recovery. A full
  * refund's own `reverse_transfer` + `refund_application_fee` take it all back.
+ * Alerts once per refund state (webhook redeliveries don't repeat it).
  * Returns the excess the expert holds.
  */
 export async function reportDiscountOverpayment(
@@ -240,9 +242,18 @@ export async function reportDiscountOverpayment(
 
   const excess = state.deliveredAmount - shareAfterRefunds(fullShare, state.charge);
   if (excess <= 0) return 0;
-  console.error(
-    `🚨 MANUAL RECOVERY: expert holds ${excess} more than their share after a partial refund (payment transfer ${paymentTransferId}, charge ${chargeId})`,
-  );
+  const firstAlert = await redisManager
+    .setNx(
+      `discount-overpay-alert:${chargeId}:${state.charge.amount_refunded}`,
+      '1',
+      30 * 24 * 60 * 60,
+    )
+    .catch(() => true);
+  if (firstAlert) {
+    console.error(
+      `🚨 MANUAL RECOVERY: expert holds ${excess} more than their share after a partial refund (payment transfer ${paymentTransferId}, charge ${chargeId})`,
+    );
+  }
   return excess;
 }
 
