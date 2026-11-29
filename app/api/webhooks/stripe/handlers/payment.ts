@@ -2038,10 +2038,16 @@ async function cancelPackPurchaseRow(
   //    remaining sessions. If Stripe fails, throw: the row isn't marked
   //    cancelled yet, so the webhook retry does this again.
   if (pack.stripePromotionCodeId) {
-    await stripe.promotionCodes.update(pack.stripePromotionCodeId, { active: false });
-    console.log(
-      `🎟️ Deactivated promotion code ${pack.stripePromotionCodeId} for cancelled pack ${pack.id}.`,
-    );
+    try {
+      await stripe.promotionCodes.update(pack.stripePromotionCodeId, { active: false });
+      console.log(
+        `🎟️ Deactivated promotion code ${pack.stripePromotionCodeId} for cancelled pack ${pack.id}.`,
+      );
+    } catch (promoError) {
+      // A code that no longer exists can't be redeemed: nothing to retry.
+      if ((promoError as { code?: string })?.code !== 'resource_missing') throw promoError;
+      console.warn(`Promotion code ${pack.stripePromotionCodeId} no longer exists in Stripe.`);
+    }
   } else {
     console.warn(
       `Pack purchase ${pack.id} has no stripePromotionCodeId — cannot deactivate promo code.`,
