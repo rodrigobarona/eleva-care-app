@@ -38,7 +38,7 @@ jest.mock('@/server/actions/expert-setup', () => ({
   markStepCompleteForUser: jest.fn().mockResolvedValue({ success: true }),
 }));
 
-const mockClaim = jest.fn().mockResolvedValue(true);
+const mockClaim = jest.fn().mockResolvedValue('claim-token');
 jest.mock('@/lib/payments/webhook-event-lock', () => ({
   claimStripeEvent: (...args: unknown[]) => mockClaim(...args),
   releaseStripeEvent: jest.fn(),
@@ -340,7 +340,7 @@ describe('Stripe Connect Webhook Handler', () => {
 
   describe('POST - Concurrent deliveries', () => {
     it('asks Stripe to retry (409) while the same event is being processed', async () => {
-      mockClaim.mockResolvedValueOnce(false);
+      mockClaim.mockResolvedValueOnce(null);
       mockStripeConstructEvent.mockReturnValue({
         type: 'payout.paid',
         id: 'evt_busy',

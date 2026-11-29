@@ -1722,6 +1722,9 @@ async function triggerNovuNotificationFromStripeEvent(event: Stripe.Event) {
   }
 }
 
+/** Bounded run time; the Stripe event lock outlives it (webhook-event-lock.ts). */
+export const maxDuration = 120;
+
 /**
  * Handles webhook events from Stripe for identity verification and Connect accounts
  *
@@ -1784,9 +1787,21 @@ export async function POST(request: NextRequest) {
 
   // Only one delivery of an event runs at a time. A concurrent duplicate gets
   // a 409 so Stripe retries it later, when it'll be skipped as processed.
-  if (!(await claimStripeEvent(event.id))) {
+  const eventClaim = await claimStripeEvent(event.id);
+  if (!eventClaim) {
     console.log(`⏳ Event ${event.id} is already being processed; asking Stripe to retry later`);
     return NextResponse.json({ received: false, inProgress: true }, { status: 409 });
+  }
+
+  // Re-check after claiming: another delivery may have finished between the
+  // first check and the claim.
+  const processedMeanwhile = await db.query.StripeProcessedEventTable.findFirst({
+    where: eq(StripeProcessedEventTable.eventId, event.id),
+    columns: { eventId: true },
+  });
+  if (processedMeanwhile) {
+    await releaseStripeEvent(event.id, eventClaim);
+    return NextResponse.json({ received: true, deduplicated: true });
   }
 
   // Process the event based on type
@@ -2017,11 +2032,17 @@ export async function POST(request: NextRequest) {
     }
 
     // Mark event as processed AFTER successful handling so failed attempts can be retried.
-    await db
+    // If recording fails, keep the claim until it expires so an immediate
+    // redelivery can't run the event again.
+    const recorded = await db
       .insert(StripeProcessedEventTable)
       .values({ eventId: event.id, eventType: event.type })
       .onConflictDoNothing()
-      .catch((err) => console.warn('⚠️ Failed to record processed event (non-blocking):', err));
+      .then(() => true)
+      .catch((err) => {
+        console.warn('⚠️ Failed to record processed event (non-blocking):', err);
+        return false;
+      });
 
     // 📊 Record successful webhook processing for monitoring
     const processingTime = Date.now() - processingStartTime;
@@ -2029,10 +2050,10 @@ export async function POST(request: NextRequest) {
       .recordSuccess('stripe', event.type, event.id, processingTime)
       .catch((monitorErr) => console.error('Failed to record monitoring success:', monitorErr));
 
-    await releaseStripeEvent(event.id);
+    if (recorded) await releaseStripeEvent(event.id, eventClaim);
     return NextResponse.json({ received: true });
   } catch (error) {
-    await releaseStripeEvent(event.id);
+    await releaseStripeEvent(event.id, eventClaim);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
 
     console.error('❌ Error processing webhook event:', {

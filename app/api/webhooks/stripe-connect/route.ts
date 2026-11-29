@@ -32,7 +32,8 @@ import { handlePayoutFailed, handlePayoutPaid } from '../stripe/handlers/payout'
 
 // Route segment config
 export const preferredRegion = 'auto';
-export const maxDuration = 60;
+/** Bounded run time; the Stripe event lock outlives it (webhook-event-lock.ts). */
+export const maxDuration = 120;
 
 // Add GET handler to quickly return 405 Method Not Allowed
 export async function GET() {
@@ -43,7 +44,7 @@ export async function GET() {
 export const POST = async (request: Request) => {
   let eventType = 'unknown';
   let eventId = 'unknown';
-  let claimedEventId: string | null = null;
+  let eventClaim: { eventId: string; token: string } | null = null;
 
   try {
     // Log the request info (useful for debugging)
@@ -99,10 +100,21 @@ export const POST = async (request: Request) => {
     }
 
     // One delivery at a time per event; a concurrent duplicate is retried later.
-    if (!(await claimStripeEvent(event.id))) {
+    const claimToken = await claimStripeEvent(event.id);
+    if (!claimToken) {
       return NextResponse.json({ received: false, status: 'in_progress' }, { status: 409 });
     }
-    claimedEventId = event.id;
+    eventClaim = { eventId: event.id, token: claimToken };
+
+    // Re-check after claiming: another delivery may have finished meanwhile.
+    const processedMeanwhile = await db.query.StripeProcessedEventTable.findFirst({
+      where: eq(StripeProcessedEventTable.eventId, event.id),
+      columns: { eventId: true },
+    });
+    if (processedMeanwhile) {
+      await releaseStripeEvent(event.id, claimToken);
+      return NextResponse.json({ received: true, status: 'duplicate' });
+    }
 
     // Handle the event
     switch (event.type) {
@@ -285,16 +297,21 @@ export const POST = async (request: Request) => {
         console.log(`Unhandled event type ${event.type}`);
     }
 
-    await db
+    // If recording fails, keep the claim until it expires (no immediate rerun).
+    const recorded = await db
       .insert(StripeProcessedEventTable)
       .values({ eventId: event.id, eventType: event.type })
       .onConflictDoNothing()
-      .catch((err) => console.warn('⚠️ Failed to record processed Connect event:', err));
+      .then(() => true)
+      .catch((err) => {
+        console.warn('⚠️ Failed to record processed Connect event:', err);
+        return false;
+      });
 
-    await releaseStripeEvent(event.id);
+    if (recorded) await releaseStripeEvent(event.id, claimToken);
     return NextResponse.json({ received: true, status: 'success' });
   } catch (error) {
-    if (claimedEventId) await releaseStripeEvent(claimedEventId);
+    if (eventClaim) await releaseStripeEvent(eventClaim.eventId, eventClaim.token);
     console.error('Error in Stripe Connect webhook:', {
       error,
       eventType,
