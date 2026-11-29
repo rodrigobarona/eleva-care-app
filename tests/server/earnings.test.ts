@@ -545,10 +545,19 @@ describe('expert earnings aggregation', () => {
     const now = new Date('2026-12-01T12:00:00.000Z');
     const [recent, old, arrived] = applyDatabasePayoutStatuses(
       [
-        { ...base('recent'), statusUpdatedAt: new Date('2026-11-30T06:00:00.000Z') },
-        { ...base('old'), statusUpdatedAt: new Date('2026-10-01T06:00:00.000Z') },
+        {
+          ...base('recent'),
+          payoutId: 'po_recent',
+          statusUpdatedAt: new Date('2026-11-30T06:00:00.000Z'),
+        },
+        {
+          ...base('old'),
+          payoutId: 'po_old',
+          statusUpdatedAt: new Date('2026-10-01T06:00:00.000Z'),
+        },
         {
           ...base('arrived'),
+          payoutId: 'po_arrived',
           statusUpdatedAt: new Date('2026-11-30T06:00:00.000Z'),
           bankDate: new Date('2026-12-01T00:00:00.000Z'),
         },
@@ -565,6 +574,26 @@ describe('expert earnings aggregation', () => {
       bankBy: null,
       recordIds: ['recent'],
     });
+    // Sent first arrives first; rows without a payout id are never grouped
+    const earlier = {
+      ...recent,
+      id: 'earlier',
+      payoutId: 'po_earlier',
+      statusUpdatedAt: new Date('2026-11-27T06:00:00.000Z'),
+    };
+    const orphan = {
+      ...recent,
+      id: 'orphan',
+      payoutId: null,
+      statusUpdatedAt: new Date('2026-11-20T06:00:00.000Z'),
+    };
+    expect(buildNextPayment([], [recent, orphan, earlier])).toMatchObject({
+      amount: 6800,
+      recordIds: ['earlier'],
+    });
+    expect(
+      applyDatabasePayoutStatuses([{ ...orphan, statusGroup: 'paid_out' }], now)[0].statusGroup,
+    ).toBe('paid_out');
   });
 });
 

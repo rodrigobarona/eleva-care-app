@@ -320,6 +320,16 @@ function isValidTimeZone(timeZone: string) {
   }
 }
 
+/** The expert's schedule timezone; an invalid stored value is logged. */
+function resolveTimeZone(stored: string | null | undefined, clerkUserId: string) {
+  const timeZone = stored || DEFAULT_TIMEZONE;
+  if (isValidTimeZone(timeZone)) return timeZone;
+  console.error(
+    `Invalid schedule timezone "${timeZone}" for ${clerkUserId}; using ${DEFAULT_TIMEZONE}`,
+  );
+  return DEFAULT_TIMEZONE;
+}
+
 export function getEarningsStatusGroup(
   transferStatus: PaymentTransferStatus,
   customerPaymentStatus: MeetingPaymentStatus,
@@ -566,6 +576,7 @@ export function applyDatabasePayoutStatuses(
   return records.map((record) => {
     if (
       record.statusGroup !== 'paid_out' ||
+      !record.payoutId ||
       record.bankDate ||
       !record.statusUpdatedAt ||
       record.statusUpdatedAt.getTime() < cutoff
@@ -828,12 +839,12 @@ export function buildNextPayment(
     };
   }
 
-  // Without live payouts: sessions already sent (most recently first).
+  // Without live payouts: the payout sent first arrives first.
   const sent = records
-    .filter((record) => record.statusGroup === 'on_the_way')
+    .filter((record) => record.statusGroup === 'on_the_way' && record.payoutId)
     .toSorted(
       (left, right) =>
-        (right.statusUpdatedAt?.getTime() ?? 0) - (left.statusUpdatedAt?.getTime() ?? 0),
+        (left.statusUpdatedAt?.getTime() ?? 0) - (right.statusUpdatedAt?.getTime() ?? 0),
     );
   if (sent[0]) {
     const group = sent.filter((record) => record.payoutId === sent[0].payoutId);
@@ -1032,14 +1043,20 @@ async function listRelevantPayouts(
     createdBefore: now,
   };
 
-  const windows =
-    periodWindow.createdBefore.getTime() >= recentWindow.createdSince.getTime()
-      ? [{ createdSince: periodWindow.createdSince, createdBefore: now }]
-      : [periodWindow, recentWindow];
+  // The recent window is always read; the period window joins it when they
+  // overlap and is skipped when it lies entirely in the future.
+  const windows = [recentWindow];
+  if (periodWindow.createdSince < periodWindow.createdBefore) {
+    if (periodWindow.createdBefore >= recentWindow.createdSince) {
+      recentWindow.createdSince = new Date(
+        Math.min(periodWindow.createdSince.getTime(), recentWindow.createdSince.getTime()),
+      );
+    } else {
+      windows.push(periodWindow);
+    }
+  }
   const lists = await Promise.all(
-    windows
-      .filter((window) => window.createdSince < window.createdBefore)
-      .map((window) => getConnectAccountPayouts(accountId, window)),
+    windows.map((window) => getConnectAccountPayouts(accountId, window)),
   );
 
   const byId = new Map(lists.flat().map((payout) => [payout.id, payout]));
@@ -1051,11 +1068,14 @@ export async function getExpertEarningsDashboardData({
   year,
   month,
   includeStripe = true,
+  currentMonth = false,
   now = new Date(),
 }: {
   clerkUserId: string;
   year: number;
   month: number | null;
+  /** Use the current month in the expert's timezone instead of year/month. */
+  currentMonth?: boolean;
   /**
    * Fetch the live Stripe balance and payouts.
    * Pass false when only the DB-derived summaries are needed, e.g. the
@@ -1064,6 +1084,15 @@ export async function getExpertEarningsDashboardData({
   includeStripe?: boolean;
   now?: Date;
 }): Promise<ExpertEarningsDashboardData> {
+  // Look the timezone up first only when the period depends on it.
+  if (currentMonth) {
+    const currentSchedule = await db.query.ScheduleTable.findFirst({
+      where: eq(ScheduleTable.clerkUserId, clerkUserId),
+      columns: { timezone: true },
+    });
+    ({ year, month } = yearMonthIn(now, resolveTimeZone(currentSchedule?.timezone, clerkUserId)));
+  }
+
   // Periods are calendar months in the expert's timezone; the database
   // window is a day wider on each side and records are filtered after.
   const queryStart = new Date(Date.UTC(year, 0, 1) - DAY_MS);
@@ -1111,13 +1140,7 @@ export async function getExpertEarningsDashboardData({
     }),
   ]);
 
-  let timezone = schedule?.timezone || DEFAULT_TIMEZONE;
-  if (!isValidTimeZone(timezone)) {
-    console.error(
-      `Invalid schedule timezone "${timezone}" for ${clerkUserId}; using ${DEFAULT_TIMEZONE}`,
-    );
-    timezone = DEFAULT_TIMEZONE;
-  }
+  const timezone = resolveTimeZone(schedule?.timezone, clerkUserId);
 
   let balance: Awaited<ReturnType<typeof getConnectAccountBalance>> | null = null;
   let payouts: StripePayoutSnapshot[] = [];

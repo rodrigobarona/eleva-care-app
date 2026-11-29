@@ -291,9 +291,7 @@ export function PayoutHistory({
         <CardDescription>{t('paid.description', { period: periodLabel })}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {!hasStripeAccount ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">{t('noStripeAccount')}</p>
-        ) : !stripeAvailable ? (
+        {hasStripeAccount && !stripeAvailable ? (
           <p className="py-6 text-center text-sm text-muted-foreground">{t('paid.unavailable')}</p>
         ) : payouts.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
