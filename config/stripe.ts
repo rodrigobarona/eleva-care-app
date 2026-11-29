@@ -1,8 +1,19 @@
 import type Stripe from 'stripe';
 
+/**
+ * Stripe API version the code is written against.
+ *
+ * Keep it in sync with the version both webhook endpoints are pinned to in the
+ * Stripe dashboard, so request responses and webhook payloads share one shape.
+ * Code depends on this version (e.g. `promotionCodes.create({ promotion })`).
+ * Upgrade deliberately: change this, the `STRIPE_API_VERSION` env var and the
+ * webhook endpoints together.
+ */
+export const DEFAULT_STRIPE_API_VERSION = '2025-09-30.clover';
+
 export const STRIPE_CONFIG = {
   // API Configuration
-  API_VERSION: process.env.STRIPE_API_VERSION || '2025-07-30.basil',
+  API_VERSION: process.env.STRIPE_API_VERSION || DEFAULT_STRIPE_API_VERSION,
   CURRENCY: 'eur',
 
   /** @see https://docs.stripe.com/tax/tax-codes */
@@ -172,7 +183,7 @@ export const isTestMode = STRIPE_MODE === 'test';
 // Use this throughout your app
 export const getStripeConfig = () => {
   return {
-    apiVersion: process.env.STRIPE_API_VERSION as Stripe.LatestApiVersion,
+    apiVersion: STRIPE_CONFIG.API_VERSION as Stripe.LatestApiVersion,
     apiKey: process.env.STRIPE_SECRET_KEY || '',
     publicKey: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '',
     mode: STRIPE_MODE,

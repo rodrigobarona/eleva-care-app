@@ -2,6 +2,7 @@
  * Centralized environment configuration
  * Validates and provides typed access to all environment variables
  */
+import { DEFAULT_STRIPE_API_VERSION } from './stripe';
 
 /**
  * Environment configuration object with validation
@@ -42,7 +43,7 @@ export const ENV_CONFIG = {
   // Stripe Configuration
   STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY || '',
   STRIPE_PUBLISHABLE_KEY: process.env.STRIPE_PUBLISHABLE_KEY || '',
-  STRIPE_API_VERSION: process.env.STRIPE_API_VERSION || '2025-07-30.basil',
+  STRIPE_API_VERSION: process.env.STRIPE_API_VERSION || DEFAULT_STRIPE_API_VERSION,
   STRIPE_PLATFORM_FEE_PERCENTAGE: process.env.STRIPE_PLATFORM_FEE_PERCENTAGE || '0.15',
   STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET || '',
   STRIPE_CONNECT_WEBHOOK_SECRET: process.env.STRIPE_CONNECT_WEBHOOK_SECRET || '',
