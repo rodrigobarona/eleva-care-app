@@ -22,6 +22,7 @@
 import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { StripeProcessedEventTable, UserTable } from '@/drizzle/schema';
+import { claimStripeEvent, releaseStripeEvent } from '@/lib/payments/webhook-event-lock';
 import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
@@ -42,6 +43,7 @@ export async function GET() {
 export const POST = async (request: Request) => {
   let eventType = 'unknown';
   let eventId = 'unknown';
+  let claimedEventId: string | null = null;
 
   try {
     // Log the request info (useful for debugging)
@@ -95,6 +97,12 @@ export const POST = async (request: Request) => {
       console.log('Skipping already processed Connect event:', event.id);
       return NextResponse.json({ received: true, status: 'duplicate' });
     }
+
+    // One delivery at a time per event; a concurrent duplicate is retried later.
+    if (!(await claimStripeEvent(event.id))) {
+      return NextResponse.json({ received: false, status: 'in_progress' }, { status: 409 });
+    }
+    claimedEventId = event.id;
 
     // Handle the event
     switch (event.type) {
@@ -283,8 +291,10 @@ export const POST = async (request: Request) => {
       .onConflictDoNothing()
       .catch((err) => console.warn('⚠️ Failed to record processed Connect event:', err));
 
+    await releaseStripeEvent(event.id);
     return NextResponse.json({ received: true, status: 'success' });
   } catch (error) {
+    if (claimedEventId) await releaseStripeEvent(claimedEventId);
     console.error('Error in Stripe Connect webhook:', {
       error,
       eventType,

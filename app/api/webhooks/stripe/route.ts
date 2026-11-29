@@ -64,6 +64,7 @@ import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
 import { canIssuePack } from '@/lib/payments/pack-issuance';
 import { refundDoubleBooking, refundUnfulfilledBooking } from '@/lib/payments/refunds';
+import { claimStripeEvent, releaseStripeEvent } from '@/lib/payments/webhook-event-lock';
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
 import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
 import { createMeetingRecord } from '@/server/meetings';
@@ -1781,6 +1782,13 @@ export async function POST(request: NextRequest) {
     });
   }
 
+  // Only one delivery of an event runs at a time. A concurrent duplicate gets
+  // a 409 so Stripe retries it later, when it'll be skipped as processed.
+  if (!(await claimStripeEvent(event.id))) {
+    console.log(`⏳ Event ${event.id} is already being processed; asking Stripe to retry later`);
+    return NextResponse.json({ received: false, inProgress: true }, { status: 409 });
+  }
+
   // Process the event based on type
   try {
     switch (event.type) {
@@ -2021,8 +2029,10 @@ export async function POST(request: NextRequest) {
       .recordSuccess('stripe', event.type, event.id, processingTime)
       .catch((monitorErr) => console.error('Failed to record monitoring success:', monitorErr));
 
+    await releaseStripeEvent(event.id);
     return NextResponse.json({ received: true });
   } catch (error) {
+    await releaseStripeEvent(event.id);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
 
     console.error('❌ Error processing webhook event:', {

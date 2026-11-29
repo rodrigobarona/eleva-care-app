@@ -38,6 +38,12 @@ jest.mock('@/server/actions/expert-setup', () => ({
   markStepCompleteForUser: jest.fn().mockResolvedValue({ success: true }),
 }));
 
+const mockClaim = jest.fn().mockResolvedValue(true);
+jest.mock('@/lib/payments/webhook-event-lock', () => ({
+  claimStripeEvent: (...args: unknown[]) => mockClaim(...args),
+  releaseStripeEvent: jest.fn(),
+}));
+
 jest.mock('@/app/api/webhooks/stripe/handlers/payout', () => ({
   handlePayoutPaid: jest.fn().mockResolvedValue({}),
   handlePayoutFailed: jest.fn().mockResolvedValue({}),
@@ -328,6 +334,23 @@ describe('Stripe Connect Webhook Handler', () => {
       const response = await POST(mockRequest);
 
       expect(response.status).toBe(200);
+      expect(handlePayoutPaid).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('POST - Concurrent deliveries', () => {
+    it('asks Stripe to retry (409) while the same event is being processed', async () => {
+      mockClaim.mockResolvedValueOnce(false);
+      mockStripeConstructEvent.mockReturnValue({
+        type: 'payout.paid',
+        id: 'evt_busy',
+        account: 'acct_test_123',
+        data: { object: { id: 'po_busy', amount: 5000, currency: 'eur' } },
+      });
+
+      const response = await POST(mockRequest);
+
+      expect(response.status).toBe(409);
       expect(handlePayoutPaid).not.toHaveBeenCalled();
     });
   });
