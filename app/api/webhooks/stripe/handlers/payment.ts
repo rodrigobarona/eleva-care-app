@@ -126,33 +126,45 @@ async function notifyExpertOfPaymentFailure(
  * Notify expert about payment refund
  */
 async function notifyExpertOfPaymentRefund(transfer: { expertClerkUserId: string }) {
-  await createUserNotification({
-    userId: transfer.expertClerkUserId,
-    type: NOTIFICATION_TYPE_ACCOUNT_UPDATE,
-    data: {
-      userName: 'Expert',
-      title: 'Payment Refunded',
-      message: 'A payment has been refunded for one of your sessions.',
-      actionUrl: '/account/payments',
-    },
-  });
+  // Best effort: the status change is already saved; a failed notification
+  // must not fail the webhook (a retry would skip it anyway).
+  try {
+    await createUserNotification({
+      userId: transfer.expertClerkUserId,
+      type: NOTIFICATION_TYPE_ACCOUNT_UPDATE,
+      data: {
+        userName: 'Expert',
+        title: 'Payment Refunded',
+        message: 'A payment has been refunded for one of your sessions.',
+        actionUrl: '/account/payments',
+      },
+    });
+  } catch (notifyError) {
+    console.error('Failed to notify the expert of a payment refund:', notifyError);
+  }
 }
 
 /**
  * Notify expert about payment dispute
  */
 async function notifyExpertOfPaymentDispute(transfer: { expertClerkUserId: string }) {
-  await createUserNotification({
-    userId: transfer.expertClerkUserId,
-    type: NOTIFICATION_TYPE_SECURITY_ALERT,
-    data: {
-      userName: 'Expert',
-      title: 'Payment Dispute Opened',
-      message:
-        'A payment dispute has been opened for one of your sessions. We will contact you with more information.',
-      actionUrl: '/account/payments',
-    },
-  });
+  // Best effort: the status change is already saved; a failed notification
+  // must not fail the webhook (a retry would skip it anyway).
+  try {
+    await createUserNotification({
+      userId: transfer.expertClerkUserId,
+      type: NOTIFICATION_TYPE_SECURITY_ALERT,
+      data: {
+        userName: 'Expert',
+        title: 'Payment Dispute Opened',
+        message:
+          'A payment dispute has been opened for one of your sessions. We will contact you with more information.',
+        actionUrl: '/account/payments',
+      },
+    });
+  } catch (notifyError) {
+    console.error('Failed to notify the expert of a payment dispute:', notifyError);
+  }
 }
 
 /**
@@ -2022,7 +2034,21 @@ async function cancelPackPurchaseRow(
     return;
   }
 
-  // 1) Mark the local pack as cancelled (the existing enum doesn't have
+  // 1) Deactivate the Stripe promotion code first, so the buyer can't redeem
+  //    remaining sessions. If Stripe fails, throw: the row isn't marked
+  //    cancelled yet, so the webhook retry does this again.
+  if (pack.stripePromotionCodeId) {
+    await stripe.promotionCodes.update(pack.stripePromotionCodeId, { active: false });
+    console.log(
+      `🎟️ Deactivated promotion code ${pack.stripePromotionCodeId} for cancelled pack ${pack.id}.`,
+    );
+  } else {
+    console.warn(
+      `Pack purchase ${pack.id} has no stripePromotionCodeId — cannot deactivate promo code.`,
+    );
+  }
+
+  // 2) Mark the local pack as cancelled (the existing enum doesn't have
   //    a 'refunded' value; 'cancelled' carries the same semantic — no
   //    further redemptions allowed — and avoids a migration here).
   await db
@@ -2033,27 +2059,6 @@ async function cancelPackPurchaseRow(
   console.log(
     `📦 Pack purchase ${pack.id} marked cancelled: ${reason} (redemptions used: ${pack.redemptionsUsed}/${pack.maxRedemptions}).`,
   );
-
-  // 2) Deactivate the Stripe promotion code so the buyer cannot redeem
-  //    remaining sessions. We deactivate (not delete) for audit history.
-  if (pack.stripePromotionCodeId) {
-    try {
-      await stripe.promotionCodes.update(pack.stripePromotionCodeId, { active: false });
-      console.log(
-        `🎟️ Deactivated promotion code ${pack.stripePromotionCodeId} for cancelled pack ${pack.id}.`,
-      );
-    } catch (promoError) {
-      console.error(
-        `Failed to deactivate promotion code ${pack.stripePromotionCodeId} for cancelled pack ${pack.id}:`,
-        promoError,
-      );
-      // Don't throw — we want the rest of the flow to complete.
-    }
-  } else {
-    console.warn(
-      `Pack purchase ${pack.id} has no stripePromotionCodeId — cannot deactivate promo code.`,
-    );
-  }
 }
 
 export async function handleChargeRefunded(charge: Stripe.Charge) {
@@ -2125,17 +2130,24 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
       return; // Pack handled (no transfer expected) or genuinely missing.
     }
 
-    if (transfer.status !== PAYMENT_TRANSFER_STATUS_REFUNDED) {
-      await db
-        .update(PaymentTransferTable)
-        .set({
-          status: PAYMENT_TRANSFER_STATUS_REFUNDED,
-          updated: new Date(),
-        })
-        .where(eq(PaymentTransferTable.id, transfer.id));
-      console.log(`Transfer record ${transfer.id} status updated to REFUNDED.`);
+    // Atomic transition: only the delivery that changes the status notifies
+    // (concurrent/redelivered events can't both notify).
+    const refundedNow = await db
+      .update(PaymentTransferTable)
+      .set({
+        status: PAYMENT_TRANSFER_STATUS_REFUNDED,
+        updated: new Date(),
+      })
+      .where(
+        and(
+          eq(PaymentTransferTable.id, transfer.id),
+          ne(PaymentTransferTable.status, PAYMENT_TRANSFER_STATUS_REFUNDED),
+        ),
+      )
+      .returning({ id: PaymentTransferTable.id });
 
-      // Notify the expert about the refund (only on first transition)
+    if (refundedNow.length > 0) {
+      console.log(`Transfer record ${transfer.id} status updated to REFUNDED.`);
       await notifyExpertOfPaymentRefund(transfer);
     } else {
       console.log(`Transfer record ${transfer.id} already REFUNDED — skipping notification.`);
@@ -2266,6 +2278,8 @@ export async function handleRefundUpdated(refund: Stripe.Refund) {
       `Error in handleRefundUpdated for refund ${refundId} (PI: ${paymentIntentId}, status: ${refundStatus}):`,
       error,
     );
+    // Updates are status-guarded, so a retry is safe.
+    throw error;
   }
 }
 
@@ -2294,22 +2308,28 @@ export async function handleDisputeCreated(dispute: Stripe.Dispute) {
       return;
     }
 
-    if (transfer.status === PAYMENT_TRANSFER_STATUS_DISPUTED) {
-      console.log(`Transfer record ${transfer.id} already DISPUTED — skipping.`);
-      return;
-    }
-
-    // Update transfer status
-    await db
+    // Atomic transition: never overwrite a refund, and only the delivery that
+    // changes the status notifies the expert.
+    const disputedNow = await db
       .update(PaymentTransferTable)
       .set({
-        status: PAYMENT_TRANSFER_STATUS_DISPUTED, // Ensure this matches PaymentTransferTable schema/enum
+        status: PAYMENT_TRANSFER_STATUS_DISPUTED,
         updated: new Date(),
       })
-      .where(eq(PaymentTransferTable.id, transfer.id));
-    console.log(`Transfer record ${transfer.id} status updated to DISPUTED.`);
+      .where(
+        and(
+          eq(PaymentTransferTable.id, transfer.id),
+          ne(PaymentTransferTable.status, PAYMENT_TRANSFER_STATUS_DISPUTED),
+          ne(PaymentTransferTable.status, PAYMENT_TRANSFER_STATUS_REFUNDED),
+        ),
+      )
+      .returning({ id: PaymentTransferTable.id });
 
-    // Create notification for the expert
+    if (disputedNow.length === 0) {
+      console.log(`Transfer record ${transfer.id} already disputed or refunded — skipping.`);
+      return;
+    }
+    console.log(`Transfer record ${transfer.id} status updated to DISPUTED.`);
     await notifyExpertOfPaymentDispute(transfer);
   } catch (error) {
     console.error(
