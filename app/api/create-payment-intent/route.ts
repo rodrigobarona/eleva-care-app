@@ -660,6 +660,7 @@ export async function POST(request: NextRequest) {
       eventId,
       clerkUserId: event.clerkUserId,
       startTime: requestedStart,
+      guestEmail: meetingData.guestEmail,
     });
 
     // If this exact slot is already booked or held, the reservation step

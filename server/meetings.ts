@@ -81,17 +81,27 @@ export type SlotValidationResult =
  */
 export function isValidPrivateBookingInvite(
   inviteToken: string | undefined,
-  { eventId, clerkUserId, startTime }: { eventId: string; clerkUserId: string; startTime: Date },
+  {
+    eventId,
+    clerkUserId,
+    startTime,
+    guestEmail,
+  }: { eventId: string; clerkUserId: string; startTime: Date; guestEmail: string },
   /** When the link must have been valid (default now; webhooks: checkout time). */
   { at }: { at?: Date } = {},
 ): boolean {
   if (!inviteToken) return false;
   const payload = verifyPrivateBookingToken(inviteToken, { at });
-  return Boolean(
-    payload &&
-      payload.eventId === eventId &&
-      payload.clerkUserId === clerkUserId &&
-      new Date(payload.startTime).getTime() === startTime.getTime(),
+  if (!payload) return false;
+  // A link locked to a guest's email only works for that guest.
+  const emailMatches =
+    !payload.guestEmail ||
+    payload.guestEmail.trim().toLowerCase() === guestEmail.trim().toLowerCase();
+  return (
+    emailMatches &&
+    payload.eventId === eventId &&
+    payload.clerkUserId === clerkUserId &&
+    new Date(payload.startTime).getTime() === startTime.getTime()
   );
 }
 
@@ -258,7 +268,12 @@ export async function createMeetingRecord(
   // still honoring real double-booking and Google Calendar conflicts below.
   const hasValidInvite = isValidPrivateBookingInvite(
     data.inviteToken,
-    { eventId: data.eventId, clerkUserId: data.clerkUserId, startTime: data.startTime },
+    {
+      eventId: data.eventId,
+      clerkUserId: data.clerkUserId,
+      startTime: data.startTime,
+      guestEmail: data.guestEmail,
+    },
     { at: inviteValidAt },
   );
 

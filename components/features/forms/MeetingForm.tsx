@@ -133,6 +133,8 @@ interface MeetingFormProps {
   inviteToken?: string;
   /** When true, the form offers a single pre-selected slot (private link). */
   lockedSlot?: boolean;
+  /** Email a private link is locked to: pre-filled (only it can book). */
+  invitedGuestEmail?: string;
 }
 
 // Define the query state type for reuse
@@ -458,6 +460,7 @@ export function MeetingFormContent({
   afterEventBuffer = DEFAULT_AFTER_EVENT_BUFFER,
   blockedDates,
   inviteToken,
+  invitedGuestEmail,
   lockedSlot = false,
 }: MeetingFormProps) {
   const router = useRouter();
@@ -537,7 +540,7 @@ export function MeetingFormContent({
     defaultValues: {
       timezone: queryStates.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
       guestName: queryStates.name || '',
-      guestEmail: queryStates.email || '',
+      guestEmail: queryStates.email || invitedGuestEmail || '',
       guestPhone: queryStates.phone || '',
       guestNotes: '',
       // Initialize with date and time from URL if they exist

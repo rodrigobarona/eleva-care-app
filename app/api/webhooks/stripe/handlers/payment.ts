@@ -774,7 +774,7 @@ export async function notifyBookingRefund({
  */
 async function getPrivateLinkCheckoutTime(
   paymentIntent: Stripe.PaymentIntent,
-  meetingData: { id: string; expert: string; start: string },
+  meetingData: { id: string; expert: string; start: string; guest: string },
 ): Promise<Date | undefined> {
   // The checkout time comes from the Checkout Session: Stripe may create the
   // PaymentIntent later, only when the guest confirms payment.
@@ -802,6 +802,7 @@ async function getPrivateLinkCheckoutTime(
       eventId: meetingData.id,
       clerkUserId: meetingData.expert,
       startTime: new Date(meetingData.start),
+      guestEmail: meetingData.guest,
     },
     { at: checkoutAt },
   );
