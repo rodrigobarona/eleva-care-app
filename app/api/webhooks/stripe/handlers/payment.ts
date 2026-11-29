@@ -2066,6 +2066,17 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
     return;
   }
 
+  // charge.refunded also fires for PARTIAL refunds (e.g. a goodwill discount).
+  // Only a full refund cancels the booking/pack and the expert's earnings.
+  const isFullRefund = charge.refunded || charge.amount_refunded >= charge.amount;
+  if (!isFullRefund) {
+    console.log(
+      `Partial refund on charge ${charge.id} (PI: ${paymentIntentId}): ` +
+        `${charge.amount_refunded} of ${charge.amount} refunded; booking stays valid.`,
+    );
+    return;
+  }
+
   try {
     // 1) Try the pack-purchase path first. If this PI corresponds to a pack,
     //    the meeting/transfer paths below will be no-ops (no row to update).
@@ -2134,6 +2145,9 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
       `Error in handleChargeRefunded for charge ${charge.id} (PI: ${paymentIntentId}):`,
       error,
     );
+    // Steps are idempotent: fail the webhook so Stripe retries instead of
+    // acknowledging a refund that wasn't recorded.
+    throw error;
   }
 }
 
@@ -2280,6 +2294,11 @@ export async function handleDisputeCreated(dispute: Stripe.Dispute) {
       return;
     }
 
+    if (transfer.status === PAYMENT_TRANSFER_STATUS_DISPUTED) {
+      console.log(`Transfer record ${transfer.id} already DISPUTED — skipping.`);
+      return;
+    }
+
     // Update transfer status
     await db
       .update(PaymentTransferTable)
@@ -2297,6 +2316,8 @@ export async function handleDisputeCreated(dispute: Stripe.Dispute) {
       `Error in handleDisputeCreated for dispute ${dispute.id} (PI: ${paymentIntentId}):`,
       error,
     );
+    // Idempotent (skips an already-disputed transfer): let Stripe retry.
+    throw error;
   }
 }
 
