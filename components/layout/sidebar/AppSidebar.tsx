@@ -12,6 +12,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from '@/components/layout/sidebar/sidebar';
+import type { SidebarUser } from '@/components/layout/sidebar/types';
 import { useIsExpert } from '@/components/shared/providers/AuthorizationProvider';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useUser } from '@clerk/nextjs';
@@ -80,9 +81,11 @@ const mainItems: SidebarItem[] = [
   },
 ];
 
-export function AppSidebar() {
-  const { user } = useUser();
+export function AppSidebar({ initialUser }: { initialUser?: SidebarUser }) {
+  const { user, isLoaded } = useUser();
   const isExpert = useIsExpert();
+  // Clerk's user once its browser script has loaded; the server's until then.
+  const username = isLoaded ? user?.username : initialUser?.username;
 
   // Build secondary items conditionally
   const secondaryItems: SidebarItem[] = [
@@ -92,11 +95,11 @@ export function AppSidebar() {
       icon: Bell,
     },
     // Only include Public Expert Profile if user has the required role
-    ...(isExpert && user?.username
+    ...(isExpert && username
       ? [
           {
             title: 'Public Expert Profile',
-            url: `/${user.username}`,
+            url: `/${username}`,
             icon: ExternalLink,
           },
         ]
@@ -135,7 +138,7 @@ export function AppSidebar() {
       </SidebarContent>
       <SidebarFooter>
         <Suspense fallback={<NavUser.Skeleton />}>
-          <NavUser />
+          <NavUser initialUser={initialUser} />
         </Suspense>
       </SidebarFooter>
     </Sidebar>

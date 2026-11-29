@@ -6,6 +6,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/layout/sidebar/sidebar';
+import type { SidebarUser } from '@/components/layout/sidebar/types';
 import { RequireRole } from '@/components/shared/providers/AuthorizationProvider';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -51,10 +52,24 @@ function NavUserSkeleton() {
   );
 }
 
-export function NavUser() {
-  const { user } = useUser();
+export function NavUser({ initialUser }: { initialUser?: SidebarUser }) {
+  const { user: clerkUser, isLoaded } = useUser();
   const { signOut } = useClerk();
   const { isMobile } = useSidebar();
+  // Clerk's user once its browser script has loaded (null = signed out);
+  // the server's until then.
+  const user: SidebarUser | null = !isLoaded
+    ? (initialUser ?? null)
+    : clerkUser
+      ? {
+          username: clerkUser.username,
+          fullName: clerkUser.fullName ?? '',
+          firstName: clerkUser.firstName,
+          lastName: clerkUser.lastName,
+          imageUrl: clerkUser.imageUrl,
+          email: clerkUser.primaryEmailAddress?.emailAddress ?? null,
+        }
+      : null;
   if (!user) return null;
 
   return (
@@ -75,7 +90,7 @@ export function NavUser() {
               </Avatar>
               <div className="grid flex-1 text-left text-sm">
                 <span className="truncate font-semibold">{user.fullName}</span>
-                <span className="truncate text-xs">{user.primaryEmailAddress?.emailAddress}</span>
+                <span className="truncate text-xs">{user.email}</span>
               </div>
               <ChevronsUpDown className="ml-auto size-4" />
             </SidebarMenuButton>
@@ -100,9 +115,7 @@ export function NavUser() {
                 </Avatar>
                 <div className="grid flex-1">
                   <span className="text-sm font-medium text-foreground">{user.fullName}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {user.primaryEmailAddress?.emailAddress}
-                  </span>
+                  <span className="text-xs text-muted-foreground">{user.email}</span>
                 </div>
               </Link>
             </DropdownMenuLabel>
