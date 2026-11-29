@@ -2,61 +2,32 @@
 
 import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
-import {
-  getOrCreateStripeCustomer,
-  getServerStripe,
-  syncStripeDataToKV,
-} from '@/lib/integrations/stripe';
+import { isExpert } from '@/lib/auth/roles.server';
+import { getServerStripe } from '@/lib/integrations/stripe';
+import { auth } from '@clerk/nextjs/server';
 
 /**
- * @fileoverview Server actions for managing Stripe integrations in the Eleva Care application.
- * This file handles Stripe-related operations including product management, payment processing,
- * and customer management. It provides functionality for creating and updating products,
- * handling payment intents, and managing customer data.
- *
- * Creates a new Stripe product with associated price.
- *
- * This function:
- * 1. Creates a new product in Stripe with the given details
- * 2. Creates a price for the product with the specified amount
- * 3. Associates the product with the expert via clerkUserId in metadata
- *
- * @param params - Object containing product details
- * @param params.name - The name of the product
- * @param params.description - Optional description of the product
- * @param params.price - The price in smallest currency unit (e.g., cents)
- * @param params.currency - The currency code (default: "eur")
- * @param params.clerkUserId - The Clerk user ID of the expert
- * @returns Object containing the created product and price IDs, or error details
- *
- * @example
- * const result = await createStripeProduct({
- *   name: "1-Hour Consultation",
- *   description: "One-hour expert consultation session",
- *   price: 10000, // 100.00 EUR
- *   clerkUserId: "user_123"
- * });
- *
- * if (result.error) {
- *   console.error("Product creation failed:", result.error);
- * } else {
- *   console.log("Product created:", result.productId);
- *   console.log("Price created:", result.priceId);
- * }
+ * @fileoverview Server actions for an expert's Stripe products (one product
+ * per paid event). Callable from the browser, so each action acts only as the
+ * signed-in expert and only on that expert's own products.
  */
 export async function createStripeProduct({
   name,
   description,
   price,
   currency = 'eur',
-  clerkUserId,
 }: {
   name: string;
   description?: string;
   price: number;
   currency?: string;
-  clerkUserId: string;
 }) {
+  // Server actions are callable by anyone: only a signed-in expert may create
+  // products, and only for themselves.
+  const { userId: clerkUserId } = await auth();
+  if (!clerkUserId) return { error: 'Not authenticated' };
+  if (!(await isExpert())) return { error: 'Not authorized' };
+
   try {
     // Initialize Stripe client
     const stripe = await getServerStripe();
@@ -106,37 +77,41 @@ export async function createStripeProduct({
  * @param params.description - Optional new description
  * @param params.price - The new price in smallest currency unit
  * @param params.currency - The currency code (default: "eur")
- * @param params.clerkUserId - The Clerk user ID of the expert
  * @returns Object containing the product ID and new price ID, or error details
  *
  * @example
  * const result = await updateStripeProduct({
  *   stripeProductId: "prod_123",
- *   stripePriceId: "price_123",
  *   name: "Updated Consultation",
  *   price: 15000, // 150.00 EUR
- *   clerkUserId: "user_123"
  * });
  */
 export async function updateStripeProduct({
   stripeProductId,
-  stripePriceId,
   name,
   description,
   price,
   currency = 'eur',
-  clerkUserId,
 }: {
   stripeProductId: string;
-  /** Null for events whose product was created without a price. */
-  stripePriceId?: string | null;
   name: string;
   description?: string;
   price: number;
   currency?: string;
-  clerkUserId: string;
 }) {
+  const { userId: clerkUserId } = await auth();
+  if (!clerkUserId) return { error: 'Not authenticated' };
+  if (!(await isExpert())) return { error: 'Not authorized' };
+
   try {
+    // Only the expert who owns the event behind this product may change it.
+    const ownedEvent = await db.query.EventTable.findFirst({
+      where: ({ stripeProductId: productIdCol, clerkUserId: ownerCol }, { and, eq }) =>
+        and(eq(productIdCol, stripeProductId), eq(ownerCol, clerkUserId)),
+      columns: { id: true },
+    });
+    if (!ownedEvent) return { error: 'Product not found' };
+
     const stripe = await getServerStripe();
 
     // Update the product details (also ensures tax_code is set for older products)
@@ -157,12 +132,18 @@ export async function updateStripeProduct({
       tax_behavior: STRIPE_CONFIG.TAX.DEFAULT_TAX_BEHAVIOR,
     });
 
-    // Deactivate the old price to prevent future usage
-    if (stripePriceId) {
-      await stripe.prices.update(stripePriceId, {
-        active: false,
-      });
-    }
+    // Retire every other active price of this product (also covers prices
+    // left behind by a double submit), so only the new one stays usable.
+    const activePrices = await stripe.prices.list({
+      product: stripeProductId,
+      active: true,
+      limit: 100,
+    });
+    await Promise.all(
+      activePrices.data
+        .filter((existing) => existing.id !== newPrice.id)
+        .map((existing) => stripe.prices.update(existing.id, { active: false })),
+    );
 
     return {
       productId: stripeProductId,
@@ -171,108 +152,5 @@ export async function updateStripeProduct({
   } catch (error) {
     console.error('Stripe product update failed:', error);
     return { error: 'Failed to update Stripe product' };
-  }
-}
-
-/**
- * Interface defining the structure of meeting data for payment processing
- */
-interface MeetingData {
-  startTime: string;
-  guestName: string;
-  guestEmail: string;
-  timezone: string;
-  guestNotes?: string;
-  locale?: string;
-}
-
-/**
- * Creates a payment intent for a meeting booking.
- *
- * This function:
- * 1. Gets or creates a Stripe customer for the user
- * 2. Retrieves the event and expert's data
- * 3. Creates a payment intent with the event price
- * 4. Syncs customer data to KV storage
- *
- * @param eventId - The ID of the event being booked
- * @param meetingData - Object containing meeting details
- * @param userId - The user's ID (optional for guest bookings)
- * @param email - The customer's email address
- * @returns Object containing the payment intent's client secret or error details
- *
- * @example
- * const result = await createPaymentIntent(
- *   "event_123",
- *   {
- *     startTime: "2024-04-01T10:00:00Z",
- *     guestName: "John Doe",
- *     guestEmail: "john@example.com",
- *     timezone: "Europe/London"
- *   },
- *   "user_123",
- *   "john@example.com"
- * );
- *
- * if (result.error) {
- *   console.error("Payment intent creation failed:", result.error);
- * } else {
- *   console.log("Client secret:", result.clientSecret);
- * }
- */
-export async function createPaymentIntent(
-  eventId: string,
-  meetingData: MeetingData,
-  userId: string,
-  email: string,
-) {
-  try {
-    const stripe = await getServerStripe();
-
-    // Get or create customer first
-    const stripeCustomerId = await getOrCreateStripeCustomer(userId, email);
-    if (typeof stripeCustomerId !== 'string') {
-      throw new Error('Failed to get or create Stripe customer');
-    }
-
-    // Get the event and the expert's data
-    const event = await db.query.EventTable.findFirst({
-      where: ({ id }, { eq }) => eq(id, eventId),
-      with: {
-        user: true, // Include the related user (expert) data
-      },
-    });
-
-    if (!event) {
-      throw new Error('Event not found');
-    }
-
-    if (!event.user?.stripeConnectAccountId) {
-      throw new Error("Expert's Stripe Connect account not found");
-    }
-
-    // Create the payment intent with all necessary details
-    const paymentIntent = await stripe.paymentIntents.create({
-      customer: stripeCustomerId,
-      amount: event.price,
-      currency: event.currency || STRIPE_CONFIG.CURRENCY,
-      automatic_payment_methods: {
-        enabled: true,
-      },
-      metadata: {
-        eventId: event.id,
-        meetingData: JSON.stringify(meetingData),
-        userId,
-        expertConnectAccountId: event.user.stripeConnectAccountId,
-      },
-    });
-
-    // Sync customer data to KV after successful creation
-    await syncStripeDataToKV(stripeCustomerId);
-
-    return { clientSecret: paymentIntent.client_secret };
-  } catch (error) {
-    console.error('Payment intent creation failed:', error);
-    return { error: 'Failed to create payment intent' };
   }
 }
