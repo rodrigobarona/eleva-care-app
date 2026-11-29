@@ -4,6 +4,7 @@ import { PaymentTransferTable } from '@/drizzle/schema';
 import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
 import { checkExistingTransfer } from '@/lib/integrations/stripe/transfer-utils';
 import { topUpBeforeRelease } from '@/lib/payments/expert-share';
+import { recordReleasedShare, recordReleaseHold } from '@/lib/payments/release-share';
 import { and, eq, isNull, lte, or } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
@@ -159,6 +160,7 @@ export async function GET(request: Request) {
           // (85% of list) before the row is marked completed.
           const release = await topUpBeforeRelease(stripe, transfer, paymentIntent, chargeId);
           if ('holdReason' in release) {
+            await recordReleaseHold(transfer.id, release.holdReason);
             return {
               success: false,
               skipped: true,
@@ -166,19 +168,9 @@ export async function GET(request: Request) {
               reason: release.holdReason,
             } as SkippedResult;
           }
-          if (release.targetAmount !== transfer.amount) {
-            // Saved before Eleva funded discounts: record the full share so
-            // the payout sends all of it.
-            await db
-              .update(PaymentTransferTable)
-              .set({
-                amount: release.targetAmount,
-                platformFee: Math.max(paymentIntent.amount_received - release.targetAmount, 0),
-                updated: new Date(),
-              })
-              .where(eq(PaymentTransferTable.id, transfer.id));
-            transfer.amount = release.targetAmount;
-          }
+          // Rows saved before Eleva funded discounts (or after a partial
+          // refund) get their real share, so the payout sends all of it.
+          transfer.amount = await recordReleasedShare(transfer, release);
 
           // ✅ CRITICAL FIX: Check if a Stripe transfer already exists for this charge
           // This prevents duplicate transfers when webhooks have already processed the payment

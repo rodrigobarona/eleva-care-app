@@ -27,7 +27,11 @@ import { elevaEmailService } from '@/lib/integrations/novu/email-service';
 import { stripe, withRetry } from '@/lib/integrations/stripe';
 import { createUserNotification } from '@/lib/notifications/core';
 import { PAID_BOOKING_RETRY_WINDOW_HOURS } from '@/lib/payments/booking-failure';
-import { reverseDiscountTopUps } from '@/lib/payments/expert-share';
+import {
+  parsePaymentMetadata,
+  reverseDiscountTopUps,
+  takeBackDiscountOverpayment,
+} from '@/lib/payments/expert-share';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
 import {
   type BookingConflictType,
@@ -2158,17 +2162,22 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
       `Partial refund on charge ${charge.id} (PI: ${paymentIntentId}): ` +
         `${charge.amount_refunded} of ${charge.amount} refunded; booking stays valid.`,
     );
-    // Eleva-funded discount: take back the same share of Eleva's top-up.
+    // Eleva-funded discount: if the expert now holds more than their share
+    // of what the client still paid, take back Eleva's top-up.
     const partialTransfer = await db.query.PaymentTransferTable.findFirst({
       where: eq(PaymentTransferTable.paymentIntentId, paymentIntentId),
       columns: { id: true },
     });
-    if (partialTransfer && charge.amount > 0) {
-      await reverseDiscountTopUps(
-        stripe,
-        partialTransfer.id,
-        charge.amount_refunded / charge.amount,
-      );
+    if (partialTransfer) {
+      const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+      const { listAmount, expertAmount } = parsePaymentMetadata(paymentIntent);
+      if (listAmount && expertAmount && paymentIntent.amount_received < listAmount) {
+        await takeBackDiscountOverpayment(stripe, {
+          paymentTransferId: partialTransfer.id,
+          chargeId: charge.id,
+          fullShare: expertAmount,
+        });
+      }
     }
     return;
   }
@@ -2819,4 +2828,20 @@ export async function handleDisputeUpdated(dispute: Stripe.Dispute) {
   );
   // Intentionally minimal — the full lifecycle (refund handling, payout
   // recovery) is better managed manually based on `dispute.status`.
+  // One exception: a lost dispute takes back any Eleva-funded discount
+  // top-up (the client's money is gone, so the expert's share is too).
+  if (dispute.status === 'lost' && typeof dispute.payment_intent === 'string') {
+    const transfer = await db.query.PaymentTransferTable.findFirst({
+      where: eq(PaymentTransferTable.paymentIntentId, dispute.payment_intent),
+      columns: { id: true },
+    });
+    if (transfer) {
+      const reversed = await reverseDiscountTopUps(stripe, transfer.id);
+      if (reversed > 0) {
+        console.log(
+          `Reversed ${reversed} of Eleva's discount top-up after lost dispute ${dispute.id}`,
+        );
+      }
+    }
+  }
 }

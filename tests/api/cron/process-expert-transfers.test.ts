@@ -85,7 +85,7 @@ describe('process-expert-transfers cron', () => {
     jest.spyOn(console, 'log').mockImplementation(() => {});
     findUser.mockResolvedValue({ country: 'PT' });
     findEvent.mockResolvedValue({ durationInMinutes: 60 });
-    ensureShare.mockResolvedValue({ targetAmount: 6800 });
+    ensureShare.mockResolvedValue({ targetAmount: 6800, keptGrossAmount: 8000 });
   });
 
   it('selects READY transfers as well as PENDING ones', async () => {
@@ -133,13 +133,16 @@ describe('process-expert-transfers cron', () => {
       latest_charge: 'ch_1',
       amount_received: 7000,
     });
-    ensureShare.mockResolvedValue({ targetAmount: 6800 });
+    ensureShare.mockResolvedValue({ targetAmount: 6800, keptGrossAmount: 7000 });
     checkExisting.mockResolvedValue({ existingTransferId: 'tr_dest', shouldCreateTransfer: false });
 
     await runCron();
 
     expect(mockSetTransfer).toHaveBeenCalledWith(
       expect.objectContaining({ amount: 6800, platformFee: 200 }),
+    );
+    expect(mockSetTransfer).toHaveBeenCalledWith(
+      expect.objectContaining({ stripeApplicationFeeAmount: 200 }),
     );
     expect(checkExisting).toHaveBeenCalled();
   });
@@ -154,7 +157,13 @@ describe('process-expert-transfers cron', () => {
 
     // Held for the next run: not completed, not failed, no retry used.
     expect(checkExisting).not.toHaveBeenCalled();
-    expect(mockSetTransfer).not.toHaveBeenCalled();
+    expect(mockSetTransfer).toHaveBeenCalledTimes(1);
+    expect(mockSetTransfer).toHaveBeenCalledWith(
+      expect.objectContaining({ stripeErrorCode: 'release_held' }),
+    );
+    expect(mockSetTransfer).not.toHaveBeenCalledWith(
+      expect.objectContaining({ status: expect.anything() }),
+    );
     expect(response.body.summary).toMatchObject({ successful: 0, failed: 0, skipped: 1 });
   });
 
