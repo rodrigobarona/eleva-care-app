@@ -85,7 +85,10 @@ export function EventsList({ initialEvents, username }: EventsListProps) {
 
             // Immediately update the database
             updateEventOrder(updates)
-              .then(() => resolve(true))
+              .then((result) => {
+                if ('error' in result) throw new Error(result.error);
+                resolve(true);
+              })
               .catch((error) => {
                 console.error('Failed to update event order:', error);
                 setEvents(items); // Revert on error

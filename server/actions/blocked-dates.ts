@@ -85,27 +85,6 @@ export async function getBlockedDates(): Promise<BlockedDate[]> {
   });
 }
 
-// New function to get blocked dates for a specific user (for public booking pages)
-export async function getBlockedDatesForUser(clerkUserId: string): Promise<BlockedDate[]> {
-  const blockedDates = await db.query.BlockedDatesTable.findMany({
-    where: (table, { eq }) => eq(table.clerkUserId, clerkUserId),
-    orderBy: (table) => [table.date],
-  });
-
-  return blockedDates.map((blocked) => {
-    // Create a date object at midnight in the blocked timezone
-    const dateStr = `${blocked.date}T00:00:00`;
-    const date = toDate(dateStr, { timeZone: blocked.timezone });
-
-    return {
-      id: blocked.id,
-      date,
-      reason: blocked.reason || undefined,
-      timezone: blocked.timezone,
-    };
-  });
-}
-
 /**
  * Update a blocked date atomically
  */

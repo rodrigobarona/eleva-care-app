@@ -46,6 +46,9 @@ describe('role predicates', () => {
     expect(isAdminRole(['admin', 'top_expert'])).toBe(true);
     expect(isAdminRole('superadmin')).toBe(true);
     expect(isAdminRole(['user'])).toBe(false);
+    // Hand-edited casing is read like the proxy reads it
+    expect(isExpertRole(['Top_Expert'])).toBe(true);
+    expect(normalizeRoles(['', 'Admin'])).toEqual(['admin']);
   });
 
   it('accept only known role names', () => {
@@ -111,5 +114,12 @@ describe('updateUserRole', () => {
     expect(updateUserMetadata).toHaveBeenCalledWith('target', {
       publicMetadata: { role: ['admin'] },
     });
+  });
+
+  it('refuses a superadmin removing their own superadmin role', async () => {
+    withUsers({ actor: ['superadmin'] });
+    const error = await updateUserRole('actor', ['admin']).catch((e: unknown) => e);
+    expect((error as RoleUpdateError).status).toBe(403);
+    expect(updateUserMetadata).not.toHaveBeenCalled();
   });
 });

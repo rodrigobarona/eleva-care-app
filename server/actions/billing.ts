@@ -23,7 +23,7 @@ export async function syncIdentityToConnect() {
     // Expert-only: actions are callable from any URL, so check the role here.
     const userId = await getAuthorizedExpertId();
     if (!userId) {
-      return { success: false, message: 'Not authenticated' };
+      return { success: false, message: 'Not authorized: expert account required' };
     }
 
     // Import the sync function
@@ -115,7 +115,7 @@ export async function createConnectRefund(
     // Expert-only: actions are callable from any URL, so check the role here.
     const userId = await getAuthorizedExpertId();
     if (!userId) {
-      return { success: false, message: 'Not authenticated' };
+      return { success: false, message: 'Not authorized: expert account required' };
     }
 
     // Get user's connected account ID

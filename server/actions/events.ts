@@ -93,9 +93,13 @@ export async function createEvent(
   const ipAddress = headersList.get('x-forwarded-for') ?? 'Unknown';
   const userAgent = headersList.get('user-agent') ?? 'Unknown';
 
+  if (userId == null) {
+    return { error: true, message: 'Not authorized: expert account required' };
+  }
+
   const { success, data } = eventFormSchema.safeParse(unsafeData);
 
-  if (!success || userId == null) {
+  if (!success) {
     return { error: true, message: 'Invalid form data' };
   }
 

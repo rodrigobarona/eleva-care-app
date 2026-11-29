@@ -49,9 +49,13 @@ export {
  * and the client AuthorizationProvider so both read roles the same way.
  */
 export function normalizeRoles(value: unknown): UserRole[] {
-  if (Array.isArray(value)) return value as UserRole[];
-  if (typeof value === 'string' && value) return [value as UserRole];
-  return [ROLE_USER];
+  // Lowercased, like the proxy's checkRoles, so both agree on hand-edited
+  // values such as "Top_Expert".
+  const list = Array.isArray(value) ? value : [value];
+  const roles = list
+    .filter((role): role is string => typeof role === 'string' && role !== '')
+    .map((role) => role.toLowerCase() as UserRole);
+  return roles.length > 0 ? roles : [ROLE_USER];
 }
 
 /** The expert roles (an admin is only an expert if they also hold one). */

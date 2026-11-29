@@ -190,6 +190,11 @@ export async function updateUserRole(userId: string, roles: UserRoles): Promise<
   if (targetRoles.includes(ROLE_SUPERADMIN) && !actorIsSuperAdmin) {
     throw new RoleUpdateError("Only superadmins can change a superadmin's roles", 403);
   }
+  // Removing your own superadmin role could leave nobody able to manage
+  // superadmins: another superadmin has to do it.
+  if (userId === currentUserId && actorIsSuperAdmin && !newRoles.includes(ROLE_SUPERADMIN)) {
+    throw new RoleUpdateError('You cannot remove your own superadmin role', 403);
+  }
 
   // updateUserMetadata merges top-level keys; updateUser would replace the
   // whole publicMetadata object.
