@@ -1,9 +1,15 @@
 import {
+  applyDatabasePayoutStatuses,
+  applyPayoutStatuses,
   buildCustomerBreakdown,
   buildEarningsRecords,
   buildEarningsSummary,
   buildMonthlySeries,
+  buildNextPayment,
   buildPackEarningsRecords,
+  buildPayoutHistory,
+  buildUpcomingRecords,
+  type EarningsRecord,
   getEarningsStatusGroup,
 } from '@/server/earnings';
 import { describe, expect, it } from '@jest/globals';
@@ -287,8 +293,9 @@ describe('expert earnings aggregation', () => {
       netAmount: 44200,
       sessionNetAmount: 18700,
       packNetAmount: 25500,
-      // Session paid_out + pack sale (packs never use paid_out status but are settled at checkout)
-      paidOutAmount: 35700,
+      // Sessions in the bank; pack sales have their own series
+      paidOutAmount: 10200,
+      upcomingAmount: 8500,
       grossAmount: 52000,
     });
   });
@@ -325,4 +332,347 @@ describe('expert earnings aggregation', () => {
     expect(march.packNetAmount).toBe(0);
     expect(march.paidOutAmount).toBe(0);
   });
+
+  it('treats an unpaid Multibanco booking as waiting for payment, not as earnings', () => {
+    expect(getEarningsStatusGroup('PENDING', 'pending')).toBe('awaiting_payment');
+    expect(getEarningsStatusGroup('PENDING', 'processing')).toBe('awaiting_payment');
+    // READY means payment_intent.succeeded already confirmed the payment
+    expect(getEarningsStatusGroup('READY', 'pending')).toBe('scheduled');
+    expect(getEarningsStatusGroup('PENDING', 'succeeded')).toBe('scheduled');
+
+    const [unpaid] = buildEarningsRecords(
+      [{ ...transfer(9, 'pi_mb', 'PENDING'), amount: 6800, platformFee: 1200 }] as any,
+      new Map([['pi_mb', { ...meeting('pi_mb'), stripePaymentStatus: 'pending' }]]) as any,
+    );
+    const summary = buildEarningsSummary([unpaid]);
+    expect(summary.netAmount).toBe(0);
+    expect(summary.awaitingPaymentAmount).toBe(6800);
+    expect(summary.scheduledAmount).toBe(0);
+  });
+
+  it('uses the event name and estimates the bank date for unpaid-out sessions', () => {
+    const now = new Date('2026-12-01T12:00:00.000Z');
+    const [record] = buildEarningsRecords(
+      [
+        {
+          ...transfer(10, 'pi_est', 'PENDING'),
+          serviceName: null,
+          sessionStartTime: new Date('2026-12-03T11:00:00.000Z'),
+          scheduledTransferTime: new Date('2026-12-04T12:00:00.000Z'),
+        },
+      ] as any,
+      new Map([
+        [
+          'pi_est',
+          {
+            ...meeting('pi_est'),
+            startTime: new Date('2026-12-03T11:00:00.000Z'),
+            endTime: new Date('2026-12-03T12:00:00.000Z'),
+          },
+        ],
+      ]) as any,
+      {
+        eventsById: new Map([['event-x', { name: 'Physical therapy', durationInMinutes: 60 }]]),
+        now,
+      },
+    );
+
+    // No name saved at checkout: the event's name fills it
+    expect(record.serviceName).toBe('Physical therapy');
+    // Released by the 08:00 UTC transfer job on Sat 5 Dec, paid out by the
+    // 06:00 UTC payout job on Sun 6 Dec, in the bank 2 business days later.
+    expect(record.bankDate?.toISOString()).toBe('2026-12-08T06:00:00.000Z');
+    expect(record.bankDateIsEstimate).toBe(true);
+  });
+
+  it('marks paid-out sessions whose payout is still in transit as on the way', () => {
+    const [paid, transit, failed] = applyPayoutStatuses(
+      [
+        { ...base('a'), statusGroup: 'paid_out', payoutId: 'po_paid' },
+        { ...base('b'), statusGroup: 'paid_out', payoutId: 'po_transit' },
+        { ...base('c'), statusGroup: 'paid_out', payoutId: 'po_failed' },
+      ],
+      [
+        payout('po_paid', 'paid', '2026-11-27T00:00:00.000Z'),
+        payout('po_transit', 'in_transit', '2026-12-02T00:00:00.000Z'),
+        payout('po_failed', 'failed', '2026-12-01T00:00:00.000Z'),
+      ],
+    );
+
+    expect(paid).toMatchObject({ statusGroup: 'paid_out', bankDateIsEstimate: false });
+    expect(paid.bankDate?.toISOString()).toBe('2026-11-27T00:00:00.000Z');
+    expect(transit.statusGroup).toBe('on_the_way');
+    expect(transit.bankDate?.toISOString()).toBe('2026-12-02T00:00:00.000Z');
+    expect(failed).toMatchObject({ statusGroup: 'issue', bankDate: null });
+  });
+
+  it('always splits the total into the four buckets', () => {
+    const all: EarningsRecord[] = [
+      { ...base('s'), statusGroup: 'scheduled', rawStatus: 'PENDING', netAmount: 6800 },
+      { ...base('r'), statusGroup: 'available', rawStatus: 'COMPLETED', netAmount: 5950 },
+      { ...base('w'), statusGroup: 'on_the_way', rawStatus: 'PAID_OUT', netAmount: 6800 },
+      { ...base('p'), statusGroup: 'paid_out', rawStatus: 'PAID_OUT', netAmount: 7000 },
+      {
+        ...base('k'),
+        sourceType: 'pack',
+        statusGroup: 'sale',
+        rawStatus: 'active',
+        netAmount: 25500,
+      },
+      { ...base('m'), statusGroup: 'awaiting_payment', rawStatus: 'PENDING', netAmount: 6800 },
+      { ...base('f'), statusGroup: 'issue', rawStatus: 'PENDING', netAmount: 6800 },
+      { ...base('x'), statusGroup: 'refunded', rawStatus: 'REFUNDED', netAmount: 6800 },
+    ];
+    const summary = buildEarningsSummary(all);
+
+    expect(summary.netAmount).toBe(
+      summary.scheduledAmount +
+        summary.availableAmount +
+        summary.onTheWayAmount +
+        summary.paidOutAmount +
+        summary.packSalesAmount,
+    );
+    expect(summary.netAmount).toBe(52050);
+    expect(summary).toMatchObject({
+      onTheWayAmount: 6800,
+      packSalesAmount: 25500,
+      awaitingPaymentAmount: 6800,
+      issueAmount: 6800,
+      refundedAmount: 6800,
+    });
+  });
+
+  it('picks the next payment: a payout on its way first, else the soonest estimated group', () => {
+    const waitingA = {
+      ...base('a'),
+      statusGroup: 'scheduled' as const,
+      netAmount: 6800,
+      bankDate: new Date('2026-12-07T06:00:00.000Z'),
+      bankDateIsEstimate: true,
+    };
+    const waitingB = { ...waitingA, id: 'b', bankDate: new Date('2026-12-07T09:00:00.000Z') };
+    const later = { ...waitingA, id: 'c', bankDate: new Date('2026-12-15T06:00:00.000Z') };
+    const transit = {
+      ...base('t'),
+      statusGroup: 'on_the_way' as const,
+      payoutId: 'po_1',
+      netAmount: 5000,
+    };
+
+    expect(buildNextPayment([], [later, waitingB, waitingA])).toMatchObject({
+      kind: 'estimated',
+      amount: 13600,
+      bankBy: '2026-12-07T06:00:00.000Z',
+      recordIds: ['a', 'b'],
+    });
+
+    expect(
+      buildNextPayment(
+        [payout('po_1', 'in_transit', '2026-12-02T00:00:00.000Z', 6000)],
+        [waitingA, transit],
+      ),
+    ).toMatchObject({ kind: 'on_the_way', amount: 6000, recordIds: ['t'], otherAmount: 1000 });
+
+    expect(buildNextPayment([], [])).toBeNull();
+  });
+
+  it('lists the period payouts with their sessions and unlinked balance', () => {
+    const records = [
+      { ...base('a'), statusGroup: 'paid_out' as const, payoutId: 'po_nov', netAmount: 5950 },
+      { ...base('b'), statusGroup: 'paid_out' as const, payoutId: 'po_nov', netAmount: 6800 },
+    ];
+    const history = buildPayoutHistory(
+      [
+        payout('po_nov', 'paid', '2026-11-27T00:00:00.000Z', 12750),
+        payout('po_sweep', 'paid', '2026-11-20T00:00:00.000Z', 25500),
+        payout('po_oct', 'paid', '2026-10-30T00:00:00.000Z', 6800),
+        payout('po_cancel', 'canceled', '2026-11-21T00:00:00.000Z', 100),
+      ],
+      records,
+      { year: 2026, month: 11 },
+    );
+
+    expect(history.map((item) => item.id)).toEqual(['po_nov', 'po_sweep']);
+    expect(history[0]).toMatchObject({ recordIds: ['a', 'b'], otherAmount: 0 });
+    expect(history[1]).toMatchObject({ recordIds: [], otherAmount: 25500 });
+  });
+
+  it('lists upcoming sessions soonest first, unpaid vouchers last', () => {
+    const upcoming = buildUpcomingRecords([
+      { ...base('later'), statusGroup: 'scheduled', bankDate: new Date('2026-12-15T00:00:00Z') },
+      { ...base('voucher'), statusGroup: 'awaiting_payment', bankDate: null },
+      { ...base('soon'), statusGroup: 'on_the_way', bankDate: new Date('2026-12-02T00:00:00Z') },
+      { ...base('done'), statusGroup: 'paid_out', bankDate: new Date('2026-11-01T00:00:00Z') },
+    ]);
+
+    expect(upcoming.map((record) => record.id)).toEqual(['soon', 'later', 'voucher']);
+  });
+  it('keeps the service name saved at checkout when the event was renamed', () => {
+    const [record] = buildEarningsRecords(
+      [{ ...transfer(11, 'pi_named', 'PAID_OUT'), serviceName: 'Pelvic floor assessment' }] as any,
+      new Map() as any,
+      { eventsById: new Map([['event-x', { name: 'Initial consult', durationInMinutes: 60 }]]) },
+    );
+    expect(record.serviceName).toBe('Pelvic floor assessment');
+  });
+
+  it('promises no bank date for a transfer still waiting for admin approval', () => {
+    const [waiting, approved] = buildEarningsRecords(
+      [
+        { ...transfer(12, 'pi_a', 'PENDING'), requiresApproval: true },
+        { ...transfer(13, 'pi_b', 'APPROVED'), requiresApproval: true },
+      ] as any,
+      new Map() as any,
+      { now: new Date('2026-12-01T12:00:00.000Z') },
+    );
+    expect(waiting).toMatchObject({ statusGroup: 'scheduled', bankDate: null });
+    expect(approved.bankDate).not.toBeNull();
+  });
+
+  it('groups sessions by month in the expert timezone', () => {
+    // 00:30 on 1 July in Lisbon is still 30 June in UTC
+    const start = new Date('2026-06-30T23:30:00.000Z');
+    const [record] = buildEarningsRecords(
+      [{ ...transfer(14, 'pi_tz', 'PAID_OUT'), sessionStartTime: start }] as any,
+      new Map() as any,
+      { timeZone: 'Europe/Lisbon' },
+    );
+    expect(record).toMatchObject({ activityYear: 2026, activityMonth: 7 });
+    expect(buildMonthlySeries([record], 2026)[6].netAmount).toBe(6800);
+  });
+
+  it('without live Stripe data, a payout sent in the last days is on the way, not in the bank', () => {
+    const now = new Date('2026-12-01T12:00:00.000Z');
+    const [recent, old, arrived] = applyDatabasePayoutStatuses(
+      [
+        {
+          ...base('recent'),
+          payoutId: 'po_recent',
+          statusUpdatedAt: new Date('2026-11-30T06:00:00.000Z'),
+        },
+        {
+          ...base('old'),
+          payoutId: 'po_old',
+          statusUpdatedAt: new Date('2026-10-01T06:00:00.000Z'),
+        },
+        {
+          ...base('arrived'),
+          payoutId: 'po_arrived',
+          statusUpdatedAt: new Date('2026-11-30T06:00:00.000Z'),
+          bankDate: new Date('2026-12-01T00:00:00.000Z'),
+        },
+      ],
+      now,
+    );
+    expect(recent.statusGroup).toBe('on_the_way');
+    expect(old.statusGroup).toBe('paid_out');
+    expect(arrived.statusGroup).toBe('paid_out');
+
+    expect(buildNextPayment([], [recent])).toMatchObject({
+      kind: 'on_the_way',
+      amount: 6800,
+      bankBy: null,
+      recordIds: ['recent'],
+    });
+    // Sent first arrives first; rows without a payout id are never grouped
+    const earlier = {
+      ...recent,
+      id: 'earlier',
+      payoutId: 'po_earlier',
+      statusUpdatedAt: new Date('2026-11-27T06:00:00.000Z'),
+    };
+    const orphan = {
+      ...recent,
+      id: 'orphan',
+      payoutId: null,
+      statusUpdatedAt: new Date('2026-11-20T06:00:00.000Z'),
+    };
+    expect(buildNextPayment([], [recent, orphan, earlier])).toMatchObject({
+      amount: 6800,
+      recordIds: ['earlier'],
+    });
+    expect(
+      applyDatabasePayoutStatuses([{ ...orphan, statusGroup: 'paid_out' }], now)[0].statusGroup,
+    ).toBe('paid_out');
+  });
 });
+
+function transfer(id: number, paymentIntentId: string, status: string) {
+  return {
+    id,
+    paymentIntentId,
+    checkoutSessionId: `cs_${id}`,
+    eventId: 'event-x',
+    expertConnectAccountId: 'acct_1',
+    expertClerkUserId: 'user_1',
+    amount: 6800,
+    currency: 'eur',
+    platformFee: 1200,
+    sessionStartTime: new Date('2026-12-03T11:00:00.000Z'),
+    scheduledTransferTime: new Date('2026-12-04T12:00:00.000Z'),
+    status,
+    transferId: null,
+    payoutId: null,
+    requiresApproval: false,
+    guestName: 'Client A',
+    guestEmail: 'a@example.com',
+    serviceName: 'Session',
+    created: new Date('2026-11-28T10:00:00.000Z'),
+    updated: new Date('2026-11-28T10:00:00.000Z'),
+  };
+}
+
+function meeting(paymentIntentId: string) {
+  return {
+    stripePaymentIntentId: paymentIntentId,
+    stripePaymentStatus: 'succeeded',
+    stripeAmount: 8000,
+    stripeApplicationFeeAmount: 1200,
+    stripePayoutId: null,
+    stripePayoutPaidAt: null,
+    startTime: new Date('2026-12-03T11:00:00.000Z'),
+    endTime: new Date('2026-12-03T12:00:00.000Z'),
+    guestName: 'Client A',
+    guestEmail: 'a@example.com',
+    eventId: 'event-x',
+  };
+}
+
+function base(id: string): EarningsRecord {
+  return {
+    id,
+    sourceType: 'session',
+    transferId: 1,
+    packPurchaseId: null,
+    paymentIntentId: `pi_${id}`,
+    checkoutSessionId: `cs_${id}`,
+    eventId: 'event-x',
+    currency: 'EUR',
+    grossAmount: 8000,
+    netAmount: 6800,
+    platformFeeAmount: 1200,
+    paidAt: new Date('2026-11-01T00:00:00.000Z'),
+    activityDate: new Date('2026-11-05T10:00:00.000Z'),
+    activityYear: 2026,
+    activityMonth: 11,
+    sessionStartTime: new Date('2026-11-05T10:00:00.000Z'),
+    sessionEndTime: new Date('2026-11-05T11:00:00.000Z'),
+    scheduledTransferTime: new Date('2026-11-06T10:00:00.000Z'),
+    customerName: 'Client',
+    customerEmail: 'client@example.com',
+    serviceName: 'Physical therapy',
+    sourceLabel: 'Session',
+    payoutId: null,
+    bankDate: null,
+    bankDateIsEstimate: false,
+    rawStatus: 'PAID_OUT',
+    statusUpdatedAt: new Date('2026-11-07T06:00:00.000Z'),
+    customerPaymentStatus: 'succeeded',
+    statusGroup: 'paid_out',
+    statusLabel: '',
+  };
+}
+
+function payout(id: string, status: string, arrivalDate: string, amount = 6800) {
+  return { id, amount, currency: 'EUR', status, arrivalDate, createdAt: arrivalDate };
+}

@@ -19,6 +19,7 @@ import {
   calculateUnfinishedSessionsReserve,
   reserveWindowEndsAt,
 } from '@/lib/payments/payout-reserve';
+import { PAYOUT_COMPLAINT_WINDOW_HOURS } from '@/lib/payments/payout-timeline';
 import { and, desc, eq, gte, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
@@ -40,7 +41,8 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '', {
 });
 
 // Legal requirements based on Stripe Connect best practices
-const APPOINTMENT_COMPLAINT_WINDOW_HOURS = 24; // Post-appointment dispute window (Airbnb-style)
+// Post-appointment dispute window (Airbnb-style); shared with the earnings page estimates.
+const APPOINTMENT_COMPLAINT_WINDOW_HOURS = PAYOUT_COMPLAINT_WINDOW_HOURS;
 
 // Define types for database entities
 type PaymentTransfer = typeof PaymentTransferTable.$inferSelect;

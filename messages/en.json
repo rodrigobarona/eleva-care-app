@@ -1017,5 +1017,175 @@
         "tryAgain": "Try Again"
       }
     }
+  },
+  "earnings": {
+    "title": "Earnings",
+    "links": {
+      "payoutSetup": "Payout settings",
+      "bookings": "Bookings",
+      "howYouGetPaid": "How you get paid"
+    },
+    "filters": {
+      "year": "Year",
+      "allMonths": "All months",
+      "yearLabel": "Select earnings year",
+      "monthLabel": "Select earnings month"
+    },
+    "stripeUnavailable": "Live payout information from Stripe couldn't be loaded. The amounts come from your bookings, but some bank dates may be missing. Try again in a few minutes.",
+    "noStripeAccount": "Connect your Stripe account in Payout settings to receive payments.",
+    "next": {
+      "title": "Next payment to your bank",
+      "onTheWay": "On its way · expected in your bank by {date}",
+      "estimated": "Expected in your bank by {date}",
+      "sessions": "{count, plural, one {# session} other {# sessions}}",
+      "more": "+{count} more",
+      "other": "+ {amount} from pack sales and other balance",
+      "toAccount": "To your bank account ending {last4}",
+      "none": "Nothing is on its way to your bank right now.",
+      "noneHint": "When a client books and pays, the session shows up here with the date the money reaches your bank.",
+      "estimateNote": "Estimate from the payout schedule. Stripe confirms the exact date once the payout is sent."
+    },
+    "period": {
+      "earned": "Earned in {period}",
+      "counts": "{sessions, plural, one {# session} other {# sessions}} · {packs, plural, one {# pack} other {# packs}} · {clients, plural, one {# client} other {# clients}}",
+      "clientPaid": "Clients paid {gross} · Eleva fee ({percent}%) {fee}",
+      "addsUp": "The four amounts above add up to {total}."
+    },
+    "buckets": {
+      "waiting": {
+        "title": "Waiting for payout",
+        "description": "Clients paid. Sent to your bank the day after each session."
+      },
+      "onTheWay": {
+        "title": "On the way to your bank",
+        "description": "Payout sent. Usually arrives in 1–2 business days."
+      },
+      "inBank": {
+        "title": "In your bank",
+        "description": "Already arrived in your bank account."
+      },
+      "packs": {
+        "title": "Pack sales",
+        "description": "Paid upfront. Sent to your bank together with your payouts."
+      }
+    },
+    "notCounted": {
+      "title": "Not counted above:",
+      "awaiting": "{amount} waiting for clients to pay a Multibanco voucher",
+      "refunded": "{amount} refunded",
+      "issue": "{amount} needs attention (failed payment, payout or dispute)"
+    },
+    "tabs": {
+      "comingUp": "Coming up",
+      "paid": "Paid to your bank",
+      "activity": "All activity",
+      "clients": "Clients"
+    },
+    "comingUp": {
+      "title": "Coming up",
+      "description": "Sessions whose money hasn't reached your bank yet, soonest first.",
+      "empty": "Nothing coming up. New paid bookings will appear here.",
+      "session": "Session {date}",
+      "breakdown": "Client paid {gross} · Eleva fee {fee}",
+      "bankBy": "In your bank by {date}",
+      "arrives": "Arrives in your bank {date}",
+      "awaiting": "Waiting for the client to pay the Multibanco voucher",
+      "noDate": "Bank date not available yet"
+    },
+    "paid": {
+      "title": "Payments to your bank",
+      "description": "Each payment to your bank in {period}, with the sessions it includes.",
+      "empty": "No payments to your bank in {period}.",
+      "unavailable": "Payment history comes from Stripe and isn't available right now.",
+      "arrived": "Arrived {date}",
+      "arrives": "Arrives {date}",
+      "failed": "Failed. The money went back to your Stripe balance and will be sent again.",
+      "other": "Pack sales and other balance",
+      "reference": "Stripe reference {id}",
+      "status": {
+        "paid": "In your bank",
+        "in_transit": "On the way",
+        "pending": "On the way",
+        "failed": "Failed"
+      }
+    },
+    "status": {
+      "awaiting_payment": "Waiting for payment",
+      "scheduled": "Waiting for the session",
+      "available": "Ready for payout",
+      "on_the_way": "On the way",
+      "paid_out": "In your bank",
+      "refunded": "Refunded",
+      "issue": "Needs attention",
+      "sale": "Pack sale"
+    },
+    "types": {
+      "session": "Session",
+      "pack": "Pack",
+      "defaultService": "Session",
+      "defaultPack": "Session pack",
+      "client": "Client"
+    },
+    "activity": {
+      "chartTitle": "Monthly earnings in {year}",
+      "chartDescription": "By session date: sessions in your bank, sessions still coming, and pack sales.",
+      "chartEmpty": "No earnings recorded for this year yet.",
+      "chartInBank": "In your bank",
+      "chartComing": "Coming",
+      "chartPacks": "Pack sales",
+      "ledgerTitle": "All activity",
+      "ledgerDescription": "Every session and pack sale in {period}: what the client paid, what you earn, and where the money is.",
+      "empty": "No earnings in this period.",
+      "columns": {
+        "date": "Date",
+        "description": "Client and service",
+        "clientPaid": "Client paid",
+        "youEarn": "You earn",
+        "status": "Status"
+      },
+      "booked": "Booked {date}",
+      "purchased": "Purchased {date}",
+      "inBankOn": "In your bank {date}",
+      "bankBy": "In your bank by {date}",
+      "fee": "Eleva fee {fee}",
+      "stripeTitle": "Stripe balance and payouts",
+      "stripeDescription": "Live data from your connected Stripe account."
+    },
+    "clients": {
+      "title": "Clients in {period}",
+      "description": "Who paid you the most, across sessions and pack sales.",
+      "empty": "No client earnings in this period.",
+      "columns": {
+        "client": "Client",
+        "items": "Items",
+        "clientPaid": "Client paid",
+        "youEarn": "You earn"
+      },
+      "noEmail": "No email",
+      "itemsTooltip": "{sessions, plural, one {# session} other {# sessions}}, {packs, plural, one {# pack} other {# packs}}"
+    },
+    "howItWorks": {
+      "title": "How you get paid",
+      "steps": {
+        "pay": {
+          "title": "The client pays",
+          "description": "Card payments are charged when the client books. Multibanco payments count once the client pays the voucher."
+        },
+        "fee": {
+          "title": "Eleva keeps {percent}%",
+          "description": "The service fee is taken automatically. The other {expertPercent}% goes to your Stripe balance straight away."
+        },
+        "release": {
+          "title": "Sent the day after the session",
+          "description": "Once the session ended at least 24 hours ago, the money is sent to your bank. A payment made just before the session first needs about {days} days to clear in Stripe."
+        },
+        "bank": {
+          "title": "In your bank 1–2 business days later",
+          "description": "Normal bank transfer time. Stripe gives the exact date as soon as the payout is sent."
+        }
+      },
+      "packs": "Packs: the client pays the whole pack upfront. That money (minus {percent}%) goes to your bank with your next payout, so sessions booked with a pack code show no new payment.",
+      "refunds": "If a session is refunded, its amount is taken back from your earnings."
+    }
   }
 }

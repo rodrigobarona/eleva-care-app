@@ -16,6 +16,14 @@ export function getFileLocale(locale: string): string {
   return locale;
 }
 
+/**
+ * BCP 47 locale for Intl date and number formatting. The app's `pt` locale is
+ * Portugal; plain `pt` in Intl means Brazilian conventions.
+ */
+export function getIntlLocale(locale: string): string {
+  return locale === 'pt' ? 'pt-PT' : locale;
+}
+
 // Country to locale mapping table
 const COUNTRY_LOCALE_MAP: Record<string, Locale> = {
   // Spanish-speaking countries

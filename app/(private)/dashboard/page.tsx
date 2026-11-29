@@ -62,6 +62,7 @@ export default async function HomePage() {
           clerkUserId: userId,
           year: now.getUTCFullYear(),
           month: now.getUTCMonth() + 1,
+          currentMonth: true,
           includeStripe: false,
         }),
       ])

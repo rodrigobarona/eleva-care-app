@@ -112,12 +112,13 @@ export function formatDateTime(date: Date, timezone?: string) {
  * Formats a currency amount
  * @param amount - Amount in cents (e.g., 1000 for $10.00)
  * @param currency - Currency code (e.g., 'USD', 'EUR')
+ * @param locale - BCP 47 locale for the number format (defaults to the runtime locale)
  * @returns Formatted currency string (e.g., '$10.00')
  */
-export function formatCurrency(amount: number, currency = 'EUR') {
+export function formatCurrency(amount: number, currency = 'EUR', locale?: string) {
   const isNegative = amount < 0;
   const absAmount = Math.abs(amount);
-  const formatter = new Intl.NumberFormat(undefined, {
+  const formatter = new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,
     minimumFractionDigits: 2,
