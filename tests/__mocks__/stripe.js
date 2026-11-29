@@ -44,6 +44,6 @@ const stripeMock = () => {
 };
 
 // Add necessary config properties
-stripeMock.LatestApiVersion = '2025-07-30.basil';
+stripeMock.LatestApiVersion = '2025-09-30.clover';
 
 module.exports = stripeMock;
