@@ -1,8 +1,7 @@
 import {
-  discountTopUpGroup,
   ensureExpertShareDelivered,
-  reverseDiscountTopUps,
-  takeBackDiscountOverpayment,
+  reportDiscountOverpayment,
+  shareAfterRefunds,
   topUpBeforeRelease,
 } from '@/lib/payments/expert-share';
 import { redisManager } from '@/lib/redis/manager';
@@ -10,14 +9,6 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type Stripe from 'stripe';
 
 let setNx: jest.Mock<any>;
-
-type TopUp = {
-  id: string;
-  amount: number;
-  amount_reversed: number;
-  destination: string;
-  created: number;
-};
 
 type ChargeState = {
   amount?: number;
@@ -57,44 +48,30 @@ function chargeFrom(state: ChargeState) {
   };
 }
 
-function fakeStripe(state: ChargeState = {}, topUps: TopUp[] = []) {
+function fakeStripe(state: ChargeState = {}) {
   const createRefund = jest.fn<any>(async () => ({ id: 'fr_1' }));
-  const createTransfer = jest.fn<any>(async () => ({ id: 'tr_topup' }));
-  const createReversal = jest.fn<any>(async () => ({}));
+  // Eleva never sends money of its own: any transfer call is a bug.
+  const createTransfer = jest.fn<any>(async () => ({ id: 'tr_unexpected' }));
   const retrieveCharge = jest.fn<any>(async () => chargeFrom(state));
-  const listTransfers = jest.fn<any>(async () => ({ data: topUps }));
   const stripe = {
     charges: { retrieve: retrieveCharge },
     applicationFees: { createRefund },
     disputes: {
       list: jest.fn(async () => ({ data: [{ status: state.disputeStatus ?? 'needs_response' }] })),
     },
-    transfers: { list: listTransfers, create: createTransfer, createReversal },
+    transfers: { create: createTransfer },
   } as unknown as Stripe;
-  return { stripe, createRefund, createTransfer, createReversal, retrieveCharge, listTransfers };
+  return { stripe, createRefund, createTransfer, retrieveCharge };
 }
 
-const topUp = (amount: number, amountReversed = 0, id = 'tr_topup'): TopUp => ({
-  id,
-  amount,
-  amount_reversed: amountReversed,
-  destination: 'acct_expert',
-  created: 1,
-});
-
-const input = {
-  paymentTransferId: 126,
-  chargeId: 'ch_1',
-  connectAccountId: 'acct_expert',
-  targetAmount: 6800,
-  currency: 'eur',
-};
+const input = { paymentTransferId: 126, chargeId: 'ch_1', targetAmount: 6800 };
 
 beforeEach(() => {
   jest.restoreAllMocks();
   setNx = jest
     .spyOn(redisManager, 'setNxStrict')
     .mockResolvedValue(true) as unknown as jest.Mock<any>;
+  jest.spyOn(redisManager, 'setNx').mockResolvedValue(true);
 });
 
 describe('ensureExpertShareDelivered', () => {
@@ -115,13 +92,12 @@ describe('ensureExpertShareDelivered', () => {
       targetAmount: 6800,
       keptGrossAmount: 7000,
       feeRefundAmount: 1000,
-      topUpTransferAmount: 0,
-      topUpTransferId: null,
     });
   });
 
-  it('refunds the whole fee and tops up the rest when the discount exceeds the fee', async () => {
-    // €70 session, 90% code: €7 charged, €10.50 fee → expert at −€3.50
+  it("gives back at most Eleva's fee: a 90% test code leaves the expert with what was paid", async () => {
+    // €70 session, 90% code: €7 charged, €10.50 fee → expert at −€3.50.
+    // Eleva gives back its whole fee (expert €7, Eleva €0) and adds nothing.
     const { stripe, createRefund, createTransfer } = fakeStripe({
       amount: 700,
       fee: { amount: 1050, amount_refunded: 0 },
@@ -134,15 +110,14 @@ describe('ensureExpertShareDelivered', () => {
       expect.objectContaining({ amount: 1050 }),
       expect.anything(),
     );
-    expect(createTransfer).toHaveBeenCalledWith(
-      expect.objectContaining({
-        amount: 5250,
-        destination: 'acct_expert',
-        transfer_group: discountTopUpGroup(126),
-      }),
-      { idempotencyKey: expect.stringMatching(/^discount-top-up:126:0:5250:/) },
-    );
-    expect(result).toMatchObject({ status: 'topped_up', deliveredAmount: 5950 });
+    expect(createTransfer).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      status: 'topped_up',
+      deliveredAmount: 700,
+      targetAmount: 700,
+      keptGrossAmount: 700,
+      feeRefundAmount: 1050,
+    });
   });
 
   it('does nothing when the expert already has their share (no discount, or a rerun)', async () => {
@@ -154,16 +129,16 @@ describe('ensureExpertShareDelivered', () => {
       keptGrossAmount: 8000,
     });
 
-    const afterTopUp = fakeStripe({ amount: 700, fee: { amount: 1050, amount_refunded: 1050 } }, [
-      topUp(5250),
-    ]);
-    const rerun = await ensureExpertShareDelivered(afterTopUp.stripe, {
+    const afterFeeRefund = fakeStripe({
+      amount: 700,
+      fee: { amount: 1050, amount_refunded: 1050 },
+    });
+    const rerun = await ensureExpertShareDelivered(afterFeeRefund.stripe, {
       ...input,
       targetAmount: 5950,
     });
-    expect(rerun).toMatchObject({ status: 'complete', deliveredAmount: 5950 });
-    expect(afterTopUp.createRefund).not.toHaveBeenCalled();
-    expect(afterTopUp.createTransfer).not.toHaveBeenCalled();
+    expect(rerun).toMatchObject({ status: 'complete', deliveredAmount: 700, targetAmount: 700 });
+    expect(afterFeeRefund.createRefund).not.toHaveBeenCalled();
   });
 
   it('never tops up a fully refunded, reversed or open-dispute charge', async () => {
@@ -213,38 +188,7 @@ describe('ensureExpertShareDelivered', () => {
     });
   });
 
-  it('takes the top-up back if the charge is refunded while topping up', async () => {
-    const state = { amount: 700, fee: { amount: 1050, amount_refunded: 0 } };
-    const { stripe, createTransfer, createReversal, retrieveCharge, listTransfers } =
-      fakeStripe(state);
-    retrieveCharge
-      .mockResolvedValueOnce(chargeFrom(state)) // first read
-      .mockResolvedValueOnce({ ...chargeFrom(state), refunded: true, amount_refunded: 700 }) // re-check
-      .mockResolvedValueOnce(
-        chargeFrom({
-          amount: 700,
-          refunded: true,
-          amountRefunded: 700,
-          amountReversed: 700,
-          fee: { amount: 1050, amount_refunded: 1050 },
-        }),
-      ); // take-back read
-    listTransfers
-      .mockResolvedValueOnce({ data: [] })
-      .mockResolvedValueOnce({ data: [topUp(5250)] });
-
-    const result = await ensureExpertShareDelivered(stripe, { ...input, targetAmount: 5950 });
-
-    expect(createTransfer).toHaveBeenCalled();
-    expect(createReversal).toHaveBeenCalledWith(
-      'tr_topup',
-      expect.objectContaining({ amount: 5250 }),
-      expect.anything(),
-    );
-    expect(result).toMatchObject({ status: 'skipped', reason: 'charge refunded during top-up' });
-  });
-
-  it('re-checks for a refund after a fee-only top-up too', async () => {
+  it('flags an overpayment if the charge is refunded during the fee refund', async () => {
     const { stripe, createRefund, retrieveCharge } = fakeStripe();
     retrieveCharge
       .mockResolvedValueOnce(chargeFrom({})) // first read
@@ -262,6 +206,7 @@ describe('ensureExpertShareDelivered', () => {
 
     expect(createRefund).toHaveBeenCalled();
     expect(retrieveCharge).toHaveBeenCalledTimes(3);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('MANUAL RECOVERY'));
     expect(result).toMatchObject({ status: 'skipped', reason: 'charge refunded during top-up' });
   });
 
@@ -378,102 +323,37 @@ describe('topUpBeforeRelease', () => {
   });
 });
 
-describe('takeBackDiscountOverpayment', () => {
-  it('reverses the top-up excess after a partial refund', async () => {
-    // €80 list, 25% code: €60 charged, €12 fee all refunded, €8 top-up → €68.
-    // 50% refund: Stripe reversed €30 of the transfer → expert holds €38,
-    // owes 50% of €68 = €34 → take back €4 of the top-up.
-    const { stripe, createReversal } = fakeStripe(
-      {
-        amount: 6000,
-        amountRefunded: 3000,
-        amountReversed: 3000,
-        fee: { amount: 1200, amount_refunded: 1200 },
-      },
-      [topUp(800)],
-    );
+describe('reportDiscountOverpayment', () => {
+  const args = { paymentTransferId: 126, chargeId: 'ch_1', fullShare: 6800 };
 
-    const reversed = await takeBackDiscountOverpayment(stripe, {
-      paymentTransferId: 126,
-      chargeId: 'ch_1',
-      fullShare: 6800,
-    });
-
-    expect(reversed).toBe(400);
-    expect(createReversal).toHaveBeenCalledWith(
-      'tr_topup',
-      expect.objectContaining({ amount: 400 }),
-      expect.anything(),
-    );
-  });
-
-  it('logs what it cannot take back for manual recovery', async () => {
+  it('logs the excess for manual recovery after a partial refund', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
-    // €10 code: fee refunded €10 at release (no top-up transfer). A 50%
-    // refund leaves the expert €1 over their share, beyond any top-up.
-    const { stripe, createReversal } = fakeStripe({
-      amount: 7000,
+    // €10 code: €10 of the fee refunded at release (expert €68). A 50% refund
+    // reversed €35 → expert holds €35, owes 50% of €68 = €34 → €1 over.
+    const { stripe, createTransfer } = fakeStripe({
       amountRefunded: 3500,
       amountReversed: 3500,
       fee: { amount: 1200, amount_refunded: 1200 },
     });
-    expect(
-      await takeBackDiscountOverpayment(stripe, {
-        paymentTransferId: 126,
-        chargeId: 'ch_1',
-        fullShare: 6800,
-      }),
-    ).toBe(0);
-    expect(createReversal).not.toHaveBeenCalled();
+    expect(await reportDiscountOverpayment(stripe, args)).toBe(100);
+    expect(createTransfer).not.toHaveBeenCalled();
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('MANUAL RECOVERY'));
   });
 
-  it('does nothing before release (the expert holds less than their share)', async () => {
-    const { stripe, createReversal } = fakeStripe({ amountRefunded: 700, amountReversed: 700 });
-    expect(
-      await takeBackDiscountOverpayment(stripe, {
-        paymentTransferId: 126,
-        chargeId: 'ch_1',
-        fullShare: 6800,
-      }),
-    ).toBe(0);
-    expect(createReversal).not.toHaveBeenCalled();
+  it('does nothing before release or after a full refund', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const beforeRelease = fakeStripe({ amountRefunded: 700, amountReversed: 700 });
+    expect(await reportDiscountOverpayment(beforeRelease.stripe, args)).toBe(0);
+    const fullRefund = fakeStripe({ refunded: true, amountRefunded: 7000, amountReversed: 7000 });
+    expect(await reportDiscountOverpayment(fullRefund.stripe, args)).toBe(0);
+    expect(error).not.toHaveBeenCalled();
   });
 });
 
-describe('reverseDiscountTopUps', () => {
-  it('takes back what is left of each top-up, once', async () => {
-    const { stripe, createReversal } = fakeStripe({}, [
-      topUp(5250, 0, 'tr_a'),
-      topUp(100, 100, 'tr_b'),
-    ]);
-
-    expect(await reverseDiscountTopUps(stripe, 126)).toBe(5250);
-    expect(createReversal).toHaveBeenCalledTimes(1);
-    expect(createReversal).toHaveBeenCalledWith('tr_a', expect.objectContaining({ amount: 5250 }), {
-      idempotencyKey: 'discount-top-up-reversal:tr_a:0:5250',
-    });
-  });
-
-  it('logs a reversal Stripe rejects for good instead of failing the webhook', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {});
-    const { stripe, createReversal } = fakeStripe({}, [topUp(800)]);
-    createReversal.mockRejectedValueOnce(
-      Object.assign(new Error('Insufficient funds'), { type: 'StripeInvalidRequestError' }),
-    );
-
-    await expect(reverseDiscountTopUps(stripe, 126)).resolves.toBe(0);
-    expect(console.error).toHaveBeenCalledWith(
-      expect.stringContaining('MANUAL RECOVERY'),
-      expect.anything(),
-    );
-  });
-
-  it('throws temporary errors so the webhook is retried', async () => {
-    const { stripe, createReversal } = fakeStripe({}, [topUp(800)]);
-    createReversal.mockRejectedValueOnce(
-      Object.assign(new Error('Too many requests'), { type: 'StripeRateLimitError' }),
-    );
-    await expect(reverseDiscountTopUps(stripe, 126)).rejects.toThrow('Too many requests');
+describe('shareAfterRefunds', () => {
+  it('prorates the share and never exceeds what the client still paid', () => {
+    expect(shareAfterRefunds(6800, { amount: 7000, amount_refunded: 700 })).toBe(6120);
+    expect(shareAfterRefunds(5950, { amount: 700, amount_refunded: 0 })).toBe(700);
+    expect(shareAfterRefunds(6800, { amount: 0, amount_refunded: 0 })).toBe(0);
   });
 });

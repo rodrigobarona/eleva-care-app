@@ -186,7 +186,7 @@ describe('expert earnings aggregation', () => {
     expect(getEarningsStatusGroup('FAILED', 'failed')).toBe('issue');
   });
 
-  it('keeps the expert at 85% of list when a discount lowers the charged amount (Eleva pays it)', () => {
+  it('caps the expert share at what the client paid when a discount exceeds Eleva fee', () => {
     const discountedRecords = buildEarningsRecords(
       [
         {
@@ -239,7 +239,8 @@ describe('expert earnings aggregation', () => {
 
     expect(discountedRecords[0]).toMatchObject({
       grossAmount: 700,
-      netAmount: 5950,
+      // Eleva covers discounts only out of its fee: expert gets what was paid
+      netAmount: 700,
       platformFeeAmount: 0,
     });
   });

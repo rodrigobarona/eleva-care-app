@@ -37,8 +37,8 @@ describe('resolveMarketplaceAmounts', () => {
     });
   });
 
-  it('keeps the expert at 85% of list when the discount exceeds Eleva fee (no negative fee)', () => {
-    // €70 session, 90% code: client pays €7, expert still gets €59.50
+  it('never gives the expert more than the client paid (Eleva adds no money of its own)', () => {
+    // €70 session, 90% test code: client pays €7 → expert €7, Eleva €0
     expect(
       resolveMarketplaceAmounts({
         actualGrossAmount: 700,
@@ -50,7 +50,7 @@ describe('resolveMarketplaceAmounts', () => {
     ).toMatchObject({
       grossAmount: 700,
       platformFeeAmount: 0,
-      expertAmount: 5950,
+      expertAmount: 700,
       usedDiscountAdjustedSplit: true,
     });
   });
