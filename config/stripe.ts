@@ -1,15 +1,8 @@
 import type Stripe from 'stripe';
 
-/**
- * Stripe API version the code is written against.
- *
- * Keep it in sync with the version both webhook endpoints are pinned to in the
- * Stripe dashboard, so request responses and webhook payloads share one shape.
- * Code depends on this version (e.g. `promotionCodes.create({ promotion })`).
- * Upgrade deliberately: change this, the `STRIPE_API_VERSION` env var and the
- * webhook endpoints together.
- */
-export const DEFAULT_STRIPE_API_VERSION = '2025-09-30.clover';
+import { DEFAULT_STRIPE_API_VERSION } from './stripe-version';
+
+export { DEFAULT_STRIPE_API_VERSION };
 
 export const STRIPE_CONFIG = {
   // API Configuration

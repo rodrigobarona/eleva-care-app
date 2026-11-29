@@ -2,7 +2,7 @@
  * Centralized environment configuration
  * Validates and provides typed access to all environment variables
  */
-import { DEFAULT_STRIPE_API_VERSION } from './stripe';
+import { DEFAULT_STRIPE_API_VERSION } from './stripe-version';
 
 /**
  * Environment configuration object with validation
