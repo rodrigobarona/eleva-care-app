@@ -39,6 +39,9 @@ jest.mock('@/lib/notifications/payment', () => ({
 jest.mock('@/lib/integrations/stripe/transfer-utils', () => ({
   checkExistingTransfer: jest.fn(),
 }));
+jest.mock('@/lib/payments/expert-share', () => ({
+  topUpBeforeRelease: jest.fn(),
+}));
 jest.mock('next/server', () => ({
   NextResponse: { json: (body: unknown, init?: { status?: number }) => ({ body, init }) },
 }));
@@ -47,6 +50,7 @@ const findTransfers = db.query.PaymentTransferTable.findMany as unknown as jest.
 const findUser = db.query.UserTable.findFirst as unknown as jest.Mock;
 const findEvent = db.query.EventTable.findFirst as unknown as jest.Mock;
 const checkExisting = checkExistingTransfer as unknown as jest.Mock;
+const ensureShare = jest.requireMock('@/lib/payments/expert-share').topUpBeforeRelease as jest.Mock;
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -81,6 +85,7 @@ describe('process-expert-transfers cron', () => {
     jest.spyOn(console, 'log').mockImplementation(() => {});
     findUser.mockResolvedValue({ country: 'PT' });
     findEvent.mockResolvedValue({ durationInMinutes: 60 });
+    ensureShare.mockResolvedValue(null);
   });
 
   it('selects READY transfers as well as PENDING ones', async () => {
@@ -112,7 +117,26 @@ describe('process-expert-transfers cron', () => {
       id: 42,
       paymentIntentId: 'pi_ready',
     });
+    expect(ensureShare).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ id: 42, expertConnectAccountId: 'acct_1', amount: 6800 }),
+      'ch_1',
+    );
     expect(response.body.summary).toMatchObject({ successful: 1, failed: 0, skipped: 0 });
+  });
+
+  it('does not mark the session completed when the discount top-up fails', async () => {
+    findTransfers.mockResolvedValue([readyTransfer()]);
+    mockRetrievePaymentIntent.mockResolvedValue({ status: 'succeeded', latest_charge: 'ch_1' });
+    ensureShare.mockResolvedValue({ holdReason: 'discount top-up failed: insufficient funds' });
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const response = await runCron();
+
+    // Held for the next run: not completed, not failed, no retry used.
+    expect(checkExisting).not.toHaveBeenCalled();
+    expect(mockSetTransfer).not.toHaveBeenCalled();
+    expect(response.body.summary).toMatchObject({ successful: 0, failed: 0, skipped: 1 });
   });
 
   it('fails a transfer at once when the payment was canceled, without notifying the expert', async () => {

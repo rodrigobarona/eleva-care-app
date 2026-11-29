@@ -40,12 +40,18 @@ export function resolveMarketplaceAmounts({
     normalizedActualGross < normalizedConfiguredGross;
 
   if (isDiscountedCharge) {
-    const platformFeeAmount = calculateApplicationFee(grossAmount);
+    // Eleva funds every discount: the expert keeps 85% of the list price and
+    // Eleva's fee shrinks by the discount (never below zero). When the
+    // discount is larger than Eleva's fee, Eleva tops up the difference from
+    // its own balance when the session is released (see expert-share.ts).
+    const listAmount = normalizedConfiguredGross;
+    const expertAmount =
+      normalizedConfiguredExpert ?? listAmount - calculateApplicationFee(listAmount);
 
     return {
       grossAmount,
-      platformFeeAmount,
-      expertAmount: Math.max(grossAmount - platformFeeAmount, 0),
+      platformFeeAmount: Math.max(grossAmount - expertAmount, 0),
+      expertAmount,
       usedDiscountAdjustedSplit: true,
     };
   }

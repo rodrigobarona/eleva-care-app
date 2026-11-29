@@ -3,6 +3,7 @@ import { db } from '@/drizzle/db';
 import { PaymentTransferTable } from '@/drizzle/schema';
 import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
 import { checkExistingTransfer } from '@/lib/integrations/stripe/transfer-utils';
+import { topUpBeforeRelease } from '@/lib/payments/expert-share';
 import { and, eq, isNull, lte, or } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
@@ -153,6 +154,18 @@ export async function GET(request: Request) {
               : paymentIntent.latest_charge.id;
 
           console.log(`Using charge ID ${chargeId} for transfer`);
+
+          // Eleva funds discounts: top the expert up to their full share
+          // (85% of list) before the row is marked completed.
+          const hold = await topUpBeforeRelease(stripe, transfer, chargeId);
+          if (hold) {
+            return {
+              success: false,
+              skipped: true,
+              paymentTransferId: transfer.id,
+              reason: hold.holdReason,
+            } as SkippedResult;
+          }
 
           // ✅ CRITICAL FIX: Check if a Stripe transfer already exists for this charge
           // This prevents duplicate transfers when webhooks have already processed the payment
