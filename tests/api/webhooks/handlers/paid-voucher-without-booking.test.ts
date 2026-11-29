@@ -1,5 +1,9 @@
-import { handlePaidVoucherWithoutBooking } from '@/app/api/webhooks/stripe/handlers/payment';
+import {
+  formatAppointmentForClient,
+  handlePaidVoucherWithoutBooking,
+} from '@/app/api/webhooks/stripe/handlers/payment';
 import { db } from '@/drizzle/db';
+import { elevaEmailService } from '@/lib/integrations/novu/email-service';
 import { findFullRefund, refundUnfulfilledBooking } from '@/lib/payments/refunds';
 import type Stripe from 'stripe';
 
@@ -88,5 +92,53 @@ describe('handlePaidVoucherWithoutBooking', () => {
 
     await handlePaidVoucherWithoutBooking(paymentIntent, null, meetingData, paidHoursAgo(7));
     expect(refund).not.toHaveBeenCalled();
+  });
+
+  it('tells the client the session time in their own timezone and language', async () => {
+    const renderRefund = elevaEmailService.renderRefundNotification as unknown as jest.Mock;
+    const brazilianPayment = {
+      ...paymentIntent,
+      metadata: {
+        ...paymentIntent.metadata,
+        meeting: JSON.stringify({ locale: 'pt-BR' }),
+      },
+    } as unknown as Stripe.PaymentIntent;
+
+    await handlePaidVoucherWithoutBooking(
+      brazilianPayment,
+      null,
+      { ...meetingData, timezone: 'America/Sao_Paulo' },
+      paidHoursAgo(7),
+    );
+
+    // 10:00 UTC is 07:00 in São Paulo
+    expect(renderRefund).toHaveBeenCalledWith(
+      expect.objectContaining({
+        appointmentDate: 'quinta-feira, 10 de dezembro de 2026',
+        appointmentTime: expect.stringMatching(/^07:00 BRT$/),
+        locale: 'pt-BR',
+      }),
+    );
+  });
+});
+
+describe('formatAppointmentForClient', () => {
+  const start = new Date('2026-07-15T10:00:00.000Z');
+
+  it('uses the client timezone and European Portuguese for pt', () => {
+    expect(formatAppointmentForClient(start, 'pt', 'Europe/Lisbon')).toEqual({
+      appointmentDate: 'quarta-feira, 15 de julho de 2026',
+      appointmentTime: expect.stringMatching(/^11:00 (WEST|GMT\+1)$/),
+    });
+  });
+
+  it('labels the time as UTC when the timezone is missing or unknown', () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(formatAppointmentForClient(start, 'en', undefined).appointmentTime).toMatch(
+      /10:00\sAM UTC/,
+    );
+    expect(formatAppointmentForClient(start, 'en', 'Not/AZone').appointmentTime).toMatch(
+      /10:00\sAM UTC/,
+    );
   });
 });

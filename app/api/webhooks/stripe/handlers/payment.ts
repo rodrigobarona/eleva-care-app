@@ -20,6 +20,7 @@ import {
   PAYMENT_TRANSFER_STATUS_READY,
   PAYMENT_TRANSFER_STATUS_REFUNDED,
 } from '@/lib/constants/payment-transfers';
+import { getIntlLocale } from '@/lib/i18n/utils';
 import { triggerWorkflow } from '@/lib/integrations/novu';
 import { sendEmail } from '@/lib/integrations/novu/email';
 import { elevaEmailService } from '@/lib/integrations/novu/email-service';
@@ -668,6 +669,7 @@ export async function handlePaidVoucherWithoutBooking(
     guest: string;
     guestName?: string;
     start: string;
+    timezone?: string;
   },
   { eventCreatedAt }: { eventCreatedAt?: Date } = {},
 ): Promise<void> {
@@ -727,6 +729,43 @@ export async function handlePaidVoucherWithoutBooking(
 }
 
 /**
+ * Formats a session start for a client email in the client's own timezone and
+ * language, e.g. "terça-feira, 3 de fevereiro de 2026" + "11:30 (WET)".
+ * The timezone label is always shown so the time is never ambiguous; an
+ * unknown timezone falls back to UTC, which the label then states.
+ */
+export function formatAppointmentForClient(
+  startTime: Date,
+  locale: string,
+  timeZone: string | undefined,
+): { appointmentDate: string; appointmentTime: string } {
+  const intlLocale = getIntlLocale(locale || 'en');
+  const render = (zone: string) => ({
+    appointmentDate: new Intl.DateTimeFormat(intlLocale, {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: zone,
+    }).format(startTime),
+    appointmentTime: new Intl.DateTimeFormat(intlLocale, {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZoneName: 'short',
+      timeZone: zone,
+    }).format(startTime),
+  });
+  if (timeZone) {
+    try {
+      return render(timeZone);
+    } catch (error) {
+      console.warn(`Unknown client timezone "${timeZone}"; showing the session time in UTC`, error);
+    }
+  }
+  return render('UTC');
+}
+
+/**
  * Tells the client their payment was refunded because the booking couldn't
  * be kept (branded refund email + in-app activity). Reports the full amount.
  */
@@ -736,7 +775,14 @@ export async function notifyBookingRefund({
   reason,
 }: {
   paymentIntent: Pick<Stripe.PaymentIntent, 'id' | 'amount' | 'metadata'>;
-  meetingData: { expert: string; guest: string; guestName?: string; start: string };
+  meetingData: {
+    expert: string;
+    guest: string;
+    guestName?: string;
+    start: string;
+    /** The client's timezone from the booking form (IANA name). */
+    timezone?: string;
+  };
   reason: 'time_range_overlap' | 'expert_blocked_date' | 'unknown_conflict';
 }): Promise<void> {
   if (!meetingData.guest) return;
@@ -763,6 +809,7 @@ export async function notifyBookingRefund({
     undefined,
     undefined,
     paymentIntent.id,
+    meetingData.timezone,
   );
 }
 
@@ -877,6 +924,7 @@ async function notifyAppointmentConflict(
   minimumNoticeHours?: number,
   serviceName?: string,
   transactionId?: string,
+  clientTimeZone?: string,
 ) {
   try {
     console.log(
@@ -887,9 +935,12 @@ async function notifyAppointmentConflict(
     const refundAmountFormatted = (refundAmount / 100).toFixed(2);
     const originalAmountFormatted = (originalAmount / 100).toFixed(2);
 
-    // Format date and time for display
-    const appointmentDate = format(startTime, 'EEEE, MMMM d, yyyy');
-    const appointmentTime = format(startTime, 'h:mm a');
+    // The client's own timezone and language, so the email matches the booking page
+    const { appointmentDate, appointmentTime } = formatAppointmentForClient(
+      startTime,
+      locale,
+      clientTimeZone,
+    );
 
     // Render the branded refund notification template
     const html = await elevaEmailService.renderRefundNotification({
@@ -1007,6 +1058,7 @@ export async function handlePaymentSucceeded(
       start: '',
       dur: 0,
       notes: '',
+      timezone: '',
     });
     const paymentData = parseMetadata(paymentIntent.metadata?.payment, {
       amount: '0',
@@ -1218,6 +1270,7 @@ export async function handlePaymentSucceeded(
               conflictResult.minimumNoticeHours,
               undefined, // serviceName - will be fetched if needed
               paymentIntent.id, // transactionId for reference
+              meetingData.timezone || undefined,
             );
 
             console.log(

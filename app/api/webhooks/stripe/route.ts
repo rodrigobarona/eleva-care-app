@@ -1303,6 +1303,7 @@ async function refundFailedBooking(
           guest: meetingData.guest,
           guestName: getGuestName(meetingData),
           start: meetingData.start,
+          timezone: meetingData.timezone,
         },
         reason: isSlotConflict ? 'time_range_overlap' : 'unknown_conflict',
       });
