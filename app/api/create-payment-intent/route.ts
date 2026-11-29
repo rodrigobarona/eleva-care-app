@@ -15,7 +15,11 @@ import {
 } from '@/lib/integrations/stripe';
 import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { FormCache, RateLimitCache } from '@/lib/redis/manager';
-import { isValidPrivateBookingInvite, validateBookingSlot } from '@/server/meetings';
+import {
+  isPrivateLinkForAnotherGuest,
+  isValidPrivateBookingInvite,
+  validateBookingSlot,
+} from '@/server/meetings';
 import { and, eq, gt, lt } from 'drizzle-orm';
 import { getTranslations } from 'next-intl/server';
 import { after } from 'next/server';
@@ -656,6 +660,22 @@ export async function POST(request: NextRequest) {
 
     // A valid private booking link for exactly this slot (schedule rules are
     // bypassed for it, here and in the late-payment check of the webhook).
+    const inviteSlot = {
+      eventId,
+      clerkUserId: event.clerkUserId,
+      startTime: requestedStart,
+      guestEmail: meetingData.guestEmail,
+    };
+    if (isPrivateLinkForAnotherGuest(inviteToken, inviteSlot)) {
+      return await errorResponse(
+        {
+          error:
+            'This private booking link is reserved for the email address the expert invited. Please use that email.',
+          code: 'INVITE_EMAIL_MISMATCH',
+        },
+        403,
+      );
+    }
     const isPrivateLinkBooking = isValidPrivateBookingInvite(inviteToken, {
       eventId,
       clerkUserId: event.clerkUserId,

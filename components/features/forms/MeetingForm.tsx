@@ -47,6 +47,7 @@ const SLOT_ERROR_CODES = new Set([
   'SLOT_ALREADY_BOOKED',
   'ALREADY_BOOKED_BY_YOU',
   'INVALID_TIME_SLOT',
+  'INVITE_EMAIL_MISMATCH',
 ]);
 
 const NON_RETRYABLE_ERROR_CODES = new Set([
@@ -166,6 +167,8 @@ interface Step2ContentProps {
   isSubmitting: boolean;
   isProcessing: boolean;
   isProcessingRef: React.MutableRefObject<boolean>;
+  /** Email a private link is locked to; the email field is then read-only. */
+  invitedGuestEmail?: string;
   price: number;
   use24Hour: boolean;
 }
@@ -184,6 +187,7 @@ const Step2Content = React.memo<Step2ContentProps>(
     isSubmitting,
     isProcessing,
     isProcessingRef,
+    invitedGuestEmail,
     price,
     use24Hour,
   }) => {
@@ -298,6 +302,12 @@ const Step2Content = React.memo<Step2ContentProps>(
                     type="email"
                     placeholder="you@example.com"
                     {...field}
+                    readOnly={Boolean(invitedGuestEmail)}
+                    title={
+                      invitedGuestEmail
+                        ? 'This private link was sent to this email address.'
+                        : undefined
+                    }
                     onBlur={() => {
                       field.onBlur();
                       updateURLOnBlur();
@@ -540,7 +550,8 @@ export function MeetingFormContent({
     defaultValues: {
       timezone: queryStates.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
       guestName: queryStates.name || '',
-      guestEmail: queryStates.email || invitedGuestEmail || '',
+      // A link locked to an email always uses that email.
+      guestEmail: invitedGuestEmail || queryStates.email || '',
       guestPhone: queryStates.phone || '',
       guestNotes: '',
       // Initialize with date and time from URL if they exist
@@ -728,6 +739,8 @@ export function MeetingFormContent({
         return 'This time slot is temporarily reserved by another user. Please pick a different time or try again in a few minutes.';
       case 'INVALID_TIME_SLOT':
         return 'This time is no longer available. Please pick another slot.';
+      case 'INVITE_EMAIL_MISMATCH':
+        return 'This private booking link is reserved for the email address the expert invited. Please use that email.';
       case 'AVAILABILITY_UNAVAILABLE':
         return "We couldn't check the expert's availability right now. Please try again in a moment.";
       case 'CONNECT_ACCOUNT_NOT_READY':
@@ -1360,7 +1373,11 @@ export function MeetingFormContent({
       hasChanges = true;
     }
 
-    if (queryStates.email && queryStates.email !== form.getValues('guestEmail')) {
+    if (
+      !invitedGuestEmail &&
+      queryStates.email &&
+      queryStates.email !== form.getValues('guestEmail')
+    ) {
       updates.guestEmail = queryStates.email;
       hasChanges = true;
     }
@@ -1392,7 +1409,14 @@ export function MeetingFormContent({
         });
       }
     }
-  }, [queryStates.name, queryStates.email, queryStates.date, queryStates.time, form]);
+  }, [
+    queryStates.name,
+    queryStates.email,
+    queryStates.date,
+    queryStates.time,
+    form,
+    invitedGuestEmail,
+  ]);
 
   // Handle date selection
   const handleDateSelect = React.useCallback(
@@ -1524,6 +1548,7 @@ export function MeetingFormContent({
             <div>
               {currentStep === '2' && (
                 <Step2Content
+                  invitedGuestEmail={invitedGuestEmail}
                   form={form}
                   queryStates={{
                     date: queryStates.date,

@@ -790,11 +790,10 @@ async function getPrivateLinkCheckoutTime(
       : undefined;
   }
 
+  // Same decision as the checkout handler (createMeetingRecord): the link
+  // token on the session, valid at checkout time for this exact slot and
+  // guest email. Our `privateLink` flag is only a hint, never trusted alone.
   const checkoutAt = new Date(session.created * 1000);
-  if (paymentIntent.metadata?.privateLink === 'true' || session.metadata?.privateLink === 'true') {
-    return checkoutAt;
-  }
-
   const { isValidPrivateBookingInvite } = await import('@/server/meetings');
   const isPrivateLink = isValidPrivateBookingInvite(
     session.metadata?.inviteToken,
