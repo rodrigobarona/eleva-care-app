@@ -774,7 +774,7 @@ export async function notifyBookingRefund({
  */
 async function getPrivateLinkCheckoutTime(
   paymentIntent: Stripe.PaymentIntent,
-  meetingData: { id: string; expert: string; start: string },
+  meetingData: { id: string; expert: string; start: string; guest: string },
 ): Promise<Date | undefined> {
   // The checkout time comes from the Checkout Session: Stripe may create the
   // PaymentIntent later, only when the guest confirms payment.
@@ -790,11 +790,10 @@ async function getPrivateLinkCheckoutTime(
       : undefined;
   }
 
+  // Same decision as the checkout handler (createMeetingRecord): the link
+  // token on the session, valid at checkout time for this exact slot and
+  // guest email. Our `privateLink` flag is only a hint, never trusted alone.
   const checkoutAt = new Date(session.created * 1000);
-  if (paymentIntent.metadata?.privateLink === 'true' || session.metadata?.privateLink === 'true') {
-    return checkoutAt;
-  }
-
   const { isValidPrivateBookingInvite } = await import('@/server/meetings');
   const isPrivateLink = isValidPrivateBookingInvite(
     session.metadata?.inviteToken,
@@ -802,6 +801,7 @@ async function getPrivateLinkCheckoutTime(
       eventId: meetingData.id,
       clerkUserId: meetingData.expert,
       startTime: new Date(meetingData.start),
+      guestEmail: meetingData.guest,
     },
     { at: checkoutAt },
   );
