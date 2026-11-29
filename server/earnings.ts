@@ -1,9 +1,11 @@
 import { calculateApplicationFee } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import {
+  EventTable,
   MeetingTable,
   PackPurchaseTable,
   PaymentTransferTable,
+  ScheduleTable,
   SessionPackTable,
   UserTable,
 } from '@/drizzle/schema';
@@ -20,7 +22,8 @@ import {
 } from '@/lib/constants/payment-transfers';
 import { getConnectAccountBalance, getConnectAccountPayouts } from '@/lib/integrations/stripe';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
-import { and, eq, gte, inArray, lt } from 'drizzle-orm';
+import { estimatePayout } from '@/lib/payments/payout-timeline';
+import { and, eq, gte, inArray, isNull, lt, or } from 'drizzle-orm';
 import 'server-only';
 
 type MeetingPaymentStatus = 'pending' | 'processing' | 'succeeded' | 'failed' | 'refunded' | null;
@@ -62,13 +65,33 @@ type MeetingRecord = Pick<
   | 'guestName'
   | 'guestEmail'
   | 'eventId'
->;
+> & {
+  stripePayoutPaidAt?: Date | null;
+};
+
+/** Event fields the earnings rows need (real service name, session length). */
+export type EarningsEventInfo = {
+  name: string;
+  durationInMinutes: number;
+};
 
 export type EarningsSourceType = 'session' | 'pack';
 
+/**
+ * Where a row's money is, from the expert's point of view:
+ * - `awaiting_payment`: booked with Multibanco, voucher not paid yet (not counted);
+ * - `scheduled`: paid, waiting for the session to happen and be released;
+ * - `available`: released, waiting for the next payout to the bank;
+ * - `on_the_way`: payout sent, not in the bank yet;
+ * - `paid_out`: in the bank;
+ * - `refunded`, `issue` (failed/disputed; not counted);
+ * - `sale`: pack sale, paid upfront into the expert's Stripe balance.
+ */
 export type EarningsStatusGroup =
+  | 'awaiting_payment'
   | 'scheduled'
   | 'available'
+  | 'on_the_way'
   | 'paid_out'
   | 'refunded'
   | 'issue'
@@ -89,12 +112,20 @@ export type EarningsRecord = {
   paidAt: Date;
   activityDate: Date;
   sessionStartTime: Date | null;
+  sessionEndTime: Date | null;
   scheduledTransferTime: Date | null;
   customerName: string;
   customerEmail: string;
-  serviceName: string;
+  /** Event or pack name; null when unknown (the page shows a generic label). */
+  serviceName: string | null;
   sourceLabel: string;
   payoutId: string | null;
+  /**
+   * When the money reaches (or reached) the bank: Stripe's arrival date once
+   * a payout exists, otherwise an estimate from the payout schedule.
+   */
+  bankDate: Date | null;
+  bankDateIsEstimate: boolean;
   rawStatus: string;
   customerPaymentStatus: MeetingPaymentStatus;
   statusGroup: EarningsStatusGroup;
@@ -108,11 +139,16 @@ export type EarningsSummary = {
   totalPackSales: number;
   totalCustomers: number;
   grossAmount: number;
+  /** Always equals scheduled + available + onTheWay + paidOut + packSales. */
   netAmount: number;
   platformFeeAmount: number;
   scheduledAmount: number;
   availableAmount: number;
+  onTheWayAmount: number;
   paidOutAmount: number;
+  packSalesAmount: number;
+  /** Not counted in netAmount. */
+  awaitingPaymentAmount: number;
   refundedAmount: number;
   issueAmount: number;
   nextPayoutDate: string | null;
@@ -125,7 +161,10 @@ export type EarningsMonthlySeriesItem = {
   netAmount: number;
   sessionNetAmount: number;
   packNetAmount: number;
+  /** Sessions already in the bank. */
   paidOutAmount: number;
+  /** Sessions not in the bank yet (waiting or on the way). */
+  upcomingAmount: number;
 };
 
 export type EarningsCustomerBreakdownItem = {
@@ -157,19 +196,48 @@ export type StripePayoutSnapshot = {
   status: string;
 };
 
+/** A payment to the expert's bank and the sessions it contains. */
+export type EarningsPayoutGroup = StripePayoutSnapshot & {
+  recordIds: string[];
+  /** Part of the payout not linked to a session (pack sales, other balance). */
+  otherAmount: number;
+};
+
+export type NextPayment = {
+  /** `on_the_way`: a payout exists; `estimated`: from the payout schedule. */
+  kind: 'on_the_way' | 'estimated';
+  amount: number;
+  currency: string;
+  bankBy: string | null;
+  recordIds: string[];
+  /** Part of an on-the-way payout not linked to a session. */
+  otherAmount: number;
+};
+
 export type ExpertEarningsDashboardData = {
   filters: {
     year: number;
     month: number | null;
   };
   connectAccountId: string | null;
+  bankAccountLast4: string | null;
+  /** Expert's timezone, for showing session times. */
+  timezone: string;
   yearSummary: EarningsSummary;
   periodSummary: EarningsSummary;
   monthlySeries: EarningsMonthlySeriesItem[];
   customerBreakdown: EarningsCustomerBreakdownItem[];
   earningsLedger: EarningsRecord[];
+  /** Not yet in the bank (any date), soonest first. */
+  upcomingRecords: EarningsRecord[];
+  nextPayment: NextPayment | null;
+  payoutHistory: EarningsPayoutGroup[];
+  /** Lookup for rows referenced by `nextPayment` and `payoutHistory`. */
+  recordsById: Record<string, EarningsRecord>;
   stripeBalance: StripeBalanceSummary | null;
   recentPayouts: StripePayoutSnapshot[];
+  /** True when Stripe was requested but could not be reached. */
+  stripeUnavailable: boolean;
 };
 
 const MONTH_LABELS = [
@@ -187,6 +255,10 @@ const MONTH_LABELS = [
   'Dec',
 ];
 
+const DEFAULT_TIMEZONE = 'Europe/Lisbon';
+const DEFAULT_SESSION_MINUTES = 60;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const COUNTED_EARNINGS_STATUSES = new Set<PaymentTransferStatus>([
   PAYMENT_TRANSFER_STATUS_PENDING,
   PAYMENT_TRANSFER_STATUS_APPROVED,
@@ -194,6 +266,25 @@ const COUNTED_EARNINGS_STATUSES = new Set<PaymentTransferStatus>([
   PAYMENT_TRANSFER_STATUS_COMPLETED,
   PAYMENT_TRANSFER_STATUS_PAID_OUT,
 ]);
+
+/** Transfer statuses of sessions that haven't been sent to the bank yet. */
+const NOT_PAID_OUT_STATUSES: PaymentTransferStatus[] = [
+  PAYMENT_TRANSFER_STATUS_PENDING,
+  PAYMENT_TRANSFER_STATUS_APPROVED,
+  PAYMENT_TRANSFER_STATUS_READY,
+  PAYMENT_TRANSFER_STATUS_COMPLETED,
+];
+
+/** Groups still on their way to the bank. */
+const UPCOMING_GROUPS = new Set<EarningsStatusGroup>([
+  'awaiting_payment',
+  'scheduled',
+  'available',
+  'on_the_way',
+]);
+
+/** How far back to look for paid-out sessions whose payout may still be in transit. */
+const RECENT_PAYOUT_LOOKBACK_DAYS = 30;
 
 function normalizeCurrency(currency: string | null | undefined) {
   return (currency || 'eur').toUpperCase();
@@ -223,34 +314,52 @@ export function getEarningsStatusGroup(
     return 'available';
   }
 
+  // A Multibanco booking is recorded at checkout, before the voucher is paid.
+  // READY/APPROVED already mean the payment was confirmed.
+  if (
+    transferStatus === PAYMENT_TRANSFER_STATUS_PENDING &&
+    (customerPaymentStatus === 'pending' || customerPaymentStatus === 'processing')
+  ) {
+    return 'awaiting_payment';
+  }
+
   return 'scheduled';
 }
 
 export function getEarningsStatusLabel(statusGroup: EarningsStatusGroup) {
   switch (statusGroup) {
+    case 'awaiting_payment':
+      return 'Waiting for client payment';
     case 'scheduled':
-      return 'Scheduled for payout';
+      return 'Waiting for the session';
     case 'available':
-      return 'Available in Stripe';
+      return 'Ready for payout';
+    case 'on_the_way':
+      return 'On the way to your bank';
     case 'paid_out':
-      return 'Paid out';
+      return 'In your bank';
     case 'refunded':
       return 'Refunded';
     case 'issue':
       return 'Needs attention';
     case 'sale':
-      return 'Pack sale recorded';
+      return 'Pack sale';
     default:
-      return 'Scheduled for payout';
+      return 'Waiting for the session';
   }
 }
 
 export function buildEarningsRecords(
   transfers: PaymentTransferRecord[],
   meetingsByPaymentIntentId: Map<string, MeetingRecord>,
+  {
+    eventsById = new Map(),
+    now = new Date(),
+  }: { eventsById?: Map<string, EarningsEventInfo>; now?: Date } = {},
 ): EarningsRecord[] {
   return transfers.map((transfer) => {
     const meeting = meetingsByPaymentIntentId.get(transfer.paymentIntentId);
+    const event = eventsById.get(transfer.eventId);
     const customerPaymentStatus = meeting?.stripePaymentStatus ?? null;
     const statusGroup = getEarningsStatusGroup(transfer.status, customerPaymentStatus);
     const resolvedAmounts = resolveMarketplaceAmounts({
@@ -260,6 +369,28 @@ export function buildEarningsRecords(
       configuredPlatformFeeAmount: transfer.platformFee,
       configuredExpertAmount: transfer.amount,
     });
+    const sessionStartTime = meeting?.startTime ?? transfer.sessionStartTime;
+    const sessionEndTime =
+      meeting?.endTime ??
+      new Date(
+        sessionStartTime.getTime() +
+          (event?.durationInMinutes ?? DEFAULT_SESSION_MINUTES) * 60 * 1000,
+      );
+
+    let bankDate: Date | null = null;
+    let bankDateIsEstimate = false;
+    if (statusGroup === 'scheduled' || statusGroup === 'available') {
+      bankDate = estimatePayout({
+        released: statusGroup === 'available',
+        scheduledTransferTime: transfer.scheduledTransferTime,
+        sessionEndTime,
+        now,
+      }).bankBy;
+      bankDateIsEstimate = true;
+    } else if (statusGroup === 'paid_out') {
+      // Stored by the payout.paid webhook; refined from Stripe when available.
+      bankDate = meeting?.stripePayoutPaidAt ?? null;
+    }
 
     return {
       id: `session-${transfer.id}`,
@@ -274,14 +405,17 @@ export function buildEarningsRecords(
       netAmount: resolvedAmounts.expertAmount,
       platformFeeAmount: resolvedAmounts.platformFeeAmount,
       paidAt: transfer.created,
-      activityDate: meeting?.startTime ?? transfer.sessionStartTime,
-      sessionStartTime: meeting?.startTime ?? transfer.sessionStartTime,
+      activityDate: sessionStartTime,
+      sessionStartTime,
+      sessionEndTime,
       scheduledTransferTime: transfer.scheduledTransferTime,
       customerName: meeting?.guestName ?? transfer.guestName ?? 'Client',
       customerEmail: meeting?.guestEmail ?? transfer.guestEmail ?? '',
-      serviceName: transfer.serviceName ?? 'Session',
+      serviceName: event?.name ?? transfer.serviceName ?? null,
       sourceLabel: 'Session',
       payoutId: transfer.payoutId ?? meeting?.stripePayoutId ?? null,
+      bankDate,
+      bankDateIsEstimate,
       rawStatus: transfer.status,
       customerPaymentStatus,
       statusGroup,
@@ -297,7 +431,7 @@ export function buildPackEarningsRecords(purchases: PackPurchaseRecord[]): Earni
       purchase.platformFeeAmount ?? calculateApplicationFee(purchase.packPrice);
     const netAmount = purchase.netAmount ?? Math.max(grossAmount - platformFeeAmount, 0);
     const activityDate = purchase.createdAt;
-    const serviceName = purchase.packNameSnapshot ?? purchase.packName ?? 'Session pack';
+    const serviceName = purchase.packNameSnapshot ?? purchase.packName ?? null;
 
     return {
       id: `pack-${purchase.id}`,
@@ -314,16 +448,52 @@ export function buildPackEarningsRecords(purchases: PackPurchaseRecord[]): Earni
       paidAt: purchase.createdAt,
       activityDate,
       sessionStartTime: null,
+      sessionEndTime: null,
       scheduledTransferTime: null,
       customerName: purchase.buyerName ?? purchase.buyerEmail ?? 'Client',
       customerEmail: purchase.buyerEmail,
       serviceName,
       sourceLabel: 'Pack sale',
       payoutId: null,
+      bankDate: null,
+      bankDateIsEstimate: false,
       rawStatus: purchase.status,
       customerPaymentStatus: null,
       statusGroup: 'sale',
       statusLabel: getEarningsStatusLabel('sale'),
+    };
+  });
+}
+
+/**
+ * Applies live Stripe payout state to paid-out sessions: a payout that hasn't
+ * reached the bank yet is "on the way", and Stripe's arrival date is used.
+ * A failed or canceled payout is shown as needing attention until the payout
+ * webhook puts the session back in the queue.
+ */
+export function applyPayoutStatuses(
+  records: EarningsRecord[],
+  payouts: StripePayoutSnapshot[],
+): EarningsRecord[] {
+  if (payouts.length === 0) return records;
+  const payoutsById = new Map(payouts.map((payout) => [payout.id, payout]));
+
+  return records.map((record) => {
+    if (record.statusGroup !== 'paid_out' || !record.payoutId) return record;
+    const payout = payoutsById.get(record.payoutId);
+    if (!payout) return record;
+
+    const arrival = payout.arrivalDate ? new Date(payout.arrivalDate) : record.bankDate;
+    let statusGroup: EarningsStatusGroup = 'paid_out';
+    if (payout.status === 'pending' || payout.status === 'in_transit') statusGroup = 'on_the_way';
+    if (payout.status === 'failed' || payout.status === 'canceled') statusGroup = 'issue';
+
+    return {
+      ...record,
+      statusGroup,
+      statusLabel: getEarningsStatusLabel(statusGroup),
+      bankDate: statusGroup === 'issue' ? null : arrival,
+      bankDateIsEstimate: false,
     };
   });
 }
@@ -349,7 +519,9 @@ function isCountedAsEarnings(record: EarningsRecord) {
 
   return (
     COUNTED_EARNINGS_STATUSES.has(record.rawStatus as PaymentTransferStatus) &&
-    record.statusGroup !== 'refunded'
+    record.statusGroup !== 'refunded' &&
+    record.statusGroup !== 'issue' &&
+    record.statusGroup !== 'awaiting_payment'
   );
 }
 
@@ -365,7 +537,10 @@ function createEmptySummary(currency = 'EUR'): EarningsSummary {
     platformFeeAmount: 0,
     scheduledAmount: 0,
     availableAmount: 0,
+    onTheWayAmount: 0,
     paidOutAmount: 0,
+    packSalesAmount: 0,
+    awaitingPaymentAmount: 0,
     refundedAmount: 0,
     issueAmount: 0,
     nextPayoutDate: null,
@@ -386,44 +561,45 @@ export function buildEarningsSummary(records: EarningsRecord[]): EarningsSummary
   summary.totalCustomers = customerEmails.size;
 
   for (const record of records) {
-    if (isCountedAsEarnings(record)) {
+    const counted = isCountedAsEarnings(record);
+    if (counted) {
       summary.grossAmount += record.grossAmount;
       summary.netAmount += record.netAmount;
       summary.platformFeeAmount += record.platformFeeAmount;
     }
 
-    if (record.statusGroup === 'scheduled') {
-      summary.scheduledAmount += record.netAmount;
-      const scheduledTransferTime = record.scheduledTransferTime?.toISOString();
-      if (
-        scheduledTransferTime &&
-        (!summary.nextPayoutDate || scheduledTransferTime < summary.nextPayoutDate)
-      ) {
-        summary.nextPayoutDate = scheduledTransferTime;
+    switch (record.statusGroup) {
+      case 'scheduled':
+      case 'available': {
+        if (record.statusGroup === 'scheduled') summary.scheduledAmount += record.netAmount;
+        else summary.availableAmount += record.netAmount;
+        const scheduledTransferTime = record.scheduledTransferTime?.toISOString();
+        if (
+          scheduledTransferTime &&
+          (!summary.nextPayoutDate || scheduledTransferTime < summary.nextPayoutDate)
+        ) {
+          summary.nextPayoutDate = scheduledTransferTime;
+        }
+        break;
       }
-    }
-
-    if (record.statusGroup === 'available') {
-      summary.availableAmount += record.netAmount;
-      const scheduledTransferTime = record.scheduledTransferTime?.toISOString();
-      if (
-        scheduledTransferTime &&
-        (!summary.nextPayoutDate || scheduledTransferTime < summary.nextPayoutDate)
-      ) {
-        summary.nextPayoutDate = scheduledTransferTime;
-      }
-    }
-
-    if (record.statusGroup === 'paid_out') {
-      summary.paidOutAmount += record.netAmount;
-    }
-
-    if (record.statusGroup === 'refunded') {
-      summary.refundedAmount += record.netAmount;
-    }
-
-    if (record.statusGroup === 'issue') {
-      summary.issueAmount += record.netAmount;
+      case 'on_the_way':
+        summary.onTheWayAmount += record.netAmount;
+        break;
+      case 'paid_out':
+        summary.paidOutAmount += record.netAmount;
+        break;
+      case 'sale':
+        if (counted) summary.packSalesAmount += record.netAmount;
+        break;
+      case 'awaiting_payment':
+        summary.awaitingPaymentAmount += record.netAmount;
+        break;
+      case 'refunded':
+        summary.refundedAmount += record.netAmount;
+        break;
+      case 'issue':
+        summary.issueAmount += record.netAmount;
+        break;
     }
   }
 
@@ -442,6 +618,7 @@ export function buildMonthlySeries(
     sessionNetAmount: 0,
     packNetAmount: 0,
     paidOutAmount: 0,
+    upcomingAmount: 0,
   }));
 
   for (const record of records) {
@@ -449,24 +626,20 @@ export function buildMonthlySeries(
       continue;
     }
 
-    const monthIndex = record.activityDate.getUTCMonth();
-    months[monthIndex].grossAmount += record.grossAmount;
-    months[monthIndex].netAmount += record.netAmount;
+    const month = months[record.activityDate.getUTCMonth()];
+    month.grossAmount += record.grossAmount;
+    month.netAmount += record.netAmount;
 
     if (record.sourceType === 'pack') {
-      months[monthIndex].packNetAmount += record.netAmount;
-    } else {
-      months[monthIndex].sessionNetAmount += record.netAmount;
+      month.packNetAmount += record.netAmount;
+      continue;
     }
 
-    // Sessions use Connect transfer → paid_out. Pack rows stay statusGroup `sale` and never
-    // become paid_out; counting successful pack purchases here keeps the chart stack honest.
-    const countsTowardPaidBar =
-      record.statusGroup === 'paid_out' ||
-      (record.sourceType === 'pack' && isPackPurchaseSuccessfulForEarnings(record.rawStatus));
-
-    if (countsTowardPaidBar) {
-      months[monthIndex].paidOutAmount += record.netAmount;
+    month.sessionNetAmount += record.netAmount;
+    if (record.statusGroup === 'paid_out') {
+      month.paidOutAmount += record.netAmount;
+    } else {
+      month.upcomingAmount += record.netAmount;
     }
   }
 
@@ -482,6 +655,13 @@ export function buildCustomerBreakdown(records: EarningsRecord[]): EarningsCusto
     }
 
     const key = record.customerEmail || record.customerName;
+    const paidOut = record.statusGroup === 'paid_out' ? record.netAmount : 0;
+    const upcoming =
+      record.statusGroup === 'scheduled' ||
+      record.statusGroup === 'available' ||
+      record.statusGroup === 'on_the_way'
+        ? record.netAmount
+        : 0;
     const existing = customerMap.get(key);
 
     if (!existing) {
@@ -493,11 +673,8 @@ export function buildCustomerBreakdown(records: EarningsRecord[]): EarningsCusto
         packSalesCount: record.sourceType === 'pack' ? 1 : 0,
         grossAmount: record.grossAmount,
         netAmount: record.netAmount,
-        paidOutAmount: record.statusGroup === 'paid_out' ? record.netAmount : 0,
-        scheduledAmount:
-          record.statusGroup === 'scheduled' || record.statusGroup === 'available'
-            ? record.netAmount
-            : 0,
+        paidOutAmount: paidOut,
+        scheduledAmount: upcoming,
         latestActivityDate: record.activityDate.toISOString(),
       });
       continue;
@@ -508,11 +685,8 @@ export function buildCustomerBreakdown(records: EarningsRecord[]): EarningsCusto
     existing.sessionsCount += record.sourceType === 'session' ? 1 : 0;
     existing.grossAmount += record.grossAmount;
     existing.netAmount += record.netAmount;
-    existing.paidOutAmount += record.statusGroup === 'paid_out' ? record.netAmount : 0;
-    existing.scheduledAmount +=
-      record.statusGroup === 'scheduled' || record.statusGroup === 'available'
-        ? record.netAmount
-        : 0;
+    existing.paidOutAmount += paidOut;
+    existing.scheduledAmount += upcoming;
 
     if (record.activityDate.toISOString() > existing.latestActivityDate) {
       existing.latestActivityDate = record.activityDate.toISOString();
@@ -520,6 +694,106 @@ export function buildCustomerBreakdown(records: EarningsRecord[]): EarningsCusto
   }
 
   return [...customerMap.values()].toSorted((left, right) => right.netAmount - left.netAmount);
+}
+
+function compareBankDate(left: EarningsRecord, right: EarningsRecord) {
+  const leftTime = left.bankDate?.getTime() ?? Number.POSITIVE_INFINITY;
+  const rightTime = right.bankDate?.getTime() ?? Number.POSITIVE_INFINITY;
+  if (leftTime !== rightTime) return leftTime - rightTime;
+  return (left.sessionStartTime?.getTime() ?? 0) - (right.sessionStartTime?.getTime() ?? 0);
+}
+
+/** Sessions not in the bank yet, soonest bank date first (unpaid vouchers last). */
+export function buildUpcomingRecords(records: EarningsRecord[]): EarningsRecord[] {
+  return records
+    .filter((record) => record.sourceType === 'session' && UPCOMING_GROUPS.has(record.statusGroup))
+    .toSorted(compareBankDate);
+}
+
+function linkedRecords(records: EarningsRecord[], payoutId: string) {
+  return records.filter(
+    (record) => record.sourceType === 'session' && record.payoutId === payoutId,
+  );
+}
+
+function dayKey(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * The next payment to the bank: the soonest payout already on its way, or
+ * else the soonest group of sessions expected to be paid out together.
+ */
+export function buildNextPayment(
+  payouts: StripePayoutSnapshot[],
+  records: EarningsRecord[],
+): NextPayment | null {
+  const inTransit = payouts
+    .filter((payout) => payout.status === 'pending' || payout.status === 'in_transit')
+    .toSorted((left, right) => (left.arrivalDate ?? '').localeCompare(right.arrivalDate ?? ''));
+
+  if (inTransit[0]) {
+    const payout = inTransit[0];
+    const linked = linkedRecords(records, payout.id);
+    const linkedAmount = linked.reduce((sum, record) => sum + record.netAmount, 0);
+    return {
+      kind: 'on_the_way',
+      amount: payout.amount,
+      currency: payout.currency,
+      bankBy: payout.arrivalDate,
+      recordIds: linked.map((record) => record.id),
+      otherAmount: Math.max(payout.amount - linkedAmount, 0),
+    };
+  }
+
+  const waiting = records
+    .filter(
+      (record) =>
+        (record.statusGroup === 'scheduled' || record.statusGroup === 'available') &&
+        record.bankDate,
+    )
+    .toSorted(compareBankDate);
+  const first = waiting[0];
+  if (!first?.bankDate) return null;
+
+  const group = waiting.filter(
+    (record) => record.bankDate && dayKey(record.bankDate) === dayKey(first.bankDate!),
+  );
+  return {
+    kind: 'estimated',
+    amount: group.reduce((sum, record) => sum + record.netAmount, 0),
+    currency: first.currency,
+    bankBy: first.bankDate.toISOString(),
+    recordIds: group.map((record) => record.id),
+    otherAmount: 0,
+  };
+}
+
+function isInPeriod(date: Date, year: number, month: number | null) {
+  return date.getUTCFullYear() === year && (!month || date.getUTCMonth() + 1 === month);
+}
+
+/** Payments to the bank in the period, newest first, with the sessions each contains. */
+export function buildPayoutHistory(
+  payouts: StripePayoutSnapshot[],
+  records: EarningsRecord[],
+  { year, month }: { year: number; month: number | null },
+): EarningsPayoutGroup[] {
+  return payouts
+    .filter((payout) => payout.status !== 'canceled')
+    .filter((payout) => isInPeriod(new Date(payout.arrivalDate ?? payout.createdAt), year, month))
+    .toSorted((left, right) =>
+      (right.arrivalDate ?? right.createdAt).localeCompare(left.arrivalDate ?? left.createdAt),
+    )
+    .map((payout) => {
+      const linked = linkedRecords(records, payout.id);
+      const linkedAmount = linked.reduce((sum, record) => sum + record.netAmount, 0);
+      return {
+        ...payout,
+        recordIds: linked.map((record) => record.id),
+        otherAmount: Math.max(payout.amount - linkedAmount, 0),
+      };
+    });
 }
 
 function aggregateBalanceAmounts(entries: Array<{ currency: string; amount: number }>) {
@@ -599,38 +873,78 @@ async function getPackPurchasesForExpert({
     );
 }
 
+function toPayoutSnapshot(payout: {
+  id: string;
+  amount: number;
+  currency: string;
+  arrival_date: number | null;
+  created: number;
+  status: string;
+}): StripePayoutSnapshot {
+  return {
+    id: payout.id,
+    amount: payout.amount,
+    currency: normalizeCurrency(payout.currency),
+    arrivalDate: payout.arrival_date ? new Date(payout.arrival_date * 1000).toISOString() : null,
+    createdAt: new Date(payout.created * 1000).toISOString(),
+    status: payout.status,
+  };
+}
+
 export async function getExpertEarningsDashboardData({
   clerkUserId,
   year,
   month,
   includeStripe = true,
+  now = new Date(),
 }: {
   clerkUserId: string;
   year: number;
   month: number | null;
   /**
-   * Fetch the live Stripe balance and recent payouts (2 Stripe API calls).
+   * Fetch the live Stripe balance and payouts (2 Stripe API calls).
    * Pass false when only the DB-derived summaries are needed, e.g. the
-   * dashboard home preview card; stripeBalance/recentPayouts are then empty.
+   * dashboard home preview card; payout data then comes from the database.
    */
   includeStripe?: boolean;
+  now?: Date;
 }): Promise<ExpertEarningsDashboardData> {
   const startDate = new Date(Date.UTC(year, 0, 1));
   const endDate = new Date(Date.UTC(year + 1, 0, 1));
+  const recentPayoutCutoff = new Date(now.getTime() - RECENT_PAYOUT_LOOKBACK_DAYS * DAY_MS);
 
-  // Independent lookups run in parallel; meetings depend on the transfers.
-  const [user, transfers, packPurchases] = await Promise.all([
+  // Independent lookups run in parallel; meetings/events depend on the transfers.
+  const [user, schedule, transfers, packPurchases] = await Promise.all([
     db.query.UserTable.findFirst({
       where: eq(UserTable.clerkUserId, clerkUserId),
       columns: {
         stripeConnectAccountId: true,
+        stripeBankAccountLast4: true,
       },
     }),
+    db.query.ScheduleTable.findFirst({
+      where: eq(ScheduleTable.clerkUserId, clerkUserId),
+      columns: { timezone: true },
+    }),
+    // The selected year's sessions, plus anything still on its way to the
+    // bank (any date), so the next payment is right across year boundaries.
     db.query.PaymentTransferTable.findMany({
       where: and(
         eq(PaymentTransferTable.expertClerkUserId, clerkUserId),
-        gte(PaymentTransferTable.sessionStartTime, startDate),
-        lt(PaymentTransferTable.sessionStartTime, endDate),
+        or(
+          and(
+            gte(PaymentTransferTable.sessionStartTime, startDate),
+            lt(PaymentTransferTable.sessionStartTime, endDate),
+          ),
+          and(
+            inArray(PaymentTransferTable.status, NOT_PAID_OUT_STATUSES),
+            isNull(PaymentTransferTable.payoutId),
+          ),
+          and(
+            eq(PaymentTransferTable.status, PAYMENT_TRANSFER_STATUS_PAID_OUT),
+            gte(PaymentTransferTable.updated, recentPayoutCutoff),
+          ),
+        ),
       ),
       orderBy: (table, { desc }) => [desc(table.sessionStartTime)],
     }),
@@ -644,68 +958,109 @@ export async function getExpertEarningsDashboardData({
   const paymentIntentIds = transfers
     .map((transfer) => transfer.paymentIntentId)
     .filter((paymentIntentId): paymentIntentId is string => Boolean(paymentIntentId));
+  const eventIds = [...new Set(transfers.map((transfer) => transfer.eventId))];
 
-  const meetings = paymentIntentIds.length
-    ? await db.query.MeetingTable.findMany({
-        where: inArray(MeetingTable.stripePaymentIntentId, paymentIntentIds),
-        columns: {
-          stripePaymentIntentId: true,
-          stripePaymentStatus: true,
-          stripeAmount: true,
-          stripeApplicationFeeAmount: true,
-          stripePayoutId: true,
-          startTime: true,
-          endTime: true,
-          guestName: true,
-          guestEmail: true,
-          eventId: true,
-        },
-      })
-    : [];
+  const [meetings, events] = await Promise.all([
+    paymentIntentIds.length
+      ? db.query.MeetingTable.findMany({
+          where: inArray(MeetingTable.stripePaymentIntentId, paymentIntentIds),
+          columns: {
+            stripePaymentIntentId: true,
+            stripePaymentStatus: true,
+            stripeAmount: true,
+            stripeApplicationFeeAmount: true,
+            stripePayoutId: true,
+            stripePayoutPaidAt: true,
+            startTime: true,
+            endTime: true,
+            guestName: true,
+            guestEmail: true,
+            eventId: true,
+          },
+        })
+      : Promise.resolve([]),
+    eventIds.length
+      ? db.query.EventTable.findMany({
+          where: inArray(EventTable.id, eventIds),
+          columns: { id: true, name: true, durationInMinutes: true },
+        })
+      : Promise.resolve([]),
+  ]);
 
   const meetingsByPaymentIntentId = new Map(
     meetings
       .filter((meeting) => Boolean(meeting.stripePaymentIntentId))
       .map((meeting) => [meeting.stripePaymentIntentId!, meeting]),
   );
+  const eventsById = new Map(
+    events.map((event) => [
+      event.id,
+      { name: event.name, durationInMinutes: event.durationInMinutes },
+    ]),
+  );
 
-  const sessionRecords = buildEarningsRecords(transfers, meetingsByPaymentIntentId);
+  const baseSessionRecords = buildEarningsRecords(transfers, meetingsByPaymentIntentId, {
+    eventsById,
+    now,
+  });
   const packRecords = buildPackEarningsRecords(packPurchases);
-  const yearRecords = [...sessionRecords, ...packRecords];
-  const periodRecords = filterRecordsForPeriod(yearRecords, month);
+  const recordCurrencySource = [...baseSessionRecords, ...packRecords].filter((record) =>
+    isInPeriod(record.activityDate, year, null),
+  );
 
   let stripeBalance: StripeBalanceSummary | null = null;
-  let recentPayouts: StripePayoutSnapshot[] = [];
+  let payouts: StripePayoutSnapshot[] = [];
+  let stripeUnavailable = false;
 
   if (includeStripe && user?.stripeConnectAccountId) {
-    const [balance, payouts] = await Promise.all([
-      getConnectAccountBalance(user.stripeConnectAccountId),
-      getConnectAccountPayouts(user.stripeConnectAccountId),
-    ]);
+    try {
+      // Payouts for this year's sessions are created after the sessions, so
+      // listing from the start of the year (or the last weeks, for payouts
+      // still in transit) covers every payout the page links to.
+      const payoutsSince = new Date(Math.min(startDate.getTime(), recentPayoutCutoff.getTime()));
+      const [balance, payoutList] = await Promise.all([
+        getConnectAccountBalance(user.stripeConnectAccountId),
+        getConnectAccountPayouts(user.stripeConnectAccountId, { createdSince: payoutsSince }),
+      ]);
 
-    const availableByCurrency = aggregateBalanceAmounts(balance.available);
-    const pendingByCurrency = aggregateBalanceAmounts(balance.pending);
-    const instantAvailableByCurrency = balance.instant_available
-      ? aggregateBalanceAmounts(balance.instant_available)
-      : {};
-    const primaryCurrency = getPrimaryCurrency(yearRecords, availableByCurrency);
+      const availableByCurrency = aggregateBalanceAmounts(balance.available);
+      const pendingByCurrency = aggregateBalanceAmounts(balance.pending);
+      const instantAvailableByCurrency = balance.instant_available
+        ? aggregateBalanceAmounts(balance.instant_available)
+        : {};
+      const primaryCurrency = getPrimaryCurrency(recordCurrencySource, availableByCurrency);
 
-    stripeBalance = {
-      currency: primaryCurrency,
-      availableAmount: availableByCurrency[primaryCurrency] ?? 0,
-      pendingAmount: pendingByCurrency[primaryCurrency] ?? 0,
-      instantAvailableAmount: instantAvailableByCurrency[primaryCurrency] ?? 0,
-    };
-
-    recentPayouts = payouts.data.slice(0, 5).map((payout) => ({
-      id: payout.id,
-      amount: payout.amount,
-      currency: normalizeCurrency(payout.currency),
-      arrivalDate: payout.arrival_date ? new Date(payout.arrival_date * 1000).toISOString() : null,
-      createdAt: new Date(payout.created * 1000).toISOString(),
-      status: payout.status,
-    }));
+      stripeBalance = {
+        currency: primaryCurrency,
+        availableAmount: availableByCurrency[primaryCurrency] ?? 0,
+        pendingAmount: pendingByCurrency[primaryCurrency] ?? 0,
+        instantAvailableAmount: instantAvailableByCurrency[primaryCurrency] ?? 0,
+      };
+      payouts = payoutList.map(toPayoutSnapshot);
+    } catch (error) {
+      // Shown on the page: database figures stay, live payout state is missing.
+      console.error('Failed to load Stripe payout data for the earnings page:', error);
+      stripeUnavailable = true;
+    }
   }
+
+  const sessionRecords = applyPayoutStatuses(baseSessionRecords, payouts);
+  const allRecords = [...sessionRecords, ...packRecords];
+  const yearRecords = allRecords.filter((record) => isInPeriod(record.activityDate, year, null));
+  const periodRecords = filterRecordsForPeriod(yearRecords, month);
+  const upcomingRecords = buildUpcomingRecords(sessionRecords);
+  const nextPayment = buildNextPayment(payouts, sessionRecords);
+  const payoutHistory = buildPayoutHistory(payouts, sessionRecords, { year, month });
+
+  const referencedIds = new Set([
+    ...(nextPayment?.recordIds ?? []),
+    ...payoutHistory.flatMap((payout) => payout.recordIds),
+  ]);
+  const recordsById = Object.fromEntries(
+    sessionRecords
+      .filter((record) => referencedIds.has(record.id))
+      .map((record) => [record.id, record]),
+  );
 
   return {
     filters: {
@@ -713,6 +1068,8 @@ export async function getExpertEarningsDashboardData({
       month,
     },
     connectAccountId: user?.stripeConnectAccountId ?? null,
+    bankAccountLast4: user?.stripeBankAccountLast4 ?? null,
+    timezone: schedule?.timezone || DEFAULT_TIMEZONE,
     yearSummary: buildEarningsSummary(yearRecords),
     periodSummary: buildEarningsSummary(periodRecords),
     monthlySeries: buildMonthlySeries(yearRecords, year),
@@ -720,7 +1077,12 @@ export async function getExpertEarningsDashboardData({
     earningsLedger: periodRecords.toSorted(
       (left, right) => right.activityDate.getTime() - left.activityDate.getTime(),
     ),
+    upcomingRecords,
+    nextPayment,
+    payoutHistory,
+    recordsById,
     stripeBalance,
-    recentPayouts,
+    recentPayouts: payouts.slice(0, 5),
+    stripeUnavailable,
   };
 }

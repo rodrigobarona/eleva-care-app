@@ -7,24 +7,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { getIntlLocale } from '@/lib/i18n/utils';
+import { useLocale, useTranslations } from 'next-intl';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useTransition } from 'react';
-
-const MONTHS = [
-  { label: 'All months', value: 'all' },
-  { label: 'January', value: '1' },
-  { label: 'February', value: '2' },
-  { label: 'March', value: '3' },
-  { label: 'April', value: '4' },
-  { label: 'May', value: '5' },
-  { label: 'June', value: '6' },
-  { label: 'July', value: '7' },
-  { label: 'August', value: '8' },
-  { label: 'September', value: '9' },
-  { label: 'October', value: '10' },
-  { label: 'November', value: '11' },
-  { label: 'December', value: '12' },
-];
+import { useMemo, useTransition } from 'react';
 
 type EarningsFiltersProps = {
   selectedYear: number;
@@ -41,6 +27,18 @@ export function EarningsFilters({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
+  const t = useTranslations('earnings.filters');
+  const locale = useLocale();
+  const months = useMemo(() => {
+    const formatter = new Intl.DateTimeFormat(getIntlLocale(locale), {
+      month: 'long',
+      timeZone: 'UTC',
+    });
+    return Array.from({ length: 12 }, (_, index) => ({
+      value: String(index + 1),
+      label: formatter.format(new Date(Date.UTC(2024, index, 1))),
+    }));
+  }, [locale]);
 
   const updateFilters = (key: 'year' | 'month', value: string) => {
     const nextParams = new URLSearchParams(searchParams.toString());
@@ -64,10 +62,10 @@ export function EarningsFilters({
       >
         <SelectTrigger
           className="h-8 w-[100px] text-xs"
-          aria-label="Select earnings year"
+          aria-label={t('yearLabel')}
           disabled={isPending}
         >
-          <SelectValue placeholder="Year" />
+          <SelectValue placeholder={t('year')} />
         </SelectTrigger>
         <SelectContent>
           {availableYears.map((year) => (
@@ -83,15 +81,16 @@ export function EarningsFilters({
         onValueChange={(value) => updateFilters('month', value)}
       >
         <SelectTrigger
-          className="h-8 w-[130px] text-xs"
-          aria-label="Select earnings month"
+          className="h-8 w-[140px] text-xs capitalize"
+          aria-label={t('monthLabel')}
           disabled={isPending}
         >
-          <SelectValue placeholder="All months" />
+          <SelectValue placeholder={t('allMonths')} />
         </SelectTrigger>
         <SelectContent>
-          {MONTHS.map((month) => (
-            <SelectItem key={month.value} value={month.value}>
+          <SelectItem value="all">{t('allMonths')}</SelectItem>
+          {months.map((month) => (
+            <SelectItem key={month.value} value={month.value} className="capitalize">
               {month.label}
             </SelectItem>
           ))}

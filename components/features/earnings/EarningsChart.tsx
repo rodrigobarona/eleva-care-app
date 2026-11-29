@@ -6,19 +6,12 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from '@/components/ui/chart';
+import { getIntlLocale } from '@/lib/i18n/utils';
+import { formatCurrency } from '@/lib/utils/formatters';
 import type { EarningsMonthlySeriesItem } from '@/server/earnings';
+import { useLocale, useTranslations } from 'next-intl';
+import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts';
-
-const chartConfig = {
-  paidOutAmount: {
-    label: 'Paid',
-    color: '#16a34a',
-  },
-  upcomingAmount: {
-    label: 'Upcoming',
-    color: '#86efac',
-  },
-} satisfies ChartConfig;
 
 type EarningsChartProps = {
   data: EarningsMonthlySeriesItem[];
@@ -26,23 +19,45 @@ type EarningsChartProps = {
   year: number;
 };
 
+const SERIES = ['paidOutAmount', 'upcomingAmount', 'packNetAmount'] as const;
+
 export function EarningsChart({ data, currency, year }: EarningsChartProps) {
+  const t = useTranslations('earnings.activity');
+  const locale = getIntlLocale(useLocale());
+
+  const chartConfig = useMemo(
+    () =>
+      ({
+        paidOutAmount: { label: t('chartInBank'), color: '#16a34a' },
+        upcomingAmount: { label: t('chartComing'), color: '#86efac' },
+        packNetAmount: { label: t('chartPacks'), color: '#a78bfa' },
+      }) satisfies ChartConfig,
+    [t],
+  );
+
+  const chartData = useMemo(() => {
+    const monthFormatter = new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' });
+    return data.map((item) => ({
+      ...item,
+      label: monthFormatter.format(new Date(Date.UTC(year, item.month - 1, 1))),
+    }));
+  }, [data, locale, year]);
+
   const hasData = data.some((item) => item.netAmount > 0);
 
   if (!hasData) {
     return (
       <div className="flex h-[280px] items-center justify-center text-sm text-muted-foreground">
-        No earnings recorded for this year yet.
+        {t('chartEmpty')}
       </div>
     );
   }
 
-  const currencySymbol = currency === 'EUR' ? '€' : currency;
-
-  const chartData = data.map((item) => ({
-    ...item,
-    upcomingAmount: Math.max(item.netAmount - item.paidOutAmount, 0),
-  }));
+  const axisFormatter = new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    maximumFractionDigits: 0,
+  });
 
   return (
     <ChartContainer config={chartConfig} className="h-[280px] w-full">
@@ -57,42 +72,32 @@ export function EarningsChart({ data, currency, year }: EarningsChartProps) {
           tickLine={false}
           axisLine={false}
           fontSize={11}
-          width={52}
-          tickFormatter={(value: number) =>
-            value > 0 ? `${currencySymbol}${(value / 100).toFixed(0)}` : ''
-          }
+          width={56}
+          tickFormatter={(value: number) => (value > 0 ? axisFormatter.format(value / 100) : '')}
         />
         <ChartTooltip
           content={
             <ChartTooltipContent
               className="min-w-[180px]"
               labelFormatter={(label) => `${label} ${year}`}
-              formatter={(value, name) => {
-                const amount = Number(value) / 100;
-                const displayLabel = name === 'paidOutAmount' ? 'Paid' : 'Upcoming';
-                return [
-                  <span key={String(name)} className="tabular-nums">
-                    {currencySymbol}
-                    {amount.toFixed(2)}
-                  </span>,
-                  displayLabel,
-                ];
-              }}
+              formatter={(value, name) => [
+                <span key={String(name)} className="tabular-nums">
+                  {formatCurrency(Number(value), currency, locale)}
+                </span>,
+                chartConfig[name as (typeof SERIES)[number]]?.label ?? String(name),
+              ]}
             />
           }
         />
-        <Bar
-          dataKey="paidOutAmount"
-          stackId="earnings"
-          fill="var(--color-paidOutAmount)"
-          radius={[0, 0, 0, 0]}
-        />
-        <Bar
-          dataKey="upcomingAmount"
-          stackId="earnings"
-          fill="var(--color-upcomingAmount)"
-          radius={[4, 4, 0, 0]}
-        />
+        {SERIES.map((series, index) => (
+          <Bar
+            key={series}
+            dataKey={series}
+            stackId="earnings"
+            fill={`var(--color-${series})`}
+            radius={index === SERIES.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]}
+          />
+        ))}
       </BarChart>
     </ChartContainer>
   );

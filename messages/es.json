@@ -983,5 +983,175 @@
         "tryAgain": "Intentar Nuevamente"
       }
     }
+  },
+  "earnings": {
+    "title": "Ganancias",
+    "links": {
+      "payoutSetup": "Ajustes de pago",
+      "bookings": "Reservas",
+      "howYouGetPaid": "Cómo cobras"
+    },
+    "filters": {
+      "year": "Año",
+      "allMonths": "Todos los meses",
+      "yearLabel": "Elegir el año",
+      "monthLabel": "Elegir el mes"
+    },
+    "stripeUnavailable": "No se pudo cargar la información de pagos de Stripe. Los importes vienen de tus reservas, pero pueden faltar algunas fechas de llegada al banco. Vuelve a intentarlo en unos minutos.",
+    "noStripeAccount": "Conecta tu cuenta de Stripe en Ajustes de pago para recibir pagos.",
+    "next": {
+      "title": "Próximo pago a tu banco",
+      "onTheWay": "En camino · llegará a tu banco antes del {date}",
+      "estimated": "Llegará a tu banco antes del {date}",
+      "sessions": "{count, plural, one {# sesión} other {# sesiones}}",
+      "more": "+{count} más",
+      "other": "+ {amount} de packs y otro saldo",
+      "toAccount": "A tu cuenta bancaria terminada en {last4}",
+      "none": "Ahora mismo no hay ningún pago en camino a tu banco.",
+      "noneHint": "Cuando un cliente reserva y paga, la sesión aparece aquí con la fecha en que el dinero llega a tu banco.",
+      "estimateNote": "Estimación según el calendario de pagos. Stripe confirma la fecha exacta cuando se envía el pago."
+    },
+    "period": {
+      "earned": "Ganado en {period}",
+      "counts": "{sessions, plural, one {# sesión} other {# sesiones}} · {packs, plural, one {# pack} other {# packs}} · {clients, plural, one {# cliente} other {# clientes}}",
+      "clientPaid": "Los clientes pagaron {gross} · Comisión de Eleva ({percent}%) {fee}",
+      "addsUp": "Los cuatro importes de arriba suman {total}."
+    },
+    "buckets": {
+      "waiting": {
+        "title": "Pendiente de envío",
+        "description": "Los clientes ya pagaron. Se envía a tu banco el día después de cada sesión."
+      },
+      "onTheWay": {
+        "title": "En camino a tu banco",
+        "description": "Pago enviado. Suele llegar en 1–2 días hábiles."
+      },
+      "inBank": {
+        "title": "En tu banco",
+        "description": "Ya llegó a tu cuenta bancaria."
+      },
+      "packs": {
+        "title": "Venta de packs",
+        "description": "Pagados por adelantado. Se envían a tu banco junto con tus pagos."
+      }
+    },
+    "notCounted": {
+      "title": "No incluido arriba:",
+      "awaiting": "{amount} a la espera de que los clientes paguen la referencia Multibanco",
+      "refunded": "{amount} reembolsados",
+      "issue": "{amount} requieren atención (pago fallido, envío fallido o disputa)"
+    },
+    "tabs": {
+      "comingUp": "Próximos",
+      "paid": "Pagado a tu banco",
+      "activity": "Toda la actividad",
+      "clients": "Clientes"
+    },
+    "comingUp": {
+      "title": "Próximos",
+      "description": "Sesiones cuyo dinero aún no ha llegado a tu banco, de la más próxima a la más lejana.",
+      "empty": "Nada próximo. Las nuevas reservas pagadas aparecerán aquí.",
+      "session": "Sesión {date}",
+      "breakdown": "El cliente pagó {gross} · Comisión de Eleva {fee}",
+      "bankBy": "En tu banco antes del {date}",
+      "arrives": "Llega a tu banco el {date}",
+      "awaiting": "A la espera de que el cliente pague la referencia Multibanco",
+      "noDate": "Fecha de llegada aún no disponible"
+    },
+    "paid": {
+      "title": "Pagos a tu banco",
+      "description": "Cada pago a tu banco en {period}, con las sesiones que incluye.",
+      "empty": "No hay pagos a tu banco en {period}.",
+      "unavailable": "El historial de pagos viene de Stripe y no está disponible ahora mismo.",
+      "arrived": "Llegó el {date}",
+      "arrives": "Llega el {date}",
+      "failed": "Falló. El dinero volvió a tu saldo de Stripe y se enviará de nuevo.",
+      "other": "Packs y otro saldo",
+      "reference": "Referencia de Stripe {id}",
+      "status": {
+        "paid": "En tu banco",
+        "in_transit": "En camino",
+        "pending": "En camino",
+        "failed": "Fallido"
+      }
+    },
+    "status": {
+      "awaiting_payment": "Pendiente de pago",
+      "scheduled": "Esperando la sesión",
+      "available": "Listo para enviar",
+      "on_the_way": "En camino",
+      "paid_out": "En tu banco",
+      "refunded": "Reembolsado",
+      "issue": "Requiere atención",
+      "sale": "Venta de pack"
+    },
+    "types": {
+      "session": "Sesión",
+      "pack": "Pack",
+      "defaultService": "Sesión",
+      "defaultPack": "Pack de sesiones",
+      "client": "Cliente"
+    },
+    "activity": {
+      "chartTitle": "Ganancias mensuales en {year}",
+      "chartDescription": "Por fecha de sesión: sesiones ya en tu banco, sesiones en camino y venta de packs.",
+      "chartEmpty": "Aún no hay ganancias registradas este año.",
+      "chartInBank": "En tu banco",
+      "chartComing": "En camino",
+      "chartPacks": "Venta de packs",
+      "ledgerTitle": "Toda la actividad",
+      "ledgerDescription": "Cada sesión y venta de pack en {period}: lo que pagó el cliente, lo que ganas y dónde está el dinero.",
+      "empty": "No hay ganancias en este periodo.",
+      "columns": {
+        "date": "Fecha",
+        "description": "Cliente y servicio",
+        "clientPaid": "El cliente pagó",
+        "youEarn": "Ganas",
+        "status": "Estado"
+      },
+      "booked": "Reservado el {date}",
+      "purchased": "Comprado el {date}",
+      "inBankOn": "En tu banco el {date}",
+      "bankBy": "En tu banco antes del {date}",
+      "fee": "Comisión de Eleva {fee}",
+      "stripeTitle": "Saldo y pagos de Stripe",
+      "stripeDescription": "Datos en tiempo real de tu cuenta de Stripe."
+    },
+    "clients": {
+      "title": "Clientes en {period}",
+      "description": "Quién te pagó más, entre sesiones y venta de packs.",
+      "empty": "No hay ganancias de clientes en este periodo.",
+      "columns": {
+        "client": "Cliente",
+        "items": "Elementos",
+        "clientPaid": "El cliente pagó",
+        "youEarn": "Ganas"
+      },
+      "noEmail": "Sin email",
+      "itemsTooltip": "{sessions, plural, one {# sesión} other {# sesiones}}, {packs, plural, one {# pack} other {# packs}}"
+    },
+    "howItWorks": {
+      "title": "Cómo cobras",
+      "steps": {
+        "pay": {
+          "title": "El cliente paga",
+          "description": "Los pagos con tarjeta se cobran al reservar. Los pagos Multibanco cuentan cuando el cliente paga la referencia."
+        },
+        "fee": {
+          "title": "Eleva se queda con el {percent}%",
+          "description": "La comisión de servicio se descuenta automáticamente. El {expertPercent}% restante va directamente a tu saldo de Stripe."
+        },
+        "release": {
+          "title": "Se envía el día después de la sesión",
+          "description": "Cuando la sesión terminó hace al menos 24 horas, el dinero se envía a tu banco. Un pago hecho justo antes de la sesión necesita primero unos {days} días para estar disponible en Stripe."
+        },
+        "bank": {
+          "title": "En tu banco 1–2 días hábiles después",
+          "description": "El plazo normal de una transferencia bancaria. Stripe indica la fecha exacta en cuanto se envía el pago."
+        }
+      },
+      "packs": "Packs: el cliente paga el pack completo por adelantado. Ese dinero (menos el {percent}%) va a tu banco con tu próximo pago, así que las sesiones reservadas con un código de pack no muestran un pago nuevo.",
+      "refunds": "Si una sesión se reembolsa, su importe se descuenta de tus ganancias."
+    }
   }
 }

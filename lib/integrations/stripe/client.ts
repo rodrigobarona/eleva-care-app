@@ -467,12 +467,24 @@ export async function getConnectAccountBalance(accountId: string) {
   }
 }
 
-export async function getConnectAccountPayouts(accountId: string) {
+/** Maximum payouts read for one account (the earnings page needs about one per session). */
+const MAX_CONNECT_PAYOUTS = 500;
+
+/**
+ * Payouts of a Connect account, newest first, created since `createdSince`
+ * (all pages, up to MAX_CONNECT_PAYOUTS).
+ */
+export async function getConnectAccountPayouts(
+  accountId: string,
+  { createdSince }: { createdSince: Date },
+): Promise<Stripe.Payout[]> {
   try {
-    const payouts = await stripe.payouts.list({
-      stripeAccount: accountId,
-    });
-    return payouts;
+    return await stripe.payouts
+      .list(
+        { limit: 100, created: { gte: Math.floor(createdSince.getTime() / 1000) } },
+        { stripeAccount: accountId },
+      )
+      .autoPagingToArray({ limit: MAX_CONNECT_PAYOUTS });
   } catch (error) {
     console.error('Error fetching Connect account payouts:', error);
     throw error;
