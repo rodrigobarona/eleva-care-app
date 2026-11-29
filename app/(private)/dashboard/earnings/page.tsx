@@ -111,7 +111,8 @@ export default async function EarningsPage({
   const feePercent = Math.round(STRIPE_CONFIG.PLATFORM_FEE_PERCENTAGE * 100);
   const clearingDays = getMinimumPayoutDelay(DEFAULT_COUNTRY);
   const sectionProps = { t, fmt };
-  const stripeAvailable = Boolean(data.connectAccountId) && !data.stripeUnavailable;
+  const hasStripeAccount = Boolean(data.connectAccountId);
+  const stripeAvailable = hasStripeAccount && !data.stripeUnavailable;
 
   return (
     <div className="container max-w-5xl space-y-6 py-8">
@@ -180,6 +181,7 @@ export default async function EarningsPage({
             payouts={data.payoutHistory}
             recordsById={data.recordsById}
             periodLabel={periodLabel}
+            hasStripeAccount={hasStripeAccount}
             stripeAvailable={stripeAvailable}
             userId={userId}
             {...sectionProps}

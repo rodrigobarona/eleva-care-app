@@ -12,6 +12,11 @@ import { useLocale, useTranslations } from 'next-intl';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMemo, useTransition } from 'react';
 
+/** "janeiro" → "Janeiro" (some languages write month names in lowercase). */
+function capitalizeFirst(value: string) {
+  return value.charAt(0).toLocaleUpperCase() + value.slice(1);
+}
+
 type EarningsFiltersProps = {
   selectedYear: number;
   selectedMonth: number | null;
@@ -36,7 +41,7 @@ export function EarningsFilters({
     });
     return Array.from({ length: 12 }, (_, index) => ({
       value: String(index + 1),
-      label: formatter.format(new Date(Date.UTC(2024, index, 1))),
+      label: capitalizeFirst(formatter.format(new Date(Date.UTC(2024, index, 1)))),
     }));
   }, [locale]);
 
@@ -81,7 +86,7 @@ export function EarningsFilters({
         onValueChange={(value) => updateFilters('month', value)}
       >
         <SelectTrigger
-          className="h-8 w-[140px] text-xs capitalize"
+          className="h-8 w-[140px] text-xs"
           aria-label={t('monthLabel')}
           disabled={isPending}
         >
@@ -90,7 +95,7 @@ export function EarningsFilters({
         <SelectContent>
           <SelectItem value="all">{t('allMonths')}</SelectItem>
           {months.map((month) => (
-            <SelectItem key={month.value} value={month.value} className="capitalize">
+            <SelectItem key={month.value} value={month.value}>
               {month.label}
             </SelectItem>
           ))}

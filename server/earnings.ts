@@ -111,6 +111,9 @@ export type EarningsRecord = {
   platformFeeAmount: number;
   paidAt: Date;
   activityDate: Date;
+  /** Calendar year/month (1–12) of `activityDate` in the expert's timezone. */
+  activityYear: number;
+  activityMonth: number;
   sessionStartTime: Date | null;
   sessionEndTime: Date | null;
   scheduledTransferTime: Date | null;
@@ -127,6 +130,8 @@ export type EarningsRecord = {
   bankDate: Date | null;
   bankDateIsEstimate: boolean;
   rawStatus: string;
+  /** Last change of the transfer row (when a payout was created, for PAID_OUT). */
+  statusUpdatedAt: Date | null;
   customerPaymentStatus: MeetingPaymentStatus;
   statusGroup: EarningsStatusGroup;
   statusLabel: string;
@@ -290,6 +295,31 @@ function normalizeCurrency(currency: string | null | undefined) {
   return (currency || 'eur').toUpperCase();
 }
 
+const yearMonthFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Calendar year and month (1–12) of a moment in a timezone. */
+export function yearMonthIn(date: Date, timeZone: string): { year: number; month: number } {
+  let formatter = yearMonthFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'numeric' });
+    yearMonthFormatters.set(timeZone, formatter);
+  }
+  const parts = formatter.formatToParts(date);
+  return {
+    year: Number(parts.find((part) => part.type === 'year')?.value),
+    month: Number(parts.find((part) => part.type === 'month')?.value),
+  };
+}
+
+function isValidTimeZone(timeZone: string) {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function getEarningsStatusGroup(
   transferStatus: PaymentTransferStatus,
   customerPaymentStatus: MeetingPaymentStatus,
@@ -349,13 +379,19 @@ export function getEarningsStatusLabel(statusGroup: EarningsStatusGroup) {
   }
 }
 
+function activityPeriod(date: Date, timeZone: string) {
+  const { year, month } = yearMonthIn(date, timeZone);
+  return { activityYear: year, activityMonth: month };
+}
+
 export function buildEarningsRecords(
   transfers: PaymentTransferRecord[],
   meetingsByPaymentIntentId: Map<string, MeetingRecord>,
   {
     eventsById = new Map(),
     now = new Date(),
-  }: { eventsById?: Map<string, EarningsEventInfo>; now?: Date } = {},
+    timeZone = 'UTC',
+  }: { eventsById?: Map<string, EarningsEventInfo>; now?: Date; timeZone?: string } = {},
 ): EarningsRecord[] {
   return transfers.map((transfer) => {
     const meeting = meetingsByPaymentIntentId.get(transfer.paymentIntentId);
@@ -377,9 +413,16 @@ export function buildEarningsRecords(
           (event?.durationInMinutes ?? DEFAULT_SESSION_MINUTES) * 60 * 1000,
       );
 
+    // The transfer job never releases a row that still needs an admin's
+    // approval, so no bank date can be promised for it yet.
+    const awaitingApproval =
+      statusGroup === 'scheduled' &&
+      Boolean(transfer.requiresApproval) &&
+      transfer.status !== PAYMENT_TRANSFER_STATUS_APPROVED;
+
     let bankDate: Date | null = null;
     let bankDateIsEstimate = false;
-    if (statusGroup === 'scheduled' || statusGroup === 'available') {
+    if ((statusGroup === 'scheduled' && !awaitingApproval) || statusGroup === 'available') {
       bankDate = estimatePayout({
         released: statusGroup === 'available',
         scheduledTransferTime: transfer.scheduledTransferTime,
@@ -406,17 +449,21 @@ export function buildEarningsRecords(
       platformFeeAmount: resolvedAmounts.platformFeeAmount,
       paidAt: transfer.created,
       activityDate: sessionStartTime,
+      ...activityPeriod(sessionStartTime, timeZone),
       sessionStartTime,
       sessionEndTime,
       scheduledTransferTime: transfer.scheduledTransferTime,
       customerName: meeting?.guestName ?? transfer.guestName ?? 'Client',
       customerEmail: meeting?.guestEmail ?? transfer.guestEmail ?? '',
-      serviceName: event?.name ?? transfer.serviceName ?? null,
+      // The name saved at checkout is what the client bought; the current
+      // event name only fills rows saved without one.
+      serviceName: transfer.serviceName || event?.name || null,
       sourceLabel: 'Session',
       payoutId: transfer.payoutId ?? meeting?.stripePayoutId ?? null,
       bankDate,
       bankDateIsEstimate,
       rawStatus: transfer.status,
+      statusUpdatedAt: transfer.updated ?? null,
       customerPaymentStatus,
       statusGroup,
       statusLabel: getEarningsStatusLabel(statusGroup),
@@ -424,7 +471,10 @@ export function buildEarningsRecords(
   });
 }
 
-export function buildPackEarningsRecords(purchases: PackPurchaseRecord[]): EarningsRecord[] {
+export function buildPackEarningsRecords(
+  purchases: PackPurchaseRecord[],
+  { timeZone = 'UTC' }: { timeZone?: string } = {},
+): EarningsRecord[] {
   return purchases.map((purchase) => {
     const grossAmount = purchase.grossAmount ?? purchase.packPrice;
     const platformFeeAmount =
@@ -447,6 +497,7 @@ export function buildPackEarningsRecords(purchases: PackPurchaseRecord[]): Earni
       platformFeeAmount,
       paidAt: purchase.createdAt,
       activityDate,
+      ...activityPeriod(activityDate, timeZone),
       sessionStartTime: null,
       sessionEndTime: null,
       scheduledTransferTime: null,
@@ -458,6 +509,7 @@ export function buildPackEarningsRecords(purchases: PackPurchaseRecord[]): Earni
       bankDate: null,
       bankDateIsEstimate: false,
       rawStatus: purchase.status,
+      statusUpdatedAt: null,
       customerPaymentStatus: null,
       statusGroup: 'sale',
       statusLabel: getEarningsStatusLabel('sale'),
@@ -494,6 +546,36 @@ export function applyPayoutStatuses(
       statusLabel: getEarningsStatusLabel(statusGroup),
       bankDate: statusGroup === 'issue' ? null : arrival,
       bankDateIsEstimate: false,
+    };
+  });
+}
+
+/** A payout normally reaches the bank well within this many days. */
+const PAYOUT_ARRIVAL_DAYS = 7;
+
+/**
+ * Without live Stripe data: the payout job marks a session PAID_OUT when it
+ * sends the payout, and the payout.paid webhook stores the arrival date. A
+ * recent payout without that date hasn't reached the bank yet.
+ */
+export function applyDatabasePayoutStatuses(
+  records: EarningsRecord[],
+  now: Date,
+): EarningsRecord[] {
+  const cutoff = now.getTime() - PAYOUT_ARRIVAL_DAYS * DAY_MS;
+  return records.map((record) => {
+    if (
+      record.statusGroup !== 'paid_out' ||
+      record.bankDate ||
+      !record.statusUpdatedAt ||
+      record.statusUpdatedAt.getTime() < cutoff
+    ) {
+      return record;
+    }
+    return {
+      ...record,
+      statusGroup: 'on_the_way',
+      statusLabel: getEarningsStatusLabel('on_the_way'),
     };
   });
 }
@@ -622,11 +704,11 @@ export function buildMonthlySeries(
   }));
 
   for (const record of records) {
-    if (record.activityDate.getUTCFullYear() !== year || !isCountedAsEarnings(record)) {
+    if (record.activityYear !== year || !isCountedAsEarnings(record)) {
       continue;
     }
 
-    const month = months[record.activityDate.getUTCMonth()];
+    const month = months[record.activityMonth - 1];
     month.grossAmount += record.grossAmount;
     month.netAmount += record.netAmount;
 
@@ -746,6 +828,25 @@ export function buildNextPayment(
     };
   }
 
+  // Without live payouts: sessions already sent (most recently first).
+  const sent = records
+    .filter((record) => record.statusGroup === 'on_the_way')
+    .toSorted(
+      (left, right) =>
+        (right.statusUpdatedAt?.getTime() ?? 0) - (left.statusUpdatedAt?.getTime() ?? 0),
+    );
+  if (sent[0]) {
+    const group = sent.filter((record) => record.payoutId === sent[0].payoutId);
+    return {
+      kind: 'on_the_way',
+      amount: group.reduce((sum, record) => sum + record.netAmount, 0),
+      currency: sent[0].currency,
+      bankBy: sent[0].bankDate?.toISOString() ?? null,
+      recordIds: group.map((record) => record.id),
+      otherAmount: 0,
+    };
+  }
+
   const waiting = records
     .filter(
       (record) =>
@@ -827,7 +928,7 @@ function filterRecordsForPeriod(records: EarningsRecord[], month: number | null)
     return records;
   }
 
-  return records.filter((record) => record.activityDate.getUTCMonth() + 1 === month);
+  return records.filter((record) => record.activityMonth === month);
 }
 
 async function getPackPurchasesForExpert({
@@ -891,6 +992,60 @@ function toPayoutSnapshot(payout: {
   };
 }
 
+const MEETING_COLUMNS = {
+  stripePaymentIntentId: true,
+  stripePaymentStatus: true,
+  stripeAmount: true,
+  stripeApplicationFeeAmount: true,
+  stripePayoutId: true,
+  stripePayoutPaidAt: true,
+  startTime: true,
+  endTime: true,
+  guestName: true,
+  guestEmail: true,
+  eventId: true,
+} as const;
+
+/** Days before a period whose payouts may still arrive inside it. */
+const PAYOUT_LEAD_DAYS = 7;
+/** Days after a period during which its sessions are paid out. */
+const PAYOUT_TRAIL_DAYS = 14;
+
+/**
+ * Lists the payouts the page needs, in bounded windows so a long history
+ * never pushes the selected period out: the period itself (with the payouts
+ * of its sessions, created shortly after) and the last weeks (payouts that
+ * may still be in transit).
+ */
+async function listRelevantPayouts(
+  accountId: string,
+  { periodStart, periodEnd, now }: { periodStart: Date; periodEnd: Date; now: Date },
+) {
+  const periodWindow = {
+    createdSince: new Date(periodStart.getTime() - PAYOUT_LEAD_DAYS * DAY_MS),
+    createdBefore: new Date(
+      Math.min(periodEnd.getTime() + PAYOUT_TRAIL_DAYS * DAY_MS, now.getTime()),
+    ),
+  };
+  const recentWindow = {
+    createdSince: new Date(now.getTime() - RECENT_PAYOUT_LOOKBACK_DAYS * DAY_MS),
+    createdBefore: now,
+  };
+
+  const windows =
+    periodWindow.createdBefore.getTime() >= recentWindow.createdSince.getTime()
+      ? [{ createdSince: periodWindow.createdSince, createdBefore: now }]
+      : [periodWindow, recentWindow];
+  const lists = await Promise.all(
+    windows
+      .filter((window) => window.createdSince < window.createdBefore)
+      .map((window) => getConnectAccountPayouts(accountId, window)),
+  );
+
+  const byId = new Map(lists.flat().map((payout) => [payout.id, payout]));
+  return [...byId.values()].toSorted((left, right) => right.created - left.created);
+}
+
 export async function getExpertEarningsDashboardData({
   clerkUserId,
   year,
@@ -902,18 +1057,19 @@ export async function getExpertEarningsDashboardData({
   year: number;
   month: number | null;
   /**
-   * Fetch the live Stripe balance and payouts (2 Stripe API calls).
+   * Fetch the live Stripe balance and payouts.
    * Pass false when only the DB-derived summaries are needed, e.g. the
    * dashboard home preview card; payout data then comes from the database.
    */
   includeStripe?: boolean;
   now?: Date;
 }): Promise<ExpertEarningsDashboardData> {
-  const startDate = new Date(Date.UTC(year, 0, 1));
-  const endDate = new Date(Date.UTC(year + 1, 0, 1));
+  // Periods are calendar months in the expert's timezone; the database
+  // window is a day wider on each side and records are filtered after.
+  const queryStart = new Date(Date.UTC(year, 0, 1) - DAY_MS);
+  const queryEnd = new Date(Date.UTC(year + 1, 0, 1) + DAY_MS);
   const recentPayoutCutoff = new Date(now.getTime() - RECENT_PAYOUT_LOOKBACK_DAYS * DAY_MS);
 
-  // Independent lookups run in parallel; meetings/events depend on the transfers.
   const [user, schedule, transfers, packPurchases] = await Promise.all([
     db.query.UserTable.findFirst({
       where: eq(UserTable.clerkUserId, clerkUserId),
@@ -933,8 +1089,8 @@ export async function getExpertEarningsDashboardData({
         eq(PaymentTransferTable.expertClerkUserId, clerkUserId),
         or(
           and(
-            gte(PaymentTransferTable.sessionStartTime, startDate),
-            lt(PaymentTransferTable.sessionStartTime, endDate),
+            gte(PaymentTransferTable.sessionStartTime, queryStart),
+            lt(PaymentTransferTable.sessionStartTime, queryEnd),
           ),
           and(
             inArray(PaymentTransferTable.status, NOT_PAID_OUT_STATUSES),
@@ -950,33 +1106,72 @@ export async function getExpertEarningsDashboardData({
     }),
     getPackPurchasesForExpert({
       clerkUserId,
-      startDate,
-      endDate,
+      startDate: queryStart,
+      endDate: queryEnd,
     }),
   ]);
 
-  const paymentIntentIds = transfers
+  let timezone = schedule?.timezone || DEFAULT_TIMEZONE;
+  if (!isValidTimeZone(timezone)) {
+    console.error(
+      `Invalid schedule timezone "${timezone}" for ${clerkUserId}; using ${DEFAULT_TIMEZONE}`,
+    );
+    timezone = DEFAULT_TIMEZONE;
+  }
+
+  let balance: Awaited<ReturnType<typeof getConnectAccountBalance>> | null = null;
+  let payouts: StripePayoutSnapshot[] = [];
+  let stripeUnavailable = false;
+
+  if (includeStripe && user?.stripeConnectAccountId) {
+    const periodStart = new Date(Date.UTC(year, month ? month - 1 : 0, 1) - DAY_MS);
+    const periodEnd = new Date(
+      (month ? Date.UTC(year, month, 1) : Date.UTC(year + 1, 0, 1)) + DAY_MS,
+    );
+    try {
+      const [balanceResult, payoutList] = await Promise.all([
+        getConnectAccountBalance(user.stripeConnectAccountId),
+        listRelevantPayouts(user.stripeConnectAccountId, { periodStart, periodEnd, now }),
+      ]);
+      balance = balanceResult;
+      payouts = payoutList.map(toPayoutSnapshot);
+    } catch (error) {
+      // Shown on the page: database figures stay, live payout state is missing.
+      console.error('Failed to load Stripe payout data for the earnings page:', error);
+      stripeUnavailable = true;
+    }
+  }
+
+  // Sessions of listed payouts that fall outside the loaded range (e.g. a
+  // December session paid out in January), so every payout shows its sessions.
+  const loadedPayoutIds = new Set(transfers.map((transfer) => transfer.payoutId).filter(Boolean));
+  const missingPayoutIds = payouts
+    .map((payout) => payout.id)
+    .filter((payoutId) => !loadedPayoutIds.has(payoutId));
+  const extraTransfers = missingPayoutIds.length
+    ? await db.query.PaymentTransferTable.findMany({
+        where: and(
+          eq(PaymentTransferTable.expertClerkUserId, clerkUserId),
+          inArray(PaymentTransferTable.payoutId, missingPayoutIds),
+        ),
+      })
+    : [];
+  const loadedTransferIds = new Set(transfers.map((transfer) => transfer.id));
+  const allTransfers = [
+    ...transfers,
+    ...extraTransfers.filter((transfer) => !loadedTransferIds.has(transfer.id)),
+  ];
+
+  const paymentIntentIds = allTransfers
     .map((transfer) => transfer.paymentIntentId)
     .filter((paymentIntentId): paymentIntentId is string => Boolean(paymentIntentId));
-  const eventIds = [...new Set(transfers.map((transfer) => transfer.eventId))];
+  const eventIds = [...new Set(allTransfers.map((transfer) => transfer.eventId))];
 
   const [meetings, events] = await Promise.all([
     paymentIntentIds.length
       ? db.query.MeetingTable.findMany({
           where: inArray(MeetingTable.stripePaymentIntentId, paymentIntentIds),
-          columns: {
-            stripePaymentIntentId: true,
-            stripePaymentStatus: true,
-            stripeAmount: true,
-            stripeApplicationFeeAmount: true,
-            stripePayoutId: true,
-            stripePayoutPaidAt: true,
-            startTime: true,
-            endTime: true,
-            guestName: true,
-            guestEmail: true,
-            eventId: true,
-          },
+          columns: MEETING_COLUMNS,
         })
       : Promise.resolve([]),
     eventIds.length
@@ -999,58 +1194,38 @@ export async function getExpertEarningsDashboardData({
     ]),
   );
 
-  const baseSessionRecords = buildEarningsRecords(transfers, meetingsByPaymentIntentId, {
+  const baseSessionRecords = buildEarningsRecords(allTransfers, meetingsByPaymentIntentId, {
     eventsById,
     now,
+    timeZone: timezone,
   });
-  const packRecords = buildPackEarningsRecords(packPurchases);
-  const recordCurrencySource = [...baseSessionRecords, ...packRecords].filter((record) =>
-    isInPeriod(record.activityDate, year, null),
-  );
-
-  let stripeBalance: StripeBalanceSummary | null = null;
-  let payouts: StripePayoutSnapshot[] = [];
-  let stripeUnavailable = false;
-
-  if (includeStripe && user?.stripeConnectAccountId) {
-    try {
-      // Payouts for this year's sessions are created after the sessions, so
-      // listing from the start of the year (or the last weeks, for payouts
-      // still in transit) covers every payout the page links to.
-      const payoutsSince = new Date(Math.min(startDate.getTime(), recentPayoutCutoff.getTime()));
-      const [balance, payoutList] = await Promise.all([
-        getConnectAccountBalance(user.stripeConnectAccountId),
-        getConnectAccountPayouts(user.stripeConnectAccountId, { createdSince: payoutsSince }),
-      ]);
-
-      const availableByCurrency = aggregateBalanceAmounts(balance.available);
-      const pendingByCurrency = aggregateBalanceAmounts(balance.pending);
-      const instantAvailableByCurrency = balance.instant_available
-        ? aggregateBalanceAmounts(balance.instant_available)
-        : {};
-      const primaryCurrency = getPrimaryCurrency(recordCurrencySource, availableByCurrency);
-
-      stripeBalance = {
-        currency: primaryCurrency,
-        availableAmount: availableByCurrency[primaryCurrency] ?? 0,
-        pendingAmount: pendingByCurrency[primaryCurrency] ?? 0,
-        instantAvailableAmount: instantAvailableByCurrency[primaryCurrency] ?? 0,
-      };
-      payouts = payoutList.map(toPayoutSnapshot);
-    } catch (error) {
-      // Shown on the page: database figures stay, live payout state is missing.
-      console.error('Failed to load Stripe payout data for the earnings page:', error);
-      stripeUnavailable = true;
-    }
-  }
-
-  const sessionRecords = applyPayoutStatuses(baseSessionRecords, payouts);
+  const payoutsAreLive = Boolean(balance);
+  const sessionRecords = payoutsAreLive
+    ? applyPayoutStatuses(baseSessionRecords, payouts)
+    : applyDatabasePayoutStatuses(baseSessionRecords, now);
+  const packRecords = buildPackEarningsRecords(packPurchases, { timeZone: timezone });
   const allRecords = [...sessionRecords, ...packRecords];
-  const yearRecords = allRecords.filter((record) => isInPeriod(record.activityDate, year, null));
+  const yearRecords = allRecords.filter((record) => record.activityYear === year);
   const periodRecords = filterRecordsForPeriod(yearRecords, month);
   const upcomingRecords = buildUpcomingRecords(sessionRecords);
   const nextPayment = buildNextPayment(payouts, sessionRecords);
   const payoutHistory = buildPayoutHistory(payouts, sessionRecords, { year, month });
+
+  let stripeBalance: StripeBalanceSummary | null = null;
+  if (balance) {
+    const availableByCurrency = aggregateBalanceAmounts(balance.available);
+    const pendingByCurrency = aggregateBalanceAmounts(balance.pending);
+    const instantAvailableByCurrency = balance.instant_available
+      ? aggregateBalanceAmounts(balance.instant_available)
+      : {};
+    const primaryCurrency = getPrimaryCurrency(yearRecords, availableByCurrency);
+    stripeBalance = {
+      currency: primaryCurrency,
+      availableAmount: availableByCurrency[primaryCurrency] ?? 0,
+      pendingAmount: pendingByCurrency[primaryCurrency] ?? 0,
+      instantAvailableAmount: instantAvailableByCurrency[primaryCurrency] ?? 0,
+    };
+  }
 
   const referencedIds = new Set([
     ...(nextPayment?.recordIds ?? []),
@@ -1069,7 +1244,7 @@ export async function getExpertEarningsDashboardData({
     },
     connectAccountId: user?.stripeConnectAccountId ?? null,
     bankAccountLast4: user?.stripeBankAccountLast4 ?? null,
-    timezone: schedule?.timezone || DEFAULT_TIMEZONE,
+    timezone,
     yearSummary: buildEarningsSummary(yearRecords),
     periodSummary: buildEarningsSummary(periodRecords),
     monthlySeries: buildMonthlySeries(yearRecords, year),

@@ -1,4 +1,5 @@
 import {
+  applyDatabasePayoutStatuses,
   applyPayoutStatuses,
   buildCustomerBreakdown,
   buildEarningsRecords,
@@ -376,6 +377,7 @@ describe('expert earnings aggregation', () => {
       },
     );
 
+    // No name saved at checkout: the event's name fills it
     expect(record.serviceName).toBe('Physical therapy');
     // Released by the 08:00 UTC transfer job on Sat 5 Dec, paid out by the
     // 06:00 UTC payout job on Sun 6 Dec, in the bank 2 business days later.
@@ -505,6 +507,65 @@ describe('expert earnings aggregation', () => {
 
     expect(upcoming.map((record) => record.id)).toEqual(['soon', 'later', 'voucher']);
   });
+  it('keeps the service name saved at checkout when the event was renamed', () => {
+    const [record] = buildEarningsRecords(
+      [{ ...transfer(11, 'pi_named', 'PAID_OUT'), serviceName: 'Pelvic floor assessment' }] as any,
+      new Map() as any,
+      { eventsById: new Map([['event-x', { name: 'Initial consult', durationInMinutes: 60 }]]) },
+    );
+    expect(record.serviceName).toBe('Pelvic floor assessment');
+  });
+
+  it('promises no bank date for a transfer still waiting for admin approval', () => {
+    const [waiting, approved] = buildEarningsRecords(
+      [
+        { ...transfer(12, 'pi_a', 'PENDING'), requiresApproval: true },
+        { ...transfer(13, 'pi_b', 'APPROVED'), requiresApproval: true },
+      ] as any,
+      new Map() as any,
+      { now: new Date('2026-12-01T12:00:00.000Z') },
+    );
+    expect(waiting).toMatchObject({ statusGroup: 'scheduled', bankDate: null });
+    expect(approved.bankDate).not.toBeNull();
+  });
+
+  it('groups sessions by month in the expert timezone', () => {
+    // 00:30 on 1 July in Lisbon is still 30 June in UTC
+    const start = new Date('2026-06-30T23:30:00.000Z');
+    const [record] = buildEarningsRecords(
+      [{ ...transfer(14, 'pi_tz', 'PAID_OUT'), sessionStartTime: start }] as any,
+      new Map() as any,
+      { timeZone: 'Europe/Lisbon' },
+    );
+    expect(record).toMatchObject({ activityYear: 2026, activityMonth: 7 });
+    expect(buildMonthlySeries([record], 2026)[6].netAmount).toBe(6800);
+  });
+
+  it('without live Stripe data, a payout sent in the last days is on the way, not in the bank', () => {
+    const now = new Date('2026-12-01T12:00:00.000Z');
+    const [recent, old, arrived] = applyDatabasePayoutStatuses(
+      [
+        { ...base('recent'), statusUpdatedAt: new Date('2026-11-30T06:00:00.000Z') },
+        { ...base('old'), statusUpdatedAt: new Date('2026-10-01T06:00:00.000Z') },
+        {
+          ...base('arrived'),
+          statusUpdatedAt: new Date('2026-11-30T06:00:00.000Z'),
+          bankDate: new Date('2026-12-01T00:00:00.000Z'),
+        },
+      ],
+      now,
+    );
+    expect(recent.statusGroup).toBe('on_the_way');
+    expect(old.statusGroup).toBe('paid_out');
+    expect(arrived.statusGroup).toBe('paid_out');
+
+    expect(buildNextPayment([], [recent])).toMatchObject({
+      kind: 'on_the_way',
+      amount: 6800,
+      bankBy: null,
+      recordIds: ['recent'],
+    });
+  });
 });
 
 function transfer(id: number, paymentIntentId: string, status: string) {
@@ -523,6 +584,7 @@ function transfer(id: number, paymentIntentId: string, status: string) {
     status,
     transferId: null,
     payoutId: null,
+    requiresApproval: false,
     guestName: 'Client A',
     guestEmail: 'a@example.com',
     serviceName: 'Session',
@@ -562,6 +624,8 @@ function base(id: string): EarningsRecord {
     platformFeeAmount: 1200,
     paidAt: new Date('2026-11-01T00:00:00.000Z'),
     activityDate: new Date('2026-11-05T10:00:00.000Z'),
+    activityYear: 2026,
+    activityMonth: 11,
     sessionStartTime: new Date('2026-11-05T10:00:00.000Z'),
     sessionEndTime: new Date('2026-11-05T11:00:00.000Z'),
     scheduledTransferTime: new Date('2026-11-06T10:00:00.000Z'),
@@ -573,6 +637,7 @@ function base(id: string): EarningsRecord {
     bankDate: null,
     bankDateIsEstimate: false,
     rawStatus: 'PAID_OUT',
+    statusUpdatedAt: new Date('2026-11-07T06:00:00.000Z'),
     customerPaymentStatus: 'succeeded',
     statusGroup: 'paid_out',
     statusLabel: '',

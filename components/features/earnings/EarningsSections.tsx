@@ -271,6 +271,7 @@ export function PayoutHistory({
   payouts,
   recordsById,
   periodLabel,
+  hasStripeAccount,
   stripeAvailable,
   userId,
   t,
@@ -279,6 +280,7 @@ export function PayoutHistory({
   payouts: EarningsPayoutGroup[];
   recordsById: Record<string, EarningsRecord>;
   periodLabel: string;
+  hasStripeAccount: boolean;
   stripeAvailable: boolean;
   userId: string;
 }) {
@@ -289,7 +291,9 @@ export function PayoutHistory({
         <CardDescription>{t('paid.description', { period: periodLabel })}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {!stripeAvailable ? (
+        {!hasStripeAccount ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">{t('noStripeAccount')}</p>
+        ) : !stripeAvailable ? (
           <p className="py-6 text-center text-sm text-muted-foreground">{t('paid.unavailable')}</p>
         ) : payouts.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
