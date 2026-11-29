@@ -3,11 +3,11 @@
 import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { EventTable, PackPurchaseTable, SessionPackTable } from '@/drizzle/schema';
+import { getAuthorizedExpertId } from '@/lib/auth/roles.server';
 import { getServerStripe } from '@/lib/integrations/stripe';
 import { logAuditEvent } from '@/lib/utils/server/audit';
 import { packFormSchema } from '@/schema/packs';
 import { PACK_CREATED, PACK_DELETED, PACK_UPDATED } from '@/types/audit';
-import { auth } from '@clerk/nextjs/server';
 import { and, count, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
@@ -16,7 +16,8 @@ import type { z } from 'zod';
 export async function createPack(
   unsafeData: z.infer<typeof packFormSchema>,
 ): Promise<{ error: boolean; message?: string } | undefined> {
-  const { userId } = await auth();
+  // Expert-only: actions are callable from any URL, so check the role here.
+  const userId = await getAuthorizedExpertId();
   const headersList = await headers();
   const ipAddress = headersList.get('x-forwarded-for') ?? 'Unknown';
   const userAgent = headersList.get('user-agent') ?? 'Unknown';
@@ -94,7 +95,8 @@ export async function updatePack(
   id: string,
   unsafeData: z.infer<typeof packFormSchema>,
 ): Promise<{ error: boolean; message?: string } | undefined> {
-  const { userId } = await auth();
+  // Expert-only: actions are callable from any URL, so check the role here.
+  const userId = await getAuthorizedExpertId();
   const headersList = await headers();
   const ipAddress = headersList.get('x-forwarded-for') ?? 'Unknown';
   const userAgent = headersList.get('user-agent') ?? 'Unknown';
@@ -152,7 +154,10 @@ export async function updatePack(
       expirationDays: data.expirationDays,
     };
 
-    if (oldPack.stripeProductId && (data.price !== oldPack.price || data.currency !== oldPack.currency)) {
+    if (
+      oldPack.stripeProductId &&
+      (data.price !== oldPack.price || data.currency !== oldPack.currency)
+    ) {
       const newPrice = await stripe.prices.create({
         product: oldPack.stripeProductId,
         unit_amount: data.price,
@@ -197,7 +202,8 @@ export async function updatePack(
 export async function deletePack(
   id: string,
 ): Promise<{ error: boolean; message?: string } | undefined> {
-  const { userId } = await auth();
+  // Expert-only: actions are callable from any URL, so check the role here.
+  const userId = await getAuthorizedExpertId();
   const headersList = await headers();
   const ipAddress = headersList.get('x-forwarded-for') ?? 'Unknown';
   const userAgent = headersList.get('user-agent') ?? 'Unknown';
@@ -277,7 +283,8 @@ export async function updatePackActiveState(
   id: string,
   isActive: boolean,
 ): Promise<{ error: boolean } | undefined> {
-  const { userId } = await auth();
+  // Expert-only: actions are callable from any URL, so check the role here.
+  const userId = await getAuthorizedExpertId();
 
   if (!userId) {
     return { error: true };

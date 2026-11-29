@@ -54,6 +54,37 @@ export function normalizeRoles(value: unknown): UserRole[] {
   return [ROLE_USER];
 }
 
+/** The expert roles (an admin is only an expert if they also hold one). */
+export const EXPERT_ROLE_NAMES = [ROLE_TOP_EXPERT, ROLE_COMMUNITY_EXPERT] as const;
+/** The admin roles. */
+export const ADMIN_ROLE_NAMES = [ROLE_ADMIN, ROLE_SUPERADMIN] as const;
+
+/** True when Clerk role metadata (string or array) holds any of `wanted`. */
+export function rolesInclude(value: unknown, wanted: readonly UserRole[]): boolean {
+  return normalizeRoles(value).some((role) => wanted.includes(role));
+}
+
+/** The one definition of "is an expert", from Clerk's `publicMetadata.role`. */
+export function isExpertRole(value: unknown): boolean {
+  return rolesInclude(value, EXPERT_ROLE_NAMES);
+}
+
+/** The one definition of "is an admin", from Clerk's `publicMetadata.role`. */
+export function isAdminRole(value: unknown): boolean {
+  return rolesInclude(value, ADMIN_ROLE_NAMES);
+}
+
+/** Every value is a known role (rejects typos and made-up roles). */
+export function isValidRoleList(value: unknown): value is UserRole[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (role) => typeof role === 'string' && (ALL_ROLES as readonly string[]).includes(role),
+    )
+  );
+}
+
 // Role priority for UI purposes
 export const ROLE_PRIORITY: Record<UserRole, number> = {
   [ROLE_SUPERADMIN]: 6,

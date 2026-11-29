@@ -3,7 +3,7 @@ import { GET, POST } from '@/app/api/webhooks/stripe-identity/route';
 import { db } from '@/drizzle/db';
 import { syncIdentityVerificationToConnect } from '@/lib/integrations/stripe';
 import { getIdentityVerificationStatus } from '@/lib/integrations/stripe/identity';
-import { markStepCompleteForUser } from '@/server/actions/expert-setup';
+import { markStepCompleteForUser } from '@/server/expert-setup-steps';
 import { NextRequest } from 'next/server';
 import Stripe from 'stripe';
 
@@ -31,7 +31,7 @@ jest.mock('@/lib/integrations/stripe/identity', () => ({
   getIdentityVerificationStatus: jest.fn(),
 }));
 
-jest.mock('@/server/actions/expert-setup', () => ({
+jest.mock('@/server/expert-setup-steps', () => ({
   markStepCompleteForUser: jest.fn().mockResolvedValue({ success: true }),
 }));
 

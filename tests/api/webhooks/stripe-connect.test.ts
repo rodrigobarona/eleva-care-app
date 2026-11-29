@@ -34,7 +34,7 @@ jest.mock('@/drizzle/db', () => ({
   },
 }));
 
-jest.mock('@/server/actions/expert-setup', () => ({
+jest.mock('@/server/expert-setup-steps', () => ({
   markStepCompleteForUser: jest.fn().mockResolvedValue({ success: true }),
 }));
 

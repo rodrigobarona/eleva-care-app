@@ -1,3 +1,4 @@
+import { isExpertRole } from '@/lib/auth/roles';
 import { auth, currentUser } from '@clerk/nextjs/server';
 import { redirect } from 'next/navigation';
 
@@ -16,18 +17,8 @@ export default async function SetupLayout({ children }: { children: React.ReactN
   const user = await currentUser();
   if (!user) return redirect('/sign-in');
 
-  // Check if user has an expert role
-  const userRoles = user.publicMetadata?.role;
-  let hasExpertRole = false;
-
-  if (Array.isArray(userRoles)) {
-    hasExpertRole = userRoles.some((role) => role === 'community_expert' || role === 'top_expert');
-  } else if (typeof userRoles === 'string') {
-    hasExpertRole = userRoles === 'community_expert' || userRoles === 'top_expert';
-  }
-
   // Only allow experts to access this page
-  if (!hasExpertRole) {
+  if (!isExpertRole(user.publicMetadata?.role)) {
     return redirect('/');
   }
 

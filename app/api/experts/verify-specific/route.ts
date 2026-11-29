@@ -1,5 +1,6 @@
+import { isAdminRole } from '@/lib/auth/roles';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
-import { verifyAndUpdateSpecificExpert } from '@/server/actions/experts';
+import { verifyAndUpdateSpecificExpert } from '@/server/expert-connect-verification';
 import { auth } from '@clerk/nextjs/server';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
@@ -20,7 +21,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    const isAdmin = user.publicMetadata?.role === 'admin';
+    // Roles are stored as a list (e.g. ["admin", "top_expert"]).
+    const isAdmin = isAdminRole(user.publicMetadata?.role);
 
     if (!isAdmin) {
       return NextResponse.json({ error: 'Only admins can verify other experts' }, { status: 403 });

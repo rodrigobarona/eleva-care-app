@@ -1,5 +1,6 @@
 import { db } from '@/drizzle/db';
 import { UserTable } from '@/drizzle/schema';
+import { isExpertRole } from '@/lib/auth/roles';
 import { invalidateUserCache } from '@/lib/cache/clerk-cache-utils';
 import {
   analyzeSessionSecurity,
@@ -13,7 +14,7 @@ import {
   getWorkflowFromClerkEvent,
   triggerNovuWorkflow,
 } from '@/lib/integrations/novu/utils';
-import { updateSetupStepForUser } from '@/server/actions/expert-setup';
+import { updateSetupStepForUser } from '@/server/expert-setup-steps';
 import { clerkClient, UserJSON, WebhookEvent } from '@clerk/nextjs/server';
 import { verifyWebhook } from '@clerk/nextjs/webhooks';
 import { eq } from 'drizzle-orm';
@@ -46,11 +47,7 @@ function hasVerifiedGoogleAccount(user: UserWithExternalAccounts): boolean {
  * @returns boolean indicating if the user has an expert role
  */
 function hasExpertRole(user: UserJSON): boolean {
-  const roles = Array.isArray(user.public_metadata?.role)
-    ? (user.public_metadata.role as string[])
-    : [user.public_metadata?.role as string];
-
-  return roles.some((role: string) => role === 'community_expert' || role === 'top_expert');
+  return isExpertRole(user.public_metadata?.role);
 }
 
 /**

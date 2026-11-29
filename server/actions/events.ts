@@ -3,13 +3,13 @@
 import { ENV_HELPERS } from '@/config/env';
 import { db } from '@/drizzle/db';
 import { EventTable, MeetingTable } from '@/drizzle/schema';
+import { getAuthorizedExpertId } from '@/lib/auth/roles.server';
 import { getServerStripe } from '@/lib/integrations/stripe';
 import { logAuditEvent } from '@/lib/utils/server/audit';
 import { createPrivateBookingToken } from '@/lib/utils/server/private-booking-token';
 import { eventFormSchema } from '@/schema/events';
 import { checkExpertSetupStatus, markStepComplete } from '@/server/actions/expert-setup';
 import { EVENT_CREATED, EVENT_DELETED, EVENT_UPDATED } from '@/types/audit';
-import { auth } from '@clerk/nextjs/server';
 import { checkBotId } from 'botid/server';
 import { and, count, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
@@ -86,7 +86,8 @@ export async function createEvent(
     };
   }
 
-  const { userId } = await auth();
+  // Expert-only: actions are callable from any URL, so check the role here.
+  const userId = await getAuthorizedExpertId();
   const headersList = await headers();
 
   const ipAddress = headersList.get('x-forwarded-for') ?? 'Unknown';
@@ -160,7 +161,8 @@ export async function updateEvent(
   id: string,
   unsafeData: z.infer<typeof eventFormSchema>,
 ): Promise<{ error: boolean } | undefined> {
-  const { userId } = await auth();
+  // Expert-only: actions are callable from any URL, so check the role here.
+  const userId = await getAuthorizedExpertId();
   const headersList = await headers();
 
   const ipAddress = headersList.get('x-forwarded-for') ?? 'Unknown';
@@ -264,7 +266,8 @@ export async function updateEvent(
  * }
  */
 export async function deleteEvent(id: string): Promise<{ error: boolean } | undefined> {
-  const { userId } = await auth();
+  // Expert-only: actions are callable from any URL, so check the role here.
+  const userId = await getAuthorizedExpertId();
   const headersList = await headers();
 
   const ipAddress = headersList.get('x-forwarded-for') ?? 'Unknown';
@@ -344,10 +347,17 @@ export async function deleteEvent(id: string): Promise<{ error: boolean } | unde
  * ]);
  */
 export async function updateEventOrder(updates: { id: string; order: number }[]) {
+  const userId = await getAuthorizedExpertId();
+  if (!userId) return { error: 'Not authorized' };
+
   try {
-    // Update each record individually since we can't use transactions
+    // Update each record individually since we can't use transactions.
+    // Only the caller's own events are touched.
     for (const { id, order } of updates) {
-      await db.update(EventTable).set({ order }).where(eq(EventTable.id, id));
+      await db
+        .update(EventTable)
+        .set({ order })
+        .where(and(eq(EventTable.id, id), eq(EventTable.clerkUserId, userId)));
     }
 
     // Revalidate the events page to reflect the new order
@@ -376,7 +386,8 @@ export async function updateEventActiveState(
   id: string,
   isActive: boolean,
 ): Promise<{ error: boolean } | undefined> {
-  const { userId } = await auth();
+  // Expert-only: actions are callable from any URL, so check the role here.
+  const userId = await getAuthorizedExpertId();
   const headersList = await headers();
 
   const ipAddress = headersList.get('x-forwarded-for') ?? 'Unknown';
@@ -437,10 +448,14 @@ export async function updateEventActiveState(
 }
 
 export async function getEventMeetingsCount(eventId: string): Promise<number> {
+  const userId = await getAuthorizedExpertId();
+  if (!userId) return 0;
+
+  // Only for the caller's own events.
   const result = await db
     .select({ count: count() })
     .from(MeetingTable)
-    .where(eq(MeetingTable.eventId, eventId));
+    .where(and(eq(MeetingTable.eventId, eventId), eq(MeetingTable.clerkUserId, userId)));
 
   return result[0]?.count ?? 0;
 }
@@ -482,7 +497,8 @@ const generatePrivateBookingLinkSchema = z.object({
 export async function generatePrivateBookingLink(
   input: z.infer<typeof generatePrivateBookingLinkSchema>,
 ): Promise<{ error: boolean; url?: string; message?: string }> {
-  const { userId } = await auth();
+  // Expert-only: actions are callable from any URL, so check the role here.
+  const userId = await getAuthorizedExpertId();
   if (!userId) {
     return { error: true, message: 'Not authenticated' };
   }

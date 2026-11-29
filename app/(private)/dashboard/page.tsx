@@ -2,7 +2,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { db } from '@/drizzle/db';
 import { ProfileTable } from '@/drizzle/schema';
-import { ROLE_COMMUNITY_EXPERT, ROLE_TOP_EXPERT } from '@/lib/auth/roles';
+import { isExpertRole } from '@/lib/auth/roles';
 import { formatCurrency } from '@/lib/utils/formatters';
 import { getExpertEarningsDashboardData } from '@/server/earnings';
 import { UserButton } from '@clerk/nextjs';
@@ -24,12 +24,7 @@ export default async function HomePage() {
   const firstName = user.firstName || 'there';
 
   // Check if user is an expert
-  const userRoles = Array.isArray(user.publicMetadata.role)
-    ? user.publicMetadata.role
-    : [user.publicMetadata.role];
-  const isExpert = userRoles.some(
-    (role) => role === ROLE_TOP_EXPERT || role === ROLE_COMMUNITY_EXPERT,
-  );
+  const isExpert = isExpertRole(user.publicMetadata.role);
 
   // Check if expert setup is completed (only for experts)
   const expertSetup = isExpert

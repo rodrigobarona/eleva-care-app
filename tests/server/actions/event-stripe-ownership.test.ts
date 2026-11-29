@@ -14,6 +14,10 @@ jest.mock('@/server/actions/expert-setup', () => ({
   markStepComplete: jest.fn(),
 }));
 jest.mock('next/cache', () => ({ revalidatePath: jest.fn() }));
+const mockGetAuthorizedExpertId = jest.fn<Promise<string | null>, []>();
+jest.mock('@/lib/auth/roles.server', () => ({
+  getAuthorizedExpertId: () => mockGetAuthorizedExpertId(),
+}));
 jest.mock('@/drizzle/db', () => ({ db: { insert: jest.fn() } }));
 
 const eventInput = {
@@ -29,6 +33,21 @@ describe('createEvent Stripe product ownership', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockGetAuthorizedExpertId.mockResolvedValue('user_123');
+  });
+
+  it('refuses a signed-in user who is not an expert', async () => {
+    mockGetAuthorizedExpertId.mockResolvedValue(null);
+
+    const result = await createEvent({
+      ...eventInput,
+      stripeProductId: 'prod_mine',
+      stripePriceId: 'price_mine',
+    } as Parameters<typeof createEvent>[0]);
+
+    expect(result).toMatchObject({ error: true });
+    expect(mockStripe.products.retrieve).not.toHaveBeenCalled();
+    expect(db.insert).not.toHaveBeenCalled();
   });
 
   it("refuses to attach another expert's Stripe product", async () => {

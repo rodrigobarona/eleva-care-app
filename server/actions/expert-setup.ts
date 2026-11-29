@@ -4,19 +4,19 @@ import { db } from '@/drizzle/db';
 import { ProfileTable, UserTable } from '@/drizzle/schema';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
 import { invalidateUserCache } from '@/lib/cache/clerk-cache-utils';
+import { fixInconsistentMetadata } from '@/server/expert-setup-fixes';
+import {
+  areAllStepsCompleted,
+  type ExpertSetupStep,
+  hasExpertRole,
+  updateSetupCompleteFlag,
+  updateSetupStepForUser,
+} from '@/server/expert-setup-steps';
 import { auth, clerkClient, currentUser } from '@clerk/nextjs/server';
 import { eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 
-import { fixInconsistentMetadata } from './fixes';
-
-export type ExpertSetupStep =
-  | 'profile'
-  | 'availability'
-  | 'events'
-  | 'identity'
-  | 'payment'
-  | 'google_account';
+export type { ExpertSetupStep } from '@/server/expert-setup-steps';
 
 // Action result type for consistent return patterns
 type ActionResult<T = void> = {
@@ -24,75 +24,6 @@ type ActionResult<T = void> = {
   error?: string;
   data?: T;
 };
-
-// Helper function to check if a user has an expert role
-function hasExpertRole(user: { publicMetadata?: Record<string, unknown> }): boolean {
-  const roles = Array.isArray(user.publicMetadata?.role)
-    ? (user.publicMetadata.role as string[])
-    : [user.publicMetadata?.role as string];
-
-  return roles.some((role: string) => role === 'community_expert' || role === 'top_expert');
-}
-
-/**
- * Checks if all setup steps are completed and updates the setupComplete flag
- *
- * @param setupStatus The current setup status object
- * @returns true if all steps are completed, false otherwise
- */
-function areAllStepsCompleted(setupStatus: Record<string, boolean>): boolean {
-  const requiredSteps: ExpertSetupStep[] = [
-    'profile',
-    'availability',
-    'events',
-    'identity',
-    'payment',
-    'google_account',
-  ];
-
-  return requiredSteps.every((step) => setupStatus[step] === true);
-}
-
-/**
- * Updates the setupComplete flag in the user's metadata
- *
- * @param userId The Clerk user ID
- * @param setupStatus The current setup status object
- * @returns void
- */
-async function updateSetupCompleteFlag(userId: string, setupStatus: Record<string, boolean>) {
-  try {
-    // Initialize Clerk client
-    const clerk = await clerkClient();
-
-    // Get user by ID using cached lookup
-    const user = await getCachedUserById(userId);
-
-    if (!user) {
-      console.error('User not found when updating setup complete flag');
-      return;
-    }
-
-    const isComplete = areAllStepsCompleted(setupStatus);
-
-    // Only update if the setupComplete flag needs to change
-    if (user.unsafeMetadata?.setupComplete !== isComplete) {
-      await clerk.users.updateUser(userId, {
-        unsafeMetadata: {
-          ...user.unsafeMetadata,
-          setupComplete: isComplete,
-        },
-      });
-
-      // Invalidate cache after updating user metadata
-      await invalidateUserCache(userId);
-
-      console.log(`Updated setupComplete flag to ${isComplete} for user ${userId}`);
-    }
-  } catch (error) {
-    console.error('Failed to update setup complete flag:', error);
-  }
-}
 
 /**
  * Safely marks a step as complete in the expert setup process without revalidation
@@ -238,80 +169,6 @@ export async function checkExpertSetupStatus() {
     return {
       success: false,
       error: 'Failed to check expert setup status',
-    };
-  }
-}
-
-/**
- * Marks a step as complete for a specific user ID
- * This version is designed for webhook handlers where currentUser() isn't available
- *
- * @param step The setup step to mark as complete
- * @param userId The Clerk user ID to mark the step complete for
- * @returns Object containing success status and updated setup status
- */
-export async function markStepCompleteForUser(step: ExpertSetupStep, userId: string) {
-  try {
-    // Initialize Clerk client
-    const clerk = await clerkClient();
-
-    // Get user by ID using cached lookup
-    const user = await getCachedUserById(userId);
-
-    if (!user) {
-      return { success: false, error: 'User not found' };
-    }
-
-    // Check if user has an expert role
-    const isExpert = hasExpertRole(user);
-
-    if (!isExpert) {
-      return { success: false, error: 'User is not an expert' };
-    }
-
-    // Get current setup status
-    const currentSetup = (user.unsafeMetadata?.expertSetup as Record<string, boolean>) || {};
-
-    // If step is already marked as complete, don't do anything
-    if (currentSetup[step]) {
-      return {
-        success: true,
-        setupStatus: currentSetup,
-      };
-    }
-
-    // Mark the step as complete
-    const updatedSetup = {
-      ...currentSetup,
-      [step]: true,
-    };
-
-    // Update the user metadata
-    await clerk.users.updateUser(user.id, {
-      unsafeMetadata: {
-        ...user.unsafeMetadata,
-        expertSetup: updatedSetup,
-      },
-    });
-
-    // Invalidate cache after updating user metadata
-    await invalidateUserCache(userId);
-
-    // Check if all steps are completed and update the setupComplete flag
-    await updateSetupCompleteFlag(userId, updatedSetup);
-
-    // Revalidate the layout path to update the UI when needed
-    revalidatePath('/(private)/layout');
-
-    return {
-      success: true,
-      setupStatus: updatedSetup,
-    };
-  } catch (error) {
-    console.error('Failed to mark step complete for user:', error);
-    return {
-      success: false,
-      error: 'Failed to mark step as complete',
     };
   }
 }
@@ -535,85 +392,6 @@ export async function handleGoogleAccountConnection(): Promise<ActionResult<bool
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to update Google account status',
-    };
-  }
-}
-
-/**
- * Updates the status of a specific setup step for a user (true or false)
- * This version is designed for webhook handlers where we need to set steps to false
- *
- * @param step The setup step to update
- * @param userId The Clerk user ID to update the step for
- * @param completed Whether the step is completed (true) or not (false)
- * @returns Object containing success status and updated setup status
- */
-export async function updateSetupStepForUser(
-  step: ExpertSetupStep,
-  userId: string,
-  completed: boolean,
-) {
-  try {
-    // Initialize Clerk client
-    const clerk = await clerkClient();
-
-    // Get user by ID using cached lookup
-    const user = await getCachedUserById(userId);
-
-    if (!user) {
-      return { success: false, error: 'User not found' };
-    }
-
-    // Check if user has an expert role
-    const isExpert = hasExpertRole(user);
-
-    if (!isExpert) {
-      return { success: false, error: 'User is not an expert' };
-    }
-
-    // Get current setup status
-    const currentSetup = (user.unsafeMetadata?.expertSetup as Record<string, boolean>) || {};
-
-    // If step is already at the desired status, don't do anything
-    if (currentSetup[step] === completed) {
-      return {
-        success: true,
-        setupStatus: currentSetup,
-      };
-    }
-
-    // Update the step status
-    const updatedSetup = {
-      ...currentSetup,
-      [step]: completed,
-    };
-
-    // Update the user metadata
-    await clerk.users.updateUser(user.id, {
-      unsafeMetadata: {
-        ...user.unsafeMetadata,
-        expertSetup: updatedSetup,
-      },
-    });
-
-    // Invalidate cache after updating user metadata
-    await invalidateUserCache(userId);
-
-    // Check if all steps are completed and update the setupComplete flag
-    await updateSetupCompleteFlag(userId, updatedSetup);
-
-    // Revalidate the layout path to update the UI when needed
-    revalidatePath('/(private)/layout');
-
-    return {
-      success: true,
-      setupStatus: updatedSetup,
-    };
-  } catch (error) {
-    console.error('Failed to update setup step for user:', error);
-    return {
-      success: false,
-      error: 'Failed to update setup step',
     };
   }
 }
