@@ -125,6 +125,8 @@ describe('handlePaidVoucherWithoutBooking', () => {
 describe('formatAppointmentForClient', () => {
   const start = new Date('2026-07-15T10:00:00.000Z');
 
+  afterEach(() => jest.restoreAllMocks());
+
   it('uses the client timezone and European Portuguese for pt', () => {
     expect(formatAppointmentForClient(start, 'pt', 'Europe/Lisbon')).toEqual({
       appointmentDate: 'quarta-feira, 15 de julho de 2026',
@@ -139,6 +141,17 @@ describe('formatAppointmentForClient', () => {
     );
     expect(formatAppointmentForClient(start, 'en', 'Not/AZone').appointmentTime).toMatch(
       /10:00\sAM UTC/,
+    );
+  });
+
+  it('never fails on a malformed locale', () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(formatAppointmentForClient(start, 'pt_BR', 'America/Sao_Paulo')).toEqual({
+      appointmentDate: 'quarta-feira, 15 de julho de 2026',
+      appointmentTime: '07:00 BRT',
+    });
+    expect(formatAppointmentForClient(start, 'not a locale!', 'UTC').appointmentDate).toBe(
+      'Wednesday, July 15, 2026',
     );
   });
 });

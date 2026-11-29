@@ -739,7 +739,7 @@ export function formatAppointmentForClient(
   locale: string,
   timeZone: string | undefined,
 ): { appointmentDate: string; appointmentTime: string } {
-  const intlLocale = getIntlLocale(locale || 'en');
+  const intlLocale = resolveEmailLocale(locale);
   const render = (zone: string) => ({
     appointmentDate: new Intl.DateTimeFormat(intlLocale, {
       weekday: 'long',
@@ -755,14 +755,33 @@ export function formatAppointmentForClient(
       timeZone: zone,
     }).format(startTime),
   });
+  if (timeZone && isValidTimeZone(timeZone)) {
+    return render(timeZone);
+  }
   if (timeZone) {
-    try {
-      return render(timeZone);
-    } catch (error) {
-      console.warn(`Unknown client timezone "${timeZone}"; showing the session time in UTC`, error);
-    }
+    console.warn(`Unknown client timezone "${timeZone}"; showing the session time in UTC`);
   }
   return render('UTC');
+}
+
+function isValidTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A BCP 47 tag Intl accepts (`pt_BR` → `pt-BR`, `pt` → `pt-PT`); English if malformed. */
+function resolveEmailLocale(locale: string): string {
+  const candidate = getIntlLocale((locale || 'en').replace(/_/g, '-'));
+  try {
+    return Intl.DateTimeFormat.supportedLocalesOf(candidate)[0] ?? 'en';
+  } catch {
+    console.warn(`Malformed client locale "${locale}"; formatting the session date in English`);
+    return 'en';
+  }
 }
 
 /**
