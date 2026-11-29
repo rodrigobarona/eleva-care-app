@@ -15,6 +15,7 @@ type ChargeOverrides = {
   refunded?: boolean;
   amountRefunded?: number;
   disputed?: boolean;
+  disputeStatus?: string;
   reversed?: boolean;
   destinationTransfer?: boolean;
 };
@@ -31,6 +32,7 @@ function fakeStripe(
     refunded = false,
     amountRefunded = 0,
     disputed = false,
+    disputeStatus = 'needs_response',
     reversed = false,
     destinationTransfer = true,
   } = overrides;
@@ -52,6 +54,7 @@ function fakeStripe(
       })),
     },
     applicationFees: { createRefund },
+    disputes: { list: jest.fn(async () => ({ data: [{ status: disputeStatus }] })) },
     transfers: { list: listTransfers, create: createTransfer },
   } as unknown as Stripe;
   return { stripe, createRefund, createTransfer, listTransfers };
@@ -72,7 +75,9 @@ describe('ensureExpertShareDelivered', () => {
     const result = await ensureExpertShareDelivered(stripe, input);
 
     expect(createRefund).toHaveBeenCalledWith('fee_1', expect.objectContaining({ amount: 1000 }), {
-      idempotencyKey: 'discount-fee-refund:126:0:1000',
+      idempotencyKey: expect.stringMatching(
+        /^discount-fee-refund:126:0:1000:\d{4}-\d{2}-\d{2}T\d{2}$/,
+      ),
     });
     expect(createTransfer).not.toHaveBeenCalled();
     expect(result).toEqual({
@@ -104,7 +109,7 @@ describe('ensureExpertShareDelivered', () => {
         destination: 'acct_expert',
         transfer_group: discountTopUpGroup(126),
       }),
-      { idempotencyKey: 'discount-top-up:126:0:5250' },
+      { idempotencyKey: expect.stringMatching(/^discount-top-up:126:0:5250:/) },
     );
     expect(result).toMatchObject({ status: 'topped_up', deliveredAmount: 5950 });
   });
@@ -114,6 +119,7 @@ describe('ensureExpertShareDelivered', () => {
     expect(await ensureExpertShareDelivered(noDiscount.stripe, input)).toEqual({
       status: 'complete',
       deliveredAmount: 6800,
+      targetAmount: 6800,
     });
 
     const afterTopUp = fakeStripe({ amount: 700, fee: { amount: 1050, amount_refunded: 1050 } }, [
@@ -123,7 +129,7 @@ describe('ensureExpertShareDelivered', () => {
       ...input,
       targetAmount: 5950,
     });
-    expect(rerun).toEqual({ status: 'complete', deliveredAmount: 5950 });
+    expect(rerun).toEqual({ status: 'complete', deliveredAmount: 5950, targetAmount: 5950 });
     expect(afterTopUp.createRefund).not.toHaveBeenCalled();
     expect(afterTopUp.createTransfer).not.toHaveBeenCalled();
   });
@@ -140,6 +146,51 @@ describe('ensureExpertShareDelivered', () => {
       expect(createRefund).not.toHaveBeenCalled();
       expect(createTransfer).not.toHaveBeenCalled();
     }
+  });
+
+  it('releases after a won dispute and stops after a lost one', async () => {
+    const won = fakeStripe({ disputed: true, disputeStatus: 'won' });
+    expect((await ensureExpertShareDelivered(won.stripe, input)).status).toBe('topped_up');
+
+    const lost = fakeStripe({ disputed: true, disputeStatus: 'lost' });
+    expect(await ensureExpertShareDelivered(lost.stripe, input)).toMatchObject({
+      status: 'skipped',
+      reason: 'dispute lost',
+    });
+    expect(lost.createRefund).not.toHaveBeenCalled();
+  });
+
+  it('takes the top-up back if the charge is refunded while topping up', async () => {
+    const { stripe, createTransfer } = fakeStripe({
+      amount: 700,
+      fee: { amount: 1050, amount_refunded: 0 },
+    });
+    const retrieve = stripe.charges.retrieve as unknown as jest.Mock<any>;
+    const first = await retrieve();
+    retrieve.mockReset();
+    retrieve
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce({ ...first, refunded: true, amount_refunded: 700 });
+    const createReversal = jest.fn(async () => ({}));
+    Object.assign(stripe.transfers, {
+      createReversal,
+      list: jest
+        .fn<any>()
+        .mockResolvedValueOnce({ data: [] })
+        .mockResolvedValueOnce({
+          data: [{ id: 'tr_topup', amount: 5250, amount_reversed: 0, destination: 'acct_expert' }],
+        }),
+    });
+
+    const result = await ensureExpertShareDelivered(stripe, { ...input, targetAmount: 5950 });
+
+    expect(createTransfer).toHaveBeenCalled();
+    expect(createReversal).toHaveBeenCalledWith(
+      'tr_topup',
+      expect.objectContaining({ amount: 5250 }),
+      expect.anything(),
+    );
+    expect(result).toMatchObject({ status: 'skipped', reason: 'charge refunded during top-up' });
   });
 
   it('tops up in proportion after a partial refund', async () => {
@@ -259,7 +310,37 @@ describe('reverseDiscountTopUps', () => {
     expect(await reverseDiscountTopUps(stripe, 126)).toBe(5250);
     expect(createReversal).toHaveBeenCalledTimes(1);
     expect(createReversal).toHaveBeenCalledWith('tr_a', expect.objectContaining({ amount: 5250 }), {
-      idempotencyKey: 'discount-top-up-reversal:tr_a:0',
+      idempotencyKey: 'discount-top-up-reversal:tr_a:0:5250',
     });
+  });
+
+  it('reverses in proportion to a partial refund, and logs rejected reversals', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const createReversal = jest
+      .fn<any>()
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Insufficient funds'), { type: 'StripeInvalidRequestError' }),
+      );
+    const stripe = {
+      transfers: {
+        list: jest.fn(async () => ({
+          data: [{ id: 'tr_a', amount: 800, amount_reversed: 0, destination: 'acct_expert' }],
+        })),
+        createReversal,
+      },
+    } as unknown as Stripe;
+
+    // Half the charge refunded → €4 of the €8 top-up should come back; the
+    // reversal is rejected for good → logged, not thrown.
+    await expect(reverseDiscountTopUps(stripe, 126, 0.5)).resolves.toBe(0);
+    expect(createReversal).toHaveBeenCalledWith(
+      'tr_a',
+      expect.objectContaining({ amount: 400 }),
+      expect.anything(),
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining('MANUAL RECOVERY'),
+      expect.anything(),
+    );
   });
 });

@@ -143,10 +143,9 @@ export function NextPaymentCard({
 export function EarningsBuckets({
   summary,
   periodLabel,
-  feePercent,
   t,
   fmt,
-}: SectionProps & { summary: EarningsSummary; periodLabel: string; feePercent: number }) {
+}: SectionProps & { summary: EarningsSummary; periodLabel: string }) {
   const buckets = [
     {
       key: 'waiting',
@@ -186,7 +185,6 @@ export function EarningsBuckets({
           {t('period.clientPaid', {
             gross: fmt.money(summary.grossAmount),
             fee: fmt.money(summary.platformFeeAmount),
-            percent: feePercent,
           })}
         </p>
       </div>

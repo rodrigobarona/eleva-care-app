@@ -2158,6 +2158,18 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
       `Partial refund on charge ${charge.id} (PI: ${paymentIntentId}): ` +
         `${charge.amount_refunded} of ${charge.amount} refunded; booking stays valid.`,
     );
+    // Eleva-funded discount: take back the same share of Eleva's top-up.
+    const partialTransfer = await db.query.PaymentTransferTable.findFirst({
+      where: eq(PaymentTransferTable.paymentIntentId, paymentIntentId),
+      columns: { id: true },
+    });
+    if (partialTransfer && charge.amount > 0) {
+      await reverseDiscountTopUps(
+        stripe,
+        partialTransfer.id,
+        charge.amount_refunded / charge.amount,
+      );
+    }
     return;
   }
 
@@ -2237,7 +2249,9 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
     // when there was none; throws so Stripe retries if it can't be taken yet).
     const reversedTopUp = await reverseDiscountTopUps(stripe, transfer.id);
     if (reversedTopUp > 0) {
-      console.log(`Reversed ${reversedTopUp} of Eleva's discount top-up for transfer ${transfer.id}`);
+      console.log(
+        `Reversed ${reversedTopUp} of Eleva's discount top-up for transfer ${transfer.id}`,
+      );
     }
   } catch (error) {
     console.error(
