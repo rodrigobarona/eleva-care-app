@@ -27,6 +27,7 @@ import { elevaEmailService } from '@/lib/integrations/novu/email-service';
 import { stripe, withRetry } from '@/lib/integrations/stripe';
 import { createUserNotification } from '@/lib/notifications/core';
 import { PAID_BOOKING_RETRY_WINDOW_HOURS } from '@/lib/payments/booking-failure';
+import { reverseDiscountTopUps } from '@/lib/payments/expert-share';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
 import {
   type BookingConflictType,
@@ -2229,6 +2230,14 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
       await notifyExpertOfPaymentRefund(transfer);
     } else {
       console.log(`Transfer record ${transfer.id} already REFUNDED — skipping notification.`);
+    }
+
+    // Eleva-funded discount: the refund's reverse_transfer only takes back the
+    // charge's own transfer, so also take back any top-up Eleva sent (no-op
+    // when there was none; throws so Stripe retries if it can't be taken yet).
+    const reversedTopUp = await reverseDiscountTopUps(stripe, transfer.id);
+    if (reversedTopUp > 0) {
+      console.log(`Reversed ${reversedTopUp} of Eleva's discount top-up for transfer ${transfer.id}`);
     }
   } catch (error) {
     console.error(

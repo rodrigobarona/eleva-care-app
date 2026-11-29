@@ -268,14 +268,27 @@ export async function GET(request: Request) {
 
           // Eleva funds discounts: top the expert up to their full share
           // (85% of list) before the row is marked completed.
-          const hold = await topUpBeforeRelease(stripe, transfer, chargeId);
-          if (hold) {
+          const release = await topUpBeforeRelease(stripe, transfer, paymentIntent, chargeId);
+          if ('holdReason' in release) {
             return {
               success: false,
               skipped: true,
               paymentTransferId: transfer.id,
-              reason: hold.holdReason,
+              reason: release.holdReason,
             } as SkippedResult;
+          }
+          if (release.targetAmount !== transfer.amount) {
+            // Saved before Eleva funded discounts: record the full share so
+            // the payout sends all of it.
+            await db
+              .update(PaymentTransferTable)
+              .set({
+                amount: release.targetAmount,
+                platformFee: Math.max(paymentIntent.amount_received - release.targetAmount, 0),
+                updated: new Date(),
+              })
+              .where(eq(PaymentTransferTable.id, transfer.id));
+            transfer.amount = release.targetAmount;
           }
 
           // ✅ CRITICAL FIX: Check if a Stripe transfer already exists for this charge

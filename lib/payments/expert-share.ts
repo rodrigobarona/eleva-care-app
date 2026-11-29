@@ -2,7 +2,8 @@ import type Stripe from 'stripe';
 
 /**
  * Eleva funds booking discounts: the expert always keeps 85% of the list
- * price (the payment transfer's `amount`).
+ * price (the PaymentIntent's `payment.expert` metadata, also stored as the
+ * payment transfer's `amount`).
  *
  * A destination charge can't know about the discount when the checkout is
  * created, so Stripe moves `charge amount − application fee` to the expert
@@ -11,11 +12,11 @@ import type Stripe from 'stripe';
  *
  * 1. by refunding part of Eleva's application fee to the expert, then
  * 2. if the discount is larger than Eleva's fee, by a transfer from Eleva's
- *    own balance (grouped under `discountTopUpGroup(id)` so reruns see it).
+ *    own balance (grouped under `discountTopUpGroup(id)` so reruns and
+ *    refunds can find it — see `reverseDiscountTopUps`).
  *
  * Idempotent: the shortfall is recomputed from Stripe each time, so running it
- * again after a success does nothing. Refunded, reversed or disputed charges
- * are never topped up.
+ * again after a success does nothing.
  */
 
 export function discountTopUpGroup(paymentTransferId: number): string {
@@ -25,6 +26,7 @@ export function discountTopUpGroup(paymentTransferId: number): string {
 export type ExpertShareResult =
   | { status: 'complete'; deliveredAmount: number }
   | { status: 'skipped'; reason: string; deliveredAmount: number }
+  | { status: 'disputed'; deliveredAmount: number }
   | {
       status: 'topped_up';
       deliveredAmount: number;
@@ -36,6 +38,20 @@ export type ExpertShareResult =
 function idOf(value: string | { id: string } | null | undefined): string | null {
   if (!value) return null;
   return typeof value === 'string' ? value : value.id;
+}
+
+async function listDiscountTopUps(
+  stripe: Stripe,
+  paymentTransferId: number,
+  connectAccountId?: string,
+): Promise<Stripe.Transfer[]> {
+  const topUps = await stripe.transfers.list({
+    transfer_group: discountTopUpGroup(paymentTransferId),
+    limit: 100,
+  });
+  return topUps.data.filter(
+    (topUp) => !connectAccountId || idOf(topUp.destination) === connectAccountId,
+  );
 }
 
 export async function ensureExpertShareDelivered(
@@ -61,31 +77,31 @@ export async function ensureExpertShareDelivered(
 
   const transfer = typeof charge.transfer === 'string' ? null : charge.transfer;
   if (!transfer) {
-    // Not a destination charge (the transfer job sends the full share itself).
+    // Not a destination charge: the release job sends the share itself.
     return { status: 'skipped', reason: 'no destination transfer', deliveredAmount: 0 };
   }
 
   const fee = typeof charge.application_fee === 'string' ? null : charge.application_fee;
   const feeKept = fee ? fee.amount - fee.amount_refunded : 0;
-
-  const topUps = await stripe.transfers.list({
-    transfer_group: discountTopUpGroup(paymentTransferId),
-    limit: 100,
-  });
-  const toppedUp = topUps.data
-    .filter((topUp) => idOf(topUp.destination) === connectAccountId)
-    .reduce((sum, topUp) => sum + topUp.amount - topUp.amount_reversed, 0);
-
+  const toppedUp = (await listDiscountTopUps(stripe, paymentTransferId, connectAccountId)).reduce(
+    (sum, topUp) => sum + topUp.amount - topUp.amount_reversed,
+    0,
+  );
   const deliveredAmount = transfer.amount - transfer.amount_reversed - feeKept + toppedUp;
 
-  if (charge.refunded || charge.amount_refunded > 0 || transfer.amount_reversed > 0) {
+  const fullyRefunded = charge.refunded || charge.amount_refunded >= charge.amount;
+  if (fullyRefunded || transfer.reversed) {
     return { status: 'skipped', reason: 'charge refunded or reversed', deliveredAmount };
   }
   if (charge.disputed) {
-    return { status: 'skipped', reason: 'charge disputed', deliveredAmount };
+    // May still be won: hold the session rather than settle it either way.
+    return { status: 'disputed', deliveredAmount };
   }
 
-  const shortfall = targetAmount - deliveredAmount;
+  // A partial refund (e.g. goodwill) reduces the expert's share in proportion.
+  const keptShare = (charge.amount - charge.amount_refunded) / charge.amount;
+  const target = Math.round(targetAmount * keptShare);
+  const shortfall = target - deliveredAmount;
   if (shortfall <= 0) {
     return { status: 'complete', deliveredAmount };
   }
@@ -101,9 +117,11 @@ export async function ensureExpertShareDelivered(
     await stripe.applicationFees.createRefund(
       fee.id,
       { amount: feeRefundAmount, metadata },
-      // The already-refunded amount is part of the key, so a later top-up
-      // for the same fee is never mistaken for a retry of this one.
-      { idempotencyKey: `discount-fee-refund:${paymentTransferId}:${fee.amount_refunded}` },
+      // State + amount in the key: a retry of this exact refund is deduped,
+      // a different situation never reuses a cached (failed) response.
+      {
+        idempotencyKey: `discount-fee-refund:${paymentTransferId}:${fee.amount_refunded}:${feeRefundAmount}`,
+      },
     );
   }
 
@@ -119,7 +137,9 @@ export async function ensureExpertShareDelivered(
         description: 'Eleva-funded discount: expert share top-up',
         metadata,
       },
-      { idempotencyKey: `discount-top-up:${paymentTransferId}:${toppedUp}` },
+      {
+        idempotencyKey: `discount-top-up:${paymentTransferId}:${toppedUp}:${topUpTransferAmount}`,
+      },
     );
     topUpTransferId = topUp.id;
   }
@@ -133,41 +153,120 @@ export async function ensureExpertShareDelivered(
   };
 }
 
+/** Stripe errors worth waiting a day for (Eleva's balance, rate limits, outages). */
+function isTransientStripeError(error: unknown): boolean {
+  const err = error as { type?: string; code?: string; statusCode?: number };
+  return (
+    err.code === 'balance_insufficient' ||
+    err.code === 'lock_timeout' ||
+    err.type === 'StripeRateLimitError' ||
+    err.type === 'StripeConnectionError' ||
+    err.type === 'StripeAPIError' ||
+    (typeof err.statusCode === 'number' && err.statusCode >= 500)
+  );
+}
+
+function parsePaymentMetadata(paymentIntent: Pick<Stripe.PaymentIntent, 'metadata'>): {
+  listAmount: number | null;
+  expertAmount: number | null;
+} {
+  try {
+    const payment = JSON.parse(paymentIntent.metadata?.payment || '{}') as {
+      amount?: string;
+      expert?: string;
+    };
+    const listAmount = Number.parseInt(payment.amount ?? '', 10);
+    const expertAmount = Number.parseInt(payment.expert ?? '', 10);
+    return {
+      listAmount: Number.isFinite(listAmount) ? listAmount : null,
+      expertAmount: Number.isFinite(expertAmount) ? expertAmount : null,
+    };
+  } catch {
+    return { listAmount: null, expertAmount: null };
+  }
+}
+
+export type ReleaseCheck = { holdReason: string } | { targetAmount: number };
+
 /**
- * Runs the discount top-up before a release job marks a session completed.
- * Returns a reason to hold the row for the next run when Eleva couldn't pay
- * it (e.g. its balance is too low): that isn't the expert's failure, so the
- * caller skips without using a retry or telling anyone it failed.
+ * Runs before a release job marks a session completed.
+ *
+ * - No discount on the charge → nothing to do (no extra Stripe calls).
+ * - Discounted → tops the expert up to 85% of list and returns that amount
+ *   as `targetAmount` (rows saved before Eleva funded discounts stored a
+ *   smaller share; the caller corrects the row so the payout matches).
+ * - Disputed charge, or a transient Stripe problem (e.g. Eleva's balance is
+ *   too low) → `holdReason`: the caller skips this run without using a retry.
+ * - Any other error is thrown into the caller's normal retry/fail path.
  */
 export async function topUpBeforeRelease(
   stripe: Stripe,
-  transfer: {
-    id: number;
-    expertConnectAccountId: string;
-    amount: number;
-    currency: string;
-  },
+  transfer: { id: number; expertConnectAccountId: string; amount: number; currency: string },
+  paymentIntent: Pick<Stripe.PaymentIntent, 'metadata' | 'amount_received'>,
   chargeId: string,
-): Promise<{ holdReason: string } | null> {
+): Promise<ReleaseCheck> {
+  const { listAmount, expertAmount } = parsePaymentMetadata(paymentIntent);
+  if (listAmount === null || paymentIntent.amount_received >= listAmount) {
+    return { targetAmount: transfer.amount };
+  }
+
+  const targetAmount = Math.max(transfer.amount, expertAmount ?? 0);
+  let share: ExpertShareResult;
   try {
-    const share = await ensureExpertShareDelivered(stripe, {
+    share = await ensureExpertShareDelivered(stripe, {
       paymentTransferId: transfer.id,
       chargeId,
       connectAccountId: transfer.expertConnectAccountId,
-      targetAmount: transfer.amount,
+      targetAmount,
       currency: transfer.currency,
     });
-    if (share.status === 'topped_up') {
-      console.log(`💶 Eleva-funded discount for transfer ${transfer.id}:`, share);
-    } else if (share.status === 'skipped' && share.reason !== 'no destination transfer') {
-      console.log(`ℹ️ No discount top-up for transfer ${transfer.id}: ${share.reason}`);
-    }
-    return null;
   } catch (error) {
+    if (!isTransientStripeError(error)) throw error;
     console.error(
-      `🚨 Eleva-funded discount top-up failed for transfer ${transfer.id}; holding it until next run:`,
+      `🚨 Eleva-funded discount top-up for transfer ${transfer.id} hit a temporary Stripe problem; holding it until next run:`,
       error,
     );
-    return { holdReason: `discount top-up failed: ${(error as Error).message}` };
+    return { holdReason: `discount top-up pending: ${(error as Error).message}` };
   }
+
+  if (share.status === 'disputed') {
+    return { holdReason: 'charge disputed' };
+  }
+  if (share.status === 'skipped' && share.reason === 'no destination transfer') {
+    if (paymentIntent.amount_received < targetAmount) {
+      throw new Error(
+        `Transfer ${transfer.id}: separate-charge payment of ${paymentIntent.amount_received} can't fund the expert share of ${targetAmount}`,
+      );
+    }
+    return { targetAmount };
+  }
+  if (share.status === 'topped_up') {
+    console.log(`💶 Eleva-funded discount for transfer ${transfer.id}:`, share);
+  } else if (share.status === 'skipped') {
+    console.log(`ℹ️ No discount top-up for transfer ${transfer.id}: ${share.reason}`);
+  }
+  return { targetAmount };
+}
+
+/**
+ * Takes back Eleva's top-up transfers for a booking that was fully refunded
+ * after release (the refund's `reverse_transfer` only reverses the charge's
+ * own transfer). Safe to call again: only the unreversed remainder is taken.
+ */
+export async function reverseDiscountTopUps(
+  stripe: Stripe,
+  paymentTransferId: number,
+): Promise<number> {
+  let reversed = 0;
+  for (const topUp of await listDiscountTopUps(stripe, paymentTransferId)) {
+    const remaining = topUp.amount - topUp.amount_reversed;
+    if (remaining <= 0) continue;
+    await stripe.transfers.createReversal(
+      topUp.id,
+      { amount: remaining, metadata: { reason: 'booking_refunded' } },
+      { idempotencyKey: `discount-top-up-reversal:${topUp.id}:${topUp.amount_reversed}` },
+    );
+    reversed += remaining;
+  }
+  return reversed;
 }

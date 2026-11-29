@@ -85,7 +85,7 @@ describe('process-expert-transfers cron', () => {
     jest.spyOn(console, 'log').mockImplementation(() => {});
     findUser.mockResolvedValue({ country: 'PT' });
     findEvent.mockResolvedValue({ durationInMinutes: 60 });
-    ensureShare.mockResolvedValue(null);
+    ensureShare.mockResolvedValue({ targetAmount: 6800 });
   });
 
   it('selects READY transfers as well as PENDING ones', async () => {
@@ -120,9 +120,28 @@ describe('process-expert-transfers cron', () => {
     expect(ensureShare).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ id: 42, expertConnectAccountId: 'acct_1', amount: 6800 }),
+      expect.objectContaining({ status: 'succeeded' }),
       'ch_1',
     );
     expect(response.body.summary).toMatchObject({ successful: 1, failed: 0, skipped: 0 });
+  });
+
+  it('corrects a row saved before Eleva funded discounts to the full share', async () => {
+    findTransfers.mockResolvedValue([readyTransfer({ amount: 5950 })]);
+    mockRetrievePaymentIntent.mockResolvedValue({
+      status: 'succeeded',
+      latest_charge: 'ch_1',
+      amount_received: 7000,
+    });
+    ensureShare.mockResolvedValue({ targetAmount: 6800 });
+    checkExisting.mockResolvedValue({ existingTransferId: 'tr_dest', shouldCreateTransfer: false });
+
+    await runCron();
+
+    expect(mockSetTransfer).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 6800, platformFee: 200 }),
+    );
+    expect(checkExisting).toHaveBeenCalled();
   });
 
   it('does not mark the session completed when the discount top-up fails', async () => {
