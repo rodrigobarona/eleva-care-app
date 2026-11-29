@@ -92,7 +92,9 @@ const input = {
 
 beforeEach(() => {
   jest.restoreAllMocks();
-  setNx = jest.spyOn(redisManager, 'setNx').mockResolvedValue(true) as unknown as jest.Mock<any>;
+  setNx = jest
+    .spyOn(redisManager, 'setNxStrict')
+    .mockResolvedValue(true) as unknown as jest.Mock<any>;
 });
 
 describe('ensureExpertShareDelivered', () => {
@@ -345,7 +347,7 @@ describe('topUpBeforeRelease', () => {
     });
   });
 
-  it('holds when the lock cannot be taken, and for an underfunded separate charge', async () => {
+  it('holds without a lock, for separate charges and after a lost dispute', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     setNx.mockRejectedValueOnce(new Error('redis down'));
     const noLock = fakeStripe();
@@ -354,10 +356,14 @@ describe('topUpBeforeRelease', () => {
     });
     expect(noLock.retrieveCharge).not.toHaveBeenCalled();
 
-    const separate = fakeStripe({ destinationTransfer: false, amount: 5000 });
-    const halfOff = { ...discountedPayment, amount_received: 5000 };
-    expect(await topUpBeforeRelease(separate.stripe, transfer, halfOff, 'ch_1')).toEqual({
-      holdReason: 'separate-charge payment below expert share: needs an admin',
+    const separate = fakeStripe({ destinationTransfer: false });
+    expect(await topUpBeforeRelease(separate.stripe, transfer, discountedPayment, 'ch_1')).toEqual({
+      holdReason: 'discounted separate-charge booking: needs an admin',
+    });
+
+    const lost = fakeStripe({ disputed: true, disputeStatus: 'lost' });
+    expect(await topUpBeforeRelease(lost.stripe, transfer, discountedPayment, 'ch_1')).toEqual({
+      holdReason: 'dispute lost: needs an admin',
     });
   });
 

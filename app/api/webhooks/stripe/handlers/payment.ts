@@ -42,6 +42,7 @@ import {
   refundUnfulfilledBooking,
 } from '@/lib/payments/refunds';
 import { recordReleasedShare } from '@/lib/payments/release-share';
+import { redisManager } from '@/lib/redis/manager';
 import { findBlockedDateConflict } from '@/lib/utils/blocked-dates';
 import { extractLocaleFromPaymentIntent } from '@/lib/utils/locale';
 import { logAuditEvent } from '@/lib/utils/server/audit';
@@ -2177,16 +2178,23 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
       if (listAmount && expertAmount && paymentIntent.amount_received < listAmount) {
         // Same full share the release job uses.
         const fullShare = Math.max(partialTransfer.amount, expertAmount);
+        const destinationCharge = Boolean(charge.transfer);
         await takeBackDiscountOverpayment(stripe, {
           paymentTransferId: partialTransfer.id,
           chargeId: charge.id,
           fullShare,
         });
+        if (!destinationCharge) {
+          console.error(
+            `🚨 MANUAL RECOVERY: partial refund on a discounted separate-charge booking (payment transfer ${partialTransfer.id}); the expert's transfer was not adjusted.`,
+          );
+        }
         // Already released: record the prorated share (unreleased rows are
         // corrected when they're released).
         if (
-          partialTransfer.status === PAYMENT_TRANSFER_STATUS_COMPLETED ||
-          partialTransfer.status === PAYMENT_TRANSFER_STATUS_PAID_OUT
+          destinationCharge &&
+          (partialTransfer.status === PAYMENT_TRANSFER_STATUS_COMPLETED ||
+            partialTransfer.status === PAYMENT_TRANSFER_STATUS_PAID_OUT)
         ) {
           const keptGrossAmount = charge.amount - charge.amount_refunded;
           await recordReleasedShare(partialTransfer, {
@@ -2847,16 +2855,24 @@ export async function handleDisputeUpdated(dispute: Stripe.Dispute) {
   // recovery) is better managed manually based on `dispute.status`.
   // One exception: a lost dispute takes back any Eleva-funded discount
   // top-up (the client's money is gone, so the expert's share is too).
-  if (dispute.status === 'lost' && typeof dispute.payment_intent === 'string') {
+  const disputedPaymentIntentId =
+    typeof dispute.payment_intent === 'string'
+      ? dispute.payment_intent
+      : dispute.payment_intent?.id;
+  if (dispute.status === 'lost' && disputedPaymentIntentId) {
     const transfer = await db.query.PaymentTransferTable.findFirst({
-      where: eq(PaymentTransferTable.paymentIntentId, dispute.payment_intent),
+      where: eq(PaymentTransferTable.paymentIntentId, disputedPaymentIntentId),
       columns: { id: true },
     });
     if (transfer) {
       const reversed = await reverseDiscountTopUps(stripe, transfer.id, 'dispute_lost');
-      const paymentIntent = await stripe.paymentIntents.retrieve(dispute.payment_intent);
+      const paymentIntent = await stripe.paymentIntents.retrieve(disputedPaymentIntentId);
       const { listAmount } = parsePaymentMetadata(paymentIntent);
-      if (listAmount && paymentIntent.amount_received < listAmount) {
+      // Both dispute.updated and dispute.closed arrive as 'lost': alert once.
+      const firstAlert = await redisManager
+        .setNx(`dispute-lost-alert:${dispute.id}`, '1', 30 * 24 * 60 * 60)
+        .catch(() => true);
+      if (firstAlert && listAmount && paymentIntent.amount_received < listAmount) {
         console.error(
           `🚨 MANUAL RECOVERY: lost dispute ${dispute.id} on a discounted booking (payment transfer ${transfer.id}); reversed ${reversed} of Eleva's top-up transfers, but any application-fee refund given to the expert is not taken back automatically.`,
         );

@@ -32,6 +32,11 @@ const OPEN_DISPUTE_STATUSES = new Set<string>([
   'warning_under_review',
 ]);
 
+const REFUNDED_DURING_TOP_UP = 'charge refunded during top-up';
+
+/** A hold that only means another job has this row right now (not worth noting). */
+export const TOP_UP_RUNNING_ELSEWHERE = 'discount top-up already running in another job';
+
 /** Longer than a release job takes; stops two jobs topping up the same row. */
 const TOP_UP_LOCK_SECONDS = 300;
 
@@ -288,7 +293,7 @@ export async function ensureExpertShareDelivered(
       chargeId,
       fullShare: targetAmount,
     });
-    return { status: 'skipped', reason: 'charge refunded during top-up', deliveredAmount };
+    return { status: 'skipped', reason: REFUNDED_DURING_TOP_UP, deliveredAmount };
   }
 
   return {
@@ -380,7 +385,7 @@ export async function topUpBeforeRelease(
 
   let claimed: boolean;
   try {
-    claimed = await redisManager.setNx(
+    claimed = await redisManager.setNxStrict(
       `discount-top-up-lock:${transfer.id}`,
       new Date().toISOString(),
       TOP_UP_LOCK_SECONDS,
@@ -391,7 +396,7 @@ export async function topUpBeforeRelease(
     return { holdReason: 'discount top-up lock unavailable' };
   }
   if (!claimed) {
-    return { holdReason: 'discount top-up already running in another job' };
+    return { holdReason: TOP_UP_RUNNING_ELSEWHERE };
   }
 
   const targetAmount = Math.max(transfer.amount, expertAmount ?? 0);
@@ -423,17 +428,22 @@ export async function topUpBeforeRelease(
       return { targetAmount: share.targetAmount, keptGrossAmount: share.keptGrossAmount };
     case 'skipped':
       if (share.reason === 'no destination transfer') {
-        if (paymentIntent.amount_received < targetAmount) {
-          // Not the expert's failure and retrying can't fix it: wait for an
-          // admin (noted on the row) instead of failing their payout.
-          console.error(
-            `🚨 Transfer ${transfer.id}: separate-charge payment of ${paymentIntent.amount_received} can't fund the expert share of ${targetAmount}; needs an admin`,
-          );
-          return { holdReason: 'separate-charge payment below expert share: needs an admin' };
-        }
-        return { targetAmount, keptGrossAmount: paymentIntent.amount_received };
+        // Every booking since launch is a destination charge; a discounted
+        // separate charge would need refunds/proration handled by hand.
+        console.error(
+          `🚨 Transfer ${transfer.id}: discounted booking without a destination charge; needs an admin`,
+        );
+        return { holdReason: 'discounted separate-charge booking: needs an admin' };
       }
-      // Refunded / lost: nothing more is owed; leave the row's amount alone.
+      if (share.reason === REFUNDED_DURING_TOP_UP) {
+        // Settle it on the next run, with the refund taken into account.
+        return { holdReason: share.reason };
+      }
+      if (share.reason === 'dispute lost') {
+        return { holdReason: 'dispute lost: needs an admin' };
+      }
+      // Fully refunded or reversed: nothing more is owed; the release job
+      // records it as refunded.
       console.log(`ℹ️ No discount top-up for transfer ${transfer.id}: ${share.reason}`);
       return noChange;
   }

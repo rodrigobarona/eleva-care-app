@@ -7,6 +7,8 @@ import {
 } from '@/lib/constants/payment-transfers';
 import { and, eq, inArray } from 'drizzle-orm';
 
+import { TOP_UP_RUNNING_ELSEWHERE } from './expert-share';
+
 const RELEASE_HELD = 'release_held';
 
 /**
@@ -42,6 +44,8 @@ export async function recordReleasedShare(
  * using a retry: holds are Eleva-side or temporary, not the expert's failure.
  */
 export async function recordReleaseHold(paymentTransferId: number, reason: string): Promise<void> {
+  // The other job is releasing it right now: a note would go stale.
+  if (reason === TOP_UP_RUNNING_ELSEWHERE) return;
   await db
     .update(PaymentTransferTable)
     .set({

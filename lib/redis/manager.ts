@@ -91,6 +91,19 @@ class RedisManager {
    * check-then-set TOCTOU pattern (exists() then set()) with a single
    * atomic round trip.
    */
+  /**
+   * SET NX for locks that must hold across serverless instances: never falls
+   * back to the per-instance in-memory store; throws when Redis is
+   * unavailable or errors, so callers can wait instead of running unlocked.
+   */
+  async setNxStrict(key: string, value: string, expirationSeconds: number): Promise<boolean> {
+    if (!this.isRedisAvailable || !this.redis) {
+      throw new Error('Redis unavailable: cannot take a cross-instance lock');
+    }
+    const result = await this.redis.set(key, value, { nx: true, ex: expirationSeconds });
+    return result === 'OK';
+  }
+
   async setNx(key: string, value: string, expirationSeconds: number): Promise<boolean> {
     if (typeof value !== 'string') {
       console.error(

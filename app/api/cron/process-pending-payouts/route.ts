@@ -609,6 +609,7 @@ async function getUnfinishedSessionTransfers(
       eventId: true,
       paymentIntentId: true,
       transferId: true,
+      status: true,
     },
   });
 
@@ -638,7 +639,12 @@ async function getUnfinishedSessionTransfers(
       );
       return {
         ...row,
-        amount: heldAmount === null ? row.amount : Math.min(row.amount, heldAmount),
+        // Released early (approved): Eleva's top-up is already there, so the
+        // whole share is held; otherwise only what the charge delivered.
+        amount:
+          heldAmount === null || row.status === PAYMENT_TRANSFER_STATUS_COMPLETED
+            ? row.amount
+            : Math.min(row.amount, heldAmount),
         fundsAvailable: available,
       };
     }),
