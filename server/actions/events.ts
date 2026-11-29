@@ -19,6 +19,35 @@ import 'use-server';
 import { z } from 'zod';
 
 /**
+ * Stripe product/price ids arrive from the browser (the event form creates
+ * the product first). Only accept them when Stripe confirms the product was
+ * created for this expert and the price belongs to that product; otherwise an
+ * expert could attach (and then edit) another expert's product.
+ */
+async function verifyOwnStripeProduct(
+  userId: string,
+  stripeProductId: string | undefined,
+  stripePriceId: string | undefined,
+): Promise<boolean> {
+  if (!stripeProductId && !stripePriceId) return true;
+  if (!stripeProductId) return false;
+  try {
+    const stripe = await getServerStripe();
+    const product = await stripe.products.retrieve(stripeProductId);
+    if (product.metadata?.clerkUserId !== userId) return false;
+    if (stripePriceId) {
+      const price = await stripe.prices.retrieve(stripePriceId);
+      const priceProductId = typeof price.product === 'string' ? price.product : price.product.id;
+      if (priceProductId !== stripeProductId) return false;
+    }
+    return true;
+  } catch (error) {
+    console.error('Could not verify Stripe product ownership:', error);
+    return false;
+  }
+}
+
+/**
  * @fileoverview Server actions for managing events in the Eleva Care application.
  * This file handles the creation, updating, deletion, and management of events,
  * including validation, logging, and redirection.
@@ -67,6 +96,10 @@ export async function createEvent(
 
   if (!success || userId == null) {
     return { error: true, message: 'Invalid form data' };
+  }
+
+  if (!(await verifyOwnStripeProduct(userId, data.stripeProductId, data.stripePriceId))) {
+    return { error: true, message: 'Invalid Stripe product for this event' };
   }
 
   try {
@@ -148,6 +181,23 @@ export async function updateEvent(
 
   if (!oldEvent) {
     return { error: true }; // Event not found
+  }
+
+  // Only the expert's own Stripe product/price may be attached (see
+  // verifyOwnStripeProduct); unchanged ids are already stored, so skip them.
+  const productChanged =
+    data.stripeProductId !== undefined && data.stripeProductId !== oldEvent.stripeProductId;
+  const priceChanged =
+    data.stripePriceId !== undefined && data.stripePriceId !== oldEvent.stripePriceId;
+  if (
+    (productChanged || priceChanged) &&
+    !(await verifyOwnStripeProduct(
+      userId,
+      data.stripeProductId ?? oldEvent.stripeProductId ?? undefined,
+      priceChanged ? data.stripePriceId : undefined,
+    ))
+  ) {
+    return { error: true };
   }
 
   // Never replace an event's Stripe product once set: session-pack coupons

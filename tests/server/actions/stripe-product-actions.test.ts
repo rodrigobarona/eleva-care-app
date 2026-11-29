@@ -5,7 +5,7 @@ import { auth } from '@clerk/nextjs/server';
 
 const mockStripe = {
   products: { create: jest.fn(), update: jest.fn() },
-  prices: { create: jest.fn(), update: jest.fn() },
+  prices: { create: jest.fn(), update: jest.fn(), list: jest.fn() },
 };
 jest.mock('@/lib/integrations/stripe', () => ({ getServerStripe: async () => mockStripe }));
 jest.mock('@/lib/auth/roles.server', () => ({ isExpert: jest.fn() }));
@@ -25,6 +25,7 @@ describe('Stripe product server actions', () => {
     mockIsExpert.mockResolvedValue(true);
     mockStripe.products.create.mockResolvedValue({ id: 'prod_1' });
     mockStripe.prices.create.mockResolvedValue({ id: 'price_new' });
+    mockStripe.prices.list.mockResolvedValue({ data: [] });
   });
 
   it('refuses to create a product when signed out', async () => {
@@ -41,8 +42,8 @@ describe('Stripe product server actions', () => {
     expect(mockStripe.products.create).not.toHaveBeenCalled();
   });
 
-  it('creates the product for the signed-in expert, ignoring a client-sent user id', async () => {
-    await createStripeProduct({ ...productInput, clerkUserId: 'user_someone_else' });
+  it('creates the product for the signed-in expert', async () => {
+    await createStripeProduct(productInput);
     expect(mockStripe.products.create).toHaveBeenCalledWith(
       expect.objectContaining({ metadata: { clerkUserId: 'user_expert' } }),
     );
@@ -54,20 +55,29 @@ describe('Stripe product server actions', () => {
       updateStripeProduct({
         ...productInput,
         stripeProductId: 'prod_other',
-        stripePriceId: 'price_x',
       }),
     ).resolves.toEqual({ error: 'Product not found' });
     expect(mockStripe.products.update).not.toHaveBeenCalled();
     expect(mockStripe.prices.update).not.toHaveBeenCalled();
   });
 
-  it('retires the price stored on the event, not one sent by the client', async () => {
-    findEvent.mockResolvedValue({ id: 'evt', stripePriceId: 'price_stored' });
-    await updateStripeProduct({
-      ...productInput,
-      stripeProductId: 'prod_1',
-      stripePriceId: 'price_from_client',
+  it('keeps only the new price active on the product', async () => {
+    findEvent.mockResolvedValue({ id: 'evt' });
+    mockStripe.prices.list.mockResolvedValue({
+      data: [{ id: 'price_old' }, { id: 'price_leftover' }, { id: 'price_new' }],
     });
-    expect(mockStripe.prices.update).toHaveBeenCalledWith('price_stored', { active: false });
+
+    await updateStripeProduct({ ...productInput, stripeProductId: 'prod_1' });
+
+    expect(mockStripe.prices.update).toHaveBeenCalledWith('price_old', { active: false });
+    expect(mockStripe.prices.update).toHaveBeenCalledWith('price_leftover', { active: false });
+    expect(mockStripe.prices.update).not.toHaveBeenCalledWith('price_new', expect.anything());
+  });
+
+  it('refuses updates from a user who is no longer an expert', async () => {
+    mockIsExpert.mockResolvedValue(false);
+    await expect(
+      updateStripeProduct({ ...productInput, stripeProductId: 'prod_1' }),
+    ).resolves.toEqual({ error: 'Not authorized' });
   });
 });

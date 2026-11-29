@@ -152,19 +152,16 @@ export function EventForm({
             description: values.description || undefined,
             price: values.price,
             currency: values.currency,
-            clerkUserId: user?.id || '',
           });
         } else if (event.stripeProductId) {
           // Keep the existing product (session-pack coupons are pinned to it);
           // a missing price is simply created.
           stripeData = await updateStripeProduct({
             stripeProductId: event.stripeProductId,
-            stripePriceId: event.stripePriceId,
             name: values.name,
             description: values.description || undefined,
             price: values.price,
             currency: values.currency,
-            clerkUserId: user?.id || '',
           });
         }
 
