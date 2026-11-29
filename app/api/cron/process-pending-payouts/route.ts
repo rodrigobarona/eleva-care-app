@@ -522,21 +522,31 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
  * *available* balance (it is pending for ~7 days after payment first).
  * Unpaid payments (no charge yet) are not in the balance at all.
  */
-async function isPaymentAvailableInConnectBalance(
+async function getPaymentInConnectBalance(
   paymentIntentId: string,
   connectAccountId: string,
   separateTransferId: string | null,
-): Promise<boolean> {
+): Promise<{ available: boolean; heldAmount: number | null }> {
   const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, {
     expand: ['latest_charge.transfer'],
   });
   const charge = paymentIntent.latest_charge;
-  if (!charge || typeof charge === 'string') return false;
+  if (!charge || typeof charge === 'string') return { available: false, heldAmount: null };
 
   // Destination charge: Stripe's own transfer on the charge. Otherwise a
   // separate transfer we created (e.g. an early manual approval). With
   // neither, the money is still on the platform: not in the expert's balance.
   let transfer = charge.transfer;
+  // What this booking put in the expert's balance: before release a
+  // discounted booking holds less than its recorded share (Eleva tops it up
+  // at release), so only that much needs reserving.
+  const heldAmount =
+    transfer && typeof transfer !== 'string' && typeof transfer.amount === 'number'
+      ? Math.max(
+          transfer.amount - transfer.amount_reversed - (charge.application_fee_amount ?? 0),
+          0,
+        )
+      : null;
   if (!transfer && separateTransferId) {
     transfer = await stripe.transfers.retrieve(separateTransferId);
   }
@@ -546,7 +556,7 @@ async function isPaymentAvailableInConnectBalance(
         ? transfer.destination_payment
         : transfer.destination_payment?.id
       : null;
-  if (!destinationPaymentId) return false;
+  if (!destinationPaymentId) return { available: false, heldAmount };
 
   const destinationPayment = await stripe.charges.retrieve(
     destinationPaymentId,
@@ -554,11 +564,14 @@ async function isPaymentAvailableInConnectBalance(
     { stripeAccount: connectAccountId },
   );
   const balanceTransaction = destinationPayment.balance_transaction;
-  return Boolean(
-    balanceTransaction &&
-      typeof balanceTransaction !== 'string' &&
-      balanceTransaction.status === 'available',
-  );
+  return {
+    available: Boolean(
+      balanceTransaction &&
+        typeof balanceTransaction !== 'string' &&
+        balanceTransaction.status === 'available',
+    ),
+    heldAmount,
+  };
 }
 
 /**
@@ -596,6 +609,7 @@ async function getUnfinishedSessionTransfers(
       eventId: true,
       paymentIntentId: true,
       transferId: true,
+      status: true,
     },
   });
 
@@ -617,14 +631,23 @@ async function getUnfinishedSessionTransfers(
   );
 
   const transfers = await Promise.all(
-    unfinished.map(async (row) => ({
-      ...row,
-      fundsAvailable: await isPaymentAvailableInConnectBalance(
+    unfinished.map(async (row) => {
+      const { available, heldAmount } = await getPaymentInConnectBalance(
         row.paymentIntentId,
         connectAccountId,
         row.transferId,
-      ),
-    })),
+      );
+      return {
+        ...row,
+        // Released early (approved): Eleva's top-up is already there, so the
+        // whole share is held; otherwise only what the charge delivered.
+        amount:
+          heldAmount === null || row.status === PAYMENT_TRANSFER_STATUS_COMPLETED
+            ? row.amount
+            : Math.min(row.amount, heldAmount),
+        fundsAvailable: available,
+      };
+    }),
   );
 
   return { transfers, durationByEventId };

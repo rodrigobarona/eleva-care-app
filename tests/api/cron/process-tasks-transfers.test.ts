@@ -20,6 +20,9 @@ jest.mock('@/drizzle/db', () => ({
 jest.mock('@/lib/integrations/qstash/cron-auth', () => ({
   isAuthorizedCronRequest: jest.fn().mockResolvedValue(true),
 }));
+jest.mock('@/lib/payments/expert-share', () => ({
+  topUpBeforeRelease: jest.fn().mockResolvedValue({ targetAmount: 6800, keptGrossAmount: 8000 }),
+}));
 jest.mock('@/lib/integrations/stripe/transfer-utils', () => ({
   checkExistingTransfer: jest.fn(),
 }));

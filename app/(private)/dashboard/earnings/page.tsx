@@ -157,12 +157,7 @@ export default async function EarningsPage({
         {...sectionProps}
       />
 
-      <EarningsBuckets
-        summary={data.periodSummary}
-        periodLabel={periodLabel}
-        feePercent={feePercent}
-        {...sectionProps}
-      />
+      <EarningsBuckets summary={data.periodSummary} periodLabel={periodLabel} {...sectionProps} />
 
       <Tabs defaultValue="coming-up" className="space-y-6">
         <TabsList className="h-auto flex-wrap">

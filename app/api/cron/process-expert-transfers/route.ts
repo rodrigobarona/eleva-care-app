@@ -19,6 +19,12 @@ import {
   createPayoutCompletedNotification,
   createPayoutFailedNotification,
 } from '@/lib/notifications/payment';
+import { topUpBeforeRelease } from '@/lib/payments/expert-share';
+import {
+  clearReleaseHold,
+  recordReleasedShare,
+  recordReleaseHold,
+} from '@/lib/payments/release-share';
 import { and, eq, isNull, lte, or } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
@@ -265,6 +271,23 @@ export async function GET(request: Request) {
 
           console.log(`Using charge ID ${chargeId} for transfer`);
 
+          // Eleva funds discounts: top the expert up to their full share
+          // (85% of list) before the row is marked completed.
+          const release = await topUpBeforeRelease(stripe, transfer, paymentIntent, chargeId);
+          if ('holdReason' in release) {
+            await recordReleaseHold(transfer.id, release.holdReason);
+            return {
+              success: false,
+              skipped: true,
+              paymentTransferId: transfer.id,
+              reason: release.holdReason,
+            } as SkippedResult;
+          }
+          // Rows saved before Eleva funded discounts (or after a partial
+          // refund) get their real share, so the payout sends all of it.
+          transfer.amount = await recordReleasedShare(transfer, release);
+          await clearReleaseHold(transfer);
+
           // ✅ CRITICAL FIX: Check if a Stripe transfer already exists for this charge
           // This prevents duplicate transfers when webhooks have already processed the payment
           const { existingTransferId, shouldCreateTransfer } = await checkExistingTransfer(
@@ -297,7 +320,9 @@ export async function GET(request: Request) {
               },
               description: `Expert payout for session ${transfer.eventId}`,
             },
-            { idempotencyKey: `transfer:${transfer.id}` },
+            // The amount is part of the key: a row corrected at release never
+            // reuses an earlier attempt's key with a different amount.
+            { idempotencyKey: `transfer:${transfer.id}:${transfer.amount}` },
           );
 
           // Update the transfer record with success

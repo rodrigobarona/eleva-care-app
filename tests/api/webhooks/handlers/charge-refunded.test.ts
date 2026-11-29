@@ -16,6 +16,9 @@ jest.mock('@/drizzle/db', () => ({
   },
 }));
 jest.mock('@/lib/integrations/stripe', () => ({ stripe: {}, withRetry: jest.fn() }));
+jest.mock('@/lib/payments/expert-share', () => ({
+  reverseDiscountTopUps: jest.fn().mockResolvedValue(0),
+}));
 jest.mock('@/lib/integrations/novu/email-service');
 jest.mock('@/lib/notifications/core', () => ({ createUserNotification: jest.fn() }));
 jest.mock('@/lib/integrations/novu/utils');

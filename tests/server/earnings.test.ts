@@ -186,7 +186,7 @@ describe('expert earnings aggregation', () => {
     expect(getEarningsStatusGroup('FAILED', 'failed')).toBe('issue');
   });
 
-  it('recalculates ledger values when a discount lowers the charged amount', () => {
+  it('keeps the expert at 85% of list when a discount lowers the charged amount (Eleva pays it)', () => {
     const discountedRecords = buildEarningsRecords(
       [
         {
@@ -239,8 +239,8 @@ describe('expert earnings aggregation', () => {
 
     expect(discountedRecords[0]).toMatchObject({
       grossAmount: 700,
-      netAmount: 595,
-      platformFeeAmount: 105,
+      netAmount: 5950,
+      platformFeeAmount: 0,
     });
   });
 

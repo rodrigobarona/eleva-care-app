@@ -130,6 +130,33 @@ describe('process-pending-payouts compliance fallback', () => {
     );
   });
 
+  it('holds back only what a discounted booking put in the balance before release', async () => {
+    mockStripe.balance.retrieve.mockResolvedValue({
+      available: [{ amount: 20000, currency: 'eur' }],
+    });
+    findTransfers
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([unfinishedTransfer(48, 'pi_disc', 6800)]);
+    mockPaymentFunds({ pi_disc: 'available' });
+    // €80 session with a €10 code: €70 charged, €12 fee → €58 in the balance
+    // (Eleva tops it up to €68 only at release).
+    mockStripe.paymentIntents.retrieve.mockResolvedValue({
+      id: 'pi_disc',
+      latest_charge: {
+        id: 'ch_disc',
+        application_fee_amount: 1200,
+        transfer: { amount: 7000, amount_reversed: 0, destination_payment: 'py_pi_disc' },
+      },
+    });
+
+    await runCron();
+
+    expect(mockStripe.payouts.create).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 20000 - 5800, currency: 'eur' }),
+      { stripeAccount: 'acct_1' },
+    );
+  });
+
   it('pays nothing when what is left is under EUR 10', async () => {
     mockStripe.balance.retrieve.mockResolvedValue({
       available: [{ amount: 7500, currency: 'eur' }],
