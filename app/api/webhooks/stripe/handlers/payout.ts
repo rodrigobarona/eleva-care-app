@@ -16,10 +16,16 @@
  * @see {@link app/api/webhooks/stripe-connect} - Receives payout webhooks
  */
 import { db } from '@/drizzle/db';
-import { EventTable, MeetingTable, UserTable } from '@/drizzle/schema';
+import { EventTable, MeetingTable, PaymentTransferTable, UserTable } from '@/drizzle/schema';
+import {
+  PAYMENT_TRANSFER_STATUS_COMPLETED,
+  PAYMENT_TRANSFER_STATUS_DISPUTED,
+  PAYMENT_TRANSFER_STATUS_PAID_OUT,
+  PAYMENT_TRANSFER_STATUS_REFUNDED,
+} from '@/lib/constants/payment-transfers';
 import { triggerWorkflow } from '@/lib/integrations/novu';
 import { addDays, format } from 'date-fns';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import type { Stripe } from 'stripe';
 
 /**
@@ -35,7 +41,7 @@ import type { Stripe } from 'stripe';
  * ```typescript
  * // Called from stripe-connect webhook handler
  * case 'payout.paid':
- *   await handlePayoutPaid(payout);
+ *   await handlePayoutPaid(payout, event.account ?? null);
  *   break;
  * ```
  *
@@ -45,30 +51,32 @@ import type { Stripe } from 'stripe';
  * - Falls back to 2-day estimate if arrival_date not provided
  * - Fetches real appointment data from database when available
  */
-export async function handlePayoutPaid(payout: Stripe.Payout) {
+export async function handlePayoutPaid(payout: Stripe.Payout, connectAccountId: string | null) {
   console.log('Payout processed:', payout.id);
 
-  try {
-    // Extract the destination account ID - it should be a string for Connect accounts
-    const destinationAccountId = typeof payout.destination === 'string' ? payout.destination : null;
+  // State first, outside the best-effort email block: a database error here
+  // must fail the webhook so Stripe retries it.
+  await recordPayoutOnSessions(payout);
 
-    if (!destinationAccountId) {
-      console.error('Invalid payout destination type:', typeof payout.destination);
+  try {
+    // The expert is identified by the Connect account the event belongs to
+    // (`event.account`). `payout.destination` is their bank account (ba_…).
+    if (!connectAccountId) {
+      console.error('Payout event without a Connect account:', payout.id);
       return;
     }
 
-    // Find the user associated with this Connect account
     const user = await db.query.UserTable.findFirst({
-      where: eq(UserTable.stripeConnectAccountId, destinationAccountId),
+      where: eq(UserTable.stripeConnectAccountId, connectAccountId),
     });
 
     if (!user) {
-      console.error('User not found for Connect account:', destinationAccountId);
+      console.error('User not found for Connect account:', connectAccountId);
       return;
     }
 
     // First, try to find the exact meeting by stripePayoutId
-    let meeting = await db
+    const meeting = await db
       .select({
         id: MeetingTable.id,
         guestName: MeetingTable.guestName,
@@ -84,31 +92,8 @@ export async function handlePayoutPaid(payout: Stripe.Payout) {
       .limit(1)
       .then((rows) => rows[0]);
 
-    // If no exact match, fall back to the most recent successful meeting for this expert
-    if (!meeting) {
-      const recentMeeting = await db
-        .select({
-          id: MeetingTable.id,
-          guestName: MeetingTable.guestName,
-          guestEmail: MeetingTable.guestEmail,
-          startTime: MeetingTable.startTime,
-          endTime: MeetingTable.endTime,
-          eventName: EventTable.name,
-          stripeAmount: MeetingTable.stripeAmount,
-        })
-        .from(MeetingTable)
-        .innerJoin(EventTable, eq(EventTable.id, MeetingTable.eventId))
-        .where(
-          and(
-            eq(MeetingTable.clerkUserId, user.clerkUserId),
-            eq(MeetingTable.stripePaymentStatus, 'succeeded'),
-          ),
-        )
-        .orderBy(desc(MeetingTable.startTime))
-        .limit(1);
-
-      meeting = recentMeeting[0];
-    }
+    // No session linked to this payout (e.g. a compliance payout of the whole
+    // balance): the email stays generic rather than naming an unrelated session.
 
     // Calculate expected arrival date based on payout arrival_date or estimate
     const arrivalDate = payout.arrival_date
@@ -197,7 +182,7 @@ export async function handlePayoutPaid(payout: Stripe.Payout) {
  * ```typescript
  * // Called from stripe-connect webhook handler
  * case 'payout.failed':
- *   await handlePayoutFailed(payout);
+ *   await handlePayoutFailed(payout, event.account ?? null);
  *   break;
  * ```
  *
@@ -206,25 +191,41 @@ export async function handlePayoutPaid(payout: Stripe.Payout) {
  * - Includes failure reason from payout.failure_message
  * - Prompts expert to check bank account details
  */
-export async function handlePayoutFailed(payout: Stripe.Payout) {
+export async function handlePayoutFailed(payout: Stripe.Payout, connectAccountId: string | null) {
   console.log('Payout failed:', payout.id);
 
-  try {
-    // Extract the destination account ID - it should be a string for Connect accounts
-    const destinationAccountId = typeof payout.destination === 'string' ? payout.destination : null;
+  // State first (a database error must fail the webhook so Stripe retries):
+  // the money went back to the expert's Stripe balance, so put the paid-out
+  // sessions back in the payout queue and clear any bank date already shown.
+  // Refunded/disputed sessions keep their status.
+  const requeued = await db
+    .update(PaymentTransferTable)
+    .set({ status: PAYMENT_TRANSFER_STATUS_COMPLETED, payoutId: null, updated: new Date() })
+    .where(
+      and(
+        eq(PaymentTransferTable.payoutId, payout.id),
+        eq(PaymentTransferTable.status, PAYMENT_TRANSFER_STATUS_PAID_OUT),
+      ),
+    )
+    .returning({ id: PaymentTransferTable.id });
+  await db
+    .update(MeetingTable)
+    .set({ stripePayoutId: null, stripePayoutPaidAt: null, updatedAt: new Date() })
+    .where(eq(MeetingTable.stripePayoutId, payout.id));
+  console.log(`Re-queued ${requeued.length} transfer(s) after failed payout ${payout.id}`);
 
-    if (!destinationAccountId) {
-      console.error('Invalid payout destination type:', typeof payout.destination);
+  try {
+    if (!connectAccountId) {
+      console.error('Payout event without a Connect account:', payout.id);
       return;
     }
 
-    // Find the user associated with this Connect account
     const user = await db.query.UserTable.findFirst({
-      where: eq(UserTable.stripeConnectAccountId, destinationAccountId),
+      where: eq(UserTable.stripeConnectAccountId, connectAccountId),
     });
 
     if (!user) {
-      console.error('User not found for Connect account:', destinationAccountId);
+      console.error('User not found for Connect account:', connectAccountId);
       return;
     }
 
@@ -257,4 +258,34 @@ export async function handlePayoutFailed(payout: Stripe.Payout) {
   } catch (error) {
     console.error(`Error in handlePayoutFailed for payout ${payout.id}:`, error);
   }
+}
+
+/**
+ * Stores the payout id and bank arrival time on the meetings whose transfers
+ * this payout paid out, and makes sure those transfers read as paid out.
+ */
+async function recordPayoutOnSessions(payout: Stripe.Payout): Promise<void> {
+  const transfers = await db
+    .update(PaymentTransferTable)
+    .set({ status: PAYMENT_TRANSFER_STATUS_PAID_OUT, updated: new Date() })
+    .where(
+      and(
+        eq(PaymentTransferTable.payoutId, payout.id),
+        // A refund or dispute that happened meanwhile keeps its status.
+        notInArray(PaymentTransferTable.status, [
+          PAYMENT_TRANSFER_STATUS_REFUNDED,
+          PAYMENT_TRANSFER_STATUS_DISPUTED,
+        ]),
+      ),
+    )
+    .returning({ paymentIntentId: PaymentTransferTable.paymentIntentId });
+
+  const paymentIntentIds = transfers.map((transfer) => transfer.paymentIntentId);
+  if (paymentIntentIds.length === 0) return;
+
+  const paidAt = payout.arrival_date ? new Date(payout.arrival_date * 1000) : new Date();
+  await db
+    .update(MeetingTable)
+    .set({ stripePayoutId: payout.id, stripePayoutPaidAt: paidAt, updatedAt: new Date() })
+    .where(inArray(MeetingTable.stripePaymentIntentId, paymentIntentIds));
 }

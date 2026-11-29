@@ -181,4 +181,19 @@ describe('process-pending-payouts compliance fallback', () => {
       { stripeAccount: 'acct_1' },
     );
   });
+
+  it('makes no compliance payout when Stripe has payouts disabled on the account', async () => {
+    mockStripe.accounts.retrieve.mockResolvedValue({
+      payouts_enabled: false,
+      settings: { payouts: { schedule: { interval: 'manual' } } },
+    });
+    mockStripe.balance.retrieve.mockResolvedValue({
+      available: [{ amount: 20000, currency: 'eur' }],
+    });
+    findTransfers.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+
+    await runCron();
+
+    expect(mockStripe.payouts.create).not.toHaveBeenCalled();
+  });
 });

@@ -21,7 +21,7 @@
  */
 import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
-import { UserTable } from '@/drizzle/schema';
+import { StripeProcessedEventTable, UserTable } from '@/drizzle/schema';
 import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
@@ -84,6 +84,17 @@ export const POST = async (request: Request) => {
       id: event.id,
       timestamp: new Date().toISOString(),
     });
+
+    // Skip events already processed (Stripe redelivers). Recorded only after
+    // successful handling, so failed attempts are retried.
+    const alreadyProcessed = await db.query.StripeProcessedEventTable.findFirst({
+      where: eq(StripeProcessedEventTable.eventId, event.id),
+      columns: { eventId: true },
+    });
+    if (alreadyProcessed) {
+      console.log('Skipping already processed Connect event:', event.id);
+      return NextResponse.json({ received: true, status: 'duplicate' });
+    }
 
     // Handle the event
     switch (event.type) {
@@ -179,7 +190,8 @@ export const POST = async (request: Request) => {
         const payout = event.data.object as Stripe.Payout;
         console.log('Payout created:', {
           payoutId: payout.id,
-          accountId: payout.destination,
+          accountId: event.account,
+          bankAccountId: payout.destination,
           amount: payout.amount,
           currency: payout.currency,
           arrivalDate: payout.arrival_date
@@ -194,7 +206,8 @@ export const POST = async (request: Request) => {
         const payout = event.data.object as Stripe.Payout;
         console.log('Payout paid:', {
           payoutId: payout.id,
-          accountId: payout.destination,
+          accountId: event.account,
+          bankAccountId: payout.destination,
           amount: payout.amount,
           currency: payout.currency,
           arrivalDate: payout.arrival_date
@@ -203,16 +216,9 @@ export const POST = async (request: Request) => {
           timestamp: new Date().toISOString(),
         });
 
-        // Send payout notification to expert (wrapped in try-catch to prevent webhook failures)
-        try {
-          await handlePayoutPaid(payout);
-        } catch (payoutHandlerError) {
-          console.error('Error in handlePayoutPaid, continuing webhook processing:', {
-            payoutId: payout.id,
-            error:
-              payoutHandlerError instanceof Error ? payoutHandlerError.message : payoutHandlerError,
-          });
-        }
+        // Records the payout on its sessions (errors fail the webhook so Stripe
+        // retries) and notifies the expert (best effort, inside the handler).
+        await handlePayoutPaid(payout, event.account ?? null);
         break;
       }
 
@@ -251,20 +257,22 @@ export const POST = async (request: Request) => {
       case 'payout.failed': {
         const payout = event.data.object as Stripe.Payout;
 
-        // Update user's payout status
-        if (typeof payout.destination === 'string') {
+        // Update user's payout status. The expert is the Connect account the
+        // event belongs to (`payout.destination` is their bank account).
+        if (event.account) {
           await db
             .update(UserTable)
             .set({
               stripeConnectPayoutsEnabled: false,
               updatedAt: new Date(),
             })
-            .where(eq(UserTable.stripeConnectAccountId, payout.destination));
+            .where(eq(UserTable.stripeConnectAccountId, event.account));
         }
 
         console.log('Payout failed:', {
           payoutId: payout.id,
-          accountId: payout.destination,
+          accountId: event.account,
+          bankAccountId: payout.destination,
           amount: payout.amount,
           currency: payout.currency,
           failureCode: payout.failure_code,
@@ -273,13 +281,19 @@ export const POST = async (request: Request) => {
         });
 
         // Send payout failure notification to expert
-        await handlePayoutFailed(payout);
+        await handlePayoutFailed(payout, event.account ?? null);
         break;
       }
 
       default:
         console.log(`Unhandled event type ${event.type}`);
     }
+
+    await db
+      .insert(StripeProcessedEventTable)
+      .values({ eventId: event.id, eventType: event.type })
+      .onConflictDoNothing()
+      .catch((err) => console.warn('⚠️ Failed to record processed Connect event:', err));
 
     return NextResponse.json({ received: true, status: 'success' });
   } catch (error) {
