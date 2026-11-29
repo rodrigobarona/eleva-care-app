@@ -2,28 +2,25 @@ import { redisManager } from '@/lib/redis/manager';
 import type Stripe from 'stripe';
 
 /**
- * Eleva funds booking discounts: the expert always keeps 85% of the list
- * price (the PaymentIntent's `payment.expert` metadata, also stored as the
- * payment transfer's `amount`).
+ * Eleva covers booking discounts out of its own fee, never beyond it: the
+ * expert keeps 85% of the list price (the PaymentIntent's `payment.expert`
+ * metadata, also stored as the payment transfer's `amount`), but never more
+ * than the client actually paid. Eleva doesn't add money of its own, so a
+ * very large discount (e.g. a 90% test code) leaves the expert with what the
+ * client paid and Eleva with no fee.
  *
  * A destination charge can't know about the discount when the checkout is
  * created, so Stripe moves `charge amount − application fee` to the expert
  * (e.g. €70 − €12 = €58 on an €80 session with a €10 code). When the session
- * is released, `topUpBeforeRelease` tops the expert up to their share:
+ * is released, `topUpBeforeRelease` refunds part of Eleva's application fee
+ * to the expert to bring them up to their share (€10 here: €68 / €2).
  *
- * 1. by refunding part of Eleva's application fee to the expert, then
- * 2. if the discount is larger than Eleva's fee, by a transfer from Eleva's
- *    own balance (grouped under `discountTopUpGroup(id)`).
- *
- * Refunds and lost disputes after release take Eleva's top-up back
- * (`reverseDiscountTopUps`, `takeBackDiscountOverpayment`).
+ * A full refund's `reverse_transfer` + `refund_application_fee` take all of
+ * it back. A partial refund or a lost dispute after release can leave the
+ * expert holding more than their share; that is logged for manual recovery.
  *
  * Everything is recomputed from Stripe on each call, so reruns are safe.
  */
-
-export function discountTopUpGroup(paymentTransferId: number): string {
-  return `discount-top-up-${paymentTransferId}`;
-}
 
 const OPEN_DISPUTE_STATUSES = new Set<string>([
   'needs_response',
@@ -48,11 +45,6 @@ const TOP_UP_LOCK_SECONDS = 300;
  */
 function hourBucket(now = new Date()): string {
   return now.toISOString().slice(0, 13);
-}
-
-function idOf(value: string | { id: string } | null | undefined): string | null {
-  if (!value) return null;
-  return typeof value === 'string' ? value : value.id;
 }
 
 /** Stripe errors worth waiting for (Eleva's balance, rate limits, outages). */
@@ -89,27 +81,12 @@ export function parsePaymentMetadata(paymentIntent: Pick<Stripe.PaymentIntent, '
   }
 }
 
-async function listDiscountTopUps(
-  stripe: Stripe,
-  paymentTransferId: number,
-  connectAccountId?: string,
-): Promise<Stripe.Transfer[]> {
-  const topUps = await stripe.transfers.list({
-    transfer_group: discountTopUpGroup(paymentTransferId),
-    limit: 100,
-  });
-  return topUps.data.filter(
-    (topUp) => !connectAccountId || idOf(topUp.destination) === connectAccountId,
-  );
-}
-
 type ShareState = {
   charge: Stripe.Charge;
   /** The destination charge's own transfer (null for separate charges). */
   transfer: Stripe.Transfer | null;
   fee: Stripe.ApplicationFee | null;
   feeKept: number;
-  topUps: Stripe.Transfer[];
   /** What the expert holds for this booking right now. */
   deliveredAmount: number;
   /** Charge amount the client hasn't been refunded. */
@@ -117,12 +94,7 @@ type ShareState = {
   fullyRefunded: boolean;
 };
 
-async function readShareState(
-  stripe: Stripe,
-  chargeId: string,
-  paymentTransferId: number,
-  connectAccountId?: string,
-): Promise<ShareState> {
+async function readShareState(stripe: Stripe, chargeId: string): Promise<ShareState> {
   const charge = await stripe.charges.retrieve(chargeId, {
     expand: ['transfer', 'application_fee'],
   });
@@ -132,59 +104,28 @@ async function readShareState(
       ? charge.application_fee
       : null;
   const feeKept = fee ? fee.amount - fee.amount_refunded : 0;
-  const topUps = transfer
-    ? await listDiscountTopUps(stripe, paymentTransferId, connectAccountId)
-    : [];
-  const toppedUp = topUps.reduce((sum, topUp) => sum + topUp.amount - topUp.amount_reversed, 0);
   return {
     charge,
     transfer,
     fee,
     feeKept,
-    topUps,
-    deliveredAmount: transfer ? transfer.amount - transfer.amount_reversed - feeKept + toppedUp : 0,
+    deliveredAmount: transfer ? transfer.amount - transfer.amount_reversed - feeKept : 0,
     keptGrossAmount: charge.amount - charge.amount_refunded,
     fullyRefunded: charge.refunded || charge.amount_refunded >= charge.amount,
   };
 }
 
-/** The share owed once part of the charge was refunded (in proportion). */
-function shareAfterRefunds(fullShare: number, state: ShareState): number {
-  if (state.charge.amount <= 0) return 0;
-  return Math.round((fullShare * state.keptGrossAmount) / state.charge.amount);
-}
-
-/** Reverses top-ups, newest first, up to `maxAmount`. */
-async function reverseTopUps(
-  stripe: Stripe,
-  paymentTransferId: number,
-  topUps: Stripe.Transfer[],
-  maxAmount: number,
-  reason: 'booking_refunded' | 'dispute_lost' = 'booking_refunded',
-): Promise<number> {
-  let reversed = 0;
-  const newestFirst = [...topUps].sort((a, b) => b.created - a.created);
-  for (const topUp of newestFirst) {
-    const amount = Math.min(topUp.amount - topUp.amount_reversed, maxAmount - reversed);
-    if (amount <= 0) continue;
-    try {
-      await stripe.transfers.createReversal(
-        topUp.id,
-        { amount, metadata: { reason } },
-        {
-          idempotencyKey: `discount-top-up-reversal:${topUp.id}:${topUp.amount_reversed}:${amount}`,
-        },
-      );
-      reversed += amount;
-    } catch (error) {
-      if (isTransientStripeError(error)) throw error;
-      console.error(
-        `🚨 MANUAL RECOVERY: could not take back ${amount} of Eleva's discount top-up ${topUp.id} (payment transfer ${paymentTransferId}):`,
-        error,
-      );
-    }
-  }
-  return reversed;
+/**
+ * The share owed once part of the charge was refunded (in proportion), never
+ * more than the client still paid.
+ */
+export function shareAfterRefunds(
+  fullShare: number,
+  charge: Pick<Stripe.Charge, 'amount' | 'amount_refunded'>,
+): number {
+  if (charge.amount <= 0) return 0;
+  const keptGrossAmount = charge.amount - charge.amount_refunded;
+  return Math.min(Math.round((fullShare * keptGrossAmount) / charge.amount), keptGrossAmount);
 }
 
 export type ExpertShareResult =
@@ -197,8 +138,6 @@ export type ExpertShareResult =
       targetAmount: number;
       keptGrossAmount: number;
       feeRefundAmount: number;
-      topUpTransferAmount: number;
-      topUpTransferId: string | null;
     };
 
 export async function ensureExpertShareDelivered(
@@ -206,19 +145,15 @@ export async function ensureExpertShareDelivered(
   {
     paymentTransferId,
     chargeId,
-    connectAccountId,
     targetAmount,
-    currency,
   }: {
     paymentTransferId: number;
     chargeId: string;
-    connectAccountId: string;
     /** The expert's full share: 85% of the list price. */
     targetAmount: number;
-    currency: string;
   },
 ): Promise<ExpertShareResult> {
-  const state = await readShareState(stripe, chargeId, paymentTransferId, connectAccountId);
+  const state = await readShareState(stripe, chargeId);
   const { charge, transfer, fee, feeKept, deliveredAmount } = state;
 
   if (!transfer) {
@@ -240,55 +175,35 @@ export async function ensureExpertShareDelivered(
     }
   }
 
-  const target = shareAfterRefunds(targetAmount, state);
+  // Eleva gives back at most its own fee: never more than the client paid.
+  const target = Math.min(shareAfterRefunds(targetAmount, charge), deliveredAmount + feeKept);
   const keptGrossAmount = state.keptGrossAmount;
   const shortfall = target - deliveredAmount;
-  if (shortfall <= 0) {
+  // (No fee means nothing to give back: the cap already made shortfall ≤ 0.)
+  if (shortfall <= 0 || !fee) {
     return { status: 'complete', deliveredAmount, targetAmount: target, keptGrossAmount };
   }
 
-  const metadata = {
-    paymentTransferId: String(paymentTransferId),
-    chargeId,
-    reason: 'eleva_funded_discount',
-  };
-
-  const feeRefundAmount = fee ? Math.min(shortfall, feeKept) : 0;
-  if (fee && feeRefundAmount > 0) {
-    await stripe.applicationFees.createRefund(
-      fee.id,
-      { amount: feeRefundAmount, metadata },
-      {
-        idempotencyKey: `discount-fee-refund:${paymentTransferId}:${fee.amount_refunded}:${feeRefundAmount}:${hourBucket()}`,
+  await stripe.applicationFees.createRefund(
+    fee.id,
+    {
+      amount: shortfall,
+      metadata: {
+        paymentTransferId: String(paymentTransferId),
+        chargeId,
+        reason: 'eleva_funded_discount',
       },
-    );
-  }
+    },
+    {
+      idempotencyKey: `discount-fee-refund:${paymentTransferId}:${fee.amount_refunded}:${shortfall}:${hourBucket()}`,
+    },
+  );
 
-  const topUpTransferAmount = shortfall - feeRefundAmount;
-  let topUpTransferId: string | null = null;
-  if (topUpTransferAmount > 0) {
-    const toppedUp = deliveredAmount - (transfer.amount - transfer.amount_reversed - feeKept);
-    const topUp = await stripe.transfers.create(
-      {
-        amount: topUpTransferAmount,
-        currency,
-        destination: connectAccountId,
-        transfer_group: discountTopUpGroup(paymentTransferId),
-        description: 'Eleva-funded discount: expert share top-up',
-        metadata,
-      },
-      {
-        idempotencyKey: `discount-top-up:${paymentTransferId}:${toppedUp}:${topUpTransferAmount}:${hourBucket()}`,
-      },
-    );
-    topUpTransferId = topUp.id;
-  }
-
-  // A refund can land between our read of the charge and these top-ups; its
-  // webhook would have found nothing to take back, so check and do it here.
+  // A refund can land between our read of the charge and the fee refund; its
+  // webhook couldn't have seen the fee refund, so check here.
   const latest = await stripe.charges.retrieve(chargeId);
   if (latest.amount_refunded !== charge.amount_refunded || latest.refunded) {
-    await takeBackDiscountOverpayment(stripe, {
+    await reportDiscountOverpayment(stripe, {
       paymentTransferId,
       chargeId,
       fullShare: targetAmount,
@@ -301,20 +216,18 @@ export async function ensureExpertShareDelivered(
     deliveredAmount: target,
     targetAmount: target,
     keptGrossAmount,
-    feeRefundAmount,
-    topUpTransferAmount,
-    topUpTransferId,
+    feeRefundAmount: shortfall,
   };
 }
 
 /**
- * After a refund (partial or full) on a discounted booking: if the expert now
- * holds more than their share of what the client still paid, take back
- * Eleva's top-up transfers up to that excess. Anything beyond the top-ups
- * (Eleva's refunded fee) is logged for manual recovery after a partial
- * refund; a full refund's own `reverse_transfer` handles the rest.
+ * After a partial refund on a discounted booking: if the expert now holds
+ * more than their share of what the client still paid (because Eleva had
+ * refunded part of its fee to them), log it for manual recovery. A full
+ * refund's own `reverse_transfer` + `refund_application_fee` take it all back.
+ * Returns the excess the expert holds.
  */
-export async function takeBackDiscountOverpayment(
+export async function reportDiscountOverpayment(
   stripe: Stripe,
   {
     paymentTransferId,
@@ -322,34 +235,15 @@ export async function takeBackDiscountOverpayment(
     fullShare,
   }: { paymentTransferId: number; chargeId: string; fullShare: number },
 ): Promise<number> {
-  const state = await readShareState(stripe, chargeId, paymentTransferId);
-  if (!state.transfer || (state.topUps.length === 0 && state.fullyRefunded)) return 0;
+  const state = await readShareState(stripe, chargeId);
+  if (!state.transfer || state.fullyRefunded) return 0;
 
-  const owed = state.fullyRefunded ? 0 : shareAfterRefunds(fullShare, state);
-  const excess = state.deliveredAmount - owed;
+  const excess = state.deliveredAmount - shareAfterRefunds(fullShare, state.charge);
   if (excess <= 0) return 0;
-
-  const reversed = await reverseTopUps(stripe, paymentTransferId, state.topUps, excess);
-  if (!state.fullyRefunded && reversed < excess) {
-    console.error(
-      `🚨 MANUAL RECOVERY: expert holds ${excess - reversed} more than their share after a partial refund (payment transfer ${paymentTransferId}, charge ${chargeId})`,
-    );
-  }
-  return reversed;
-}
-
-/**
- * Takes back all of Eleva's top-up transfers for a booking that was fully
- * refunded or lost a dispute after release (`reverse_transfer` only reverses
- * the charge's own transfer). Safe to call again.
- */
-export async function reverseDiscountTopUps(
-  stripe: Stripe,
-  paymentTransferId: number,
-  reason: 'booking_refunded' | 'dispute_lost' = 'booking_refunded',
-): Promise<number> {
-  const topUps = await listDiscountTopUps(stripe, paymentTransferId);
-  return reverseTopUps(stripe, paymentTransferId, topUps, Number.POSITIVE_INFINITY, reason);
+  console.error(
+    `🚨 MANUAL RECOVERY: expert holds ${excess} more than their share after a partial refund (payment transfer ${paymentTransferId}, charge ${chargeId})`,
+  );
+  return excess;
 }
 
 export type ReleaseCheck =
@@ -360,9 +254,10 @@ export type ReleaseCheck =
  * Runs before a release job marks a session completed.
  *
  * - No discount on the charge → nothing to do (no extra Stripe calls).
- * - Discounted → tops the expert up to 85% of list (scaled after a partial
- *   refund) and returns that `targetAmount`; rows saved before Eleva funded
- *   discounts stored a smaller share, and the caller corrects them.
+ * - Discounted → refunds part of Eleva's fee to bring the expert up to 85% of
+ *   list (scaled after a partial refund, capped at what the client paid) and
+ *   returns that `targetAmount`; the caller corrects rows that stored a
+ *   different share.
  * - Open dispute, another job already topping up this row, or a temporary
  *   Stripe problem (e.g. Eleva's balance is too low) → `holdReason`: the
  *   caller skips this run without using a retry.
@@ -370,7 +265,7 @@ export type ReleaseCheck =
  */
 export async function topUpBeforeRelease(
   stripe: Stripe,
-  transfer: { id: number; expertConnectAccountId: string; amount: number; currency: string },
+  transfer: { id: number; amount: number },
   paymentIntent: Pick<Stripe.PaymentIntent, 'metadata' | 'amount_received'>,
   chargeId: string,
 ): Promise<ReleaseCheck> {
@@ -391,7 +286,7 @@ export async function topUpBeforeRelease(
       TOP_UP_LOCK_SECONDS,
     );
   } catch (error) {
-    // Moving Eleva's money without the lock risks paying twice: wait instead.
+    // Refunding Eleva's fee without the lock risks doing it twice: wait instead.
     console.error(`🚨 Top-up lock unavailable for transfer ${transfer.id}; holding it:`, error);
     return { holdReason: 'discount top-up lock unavailable' };
   }
@@ -405,9 +300,7 @@ export async function topUpBeforeRelease(
     share = await ensureExpertShareDelivered(stripe, {
       paymentTransferId: transfer.id,
       chargeId,
-      connectAccountId: transfer.expertConnectAccountId,
       targetAmount,
-      currency: transfer.currency,
     });
   } catch (error) {
     if (!isTransientStripeError(error)) throw error;
