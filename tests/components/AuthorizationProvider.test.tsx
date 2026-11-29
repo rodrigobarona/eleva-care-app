@@ -59,3 +59,17 @@ describe('AuthorizationProvider initialRoles', () => {
     expect(screen.queryByText('Expert menu')).toBeNull();
   });
 });
+
+describe('RequireRole redirectTo', () => {
+  it('waits for Clerk before redirecting, even with server roles', () => {
+    mockUseUser.mockReturnValue({ isLoaded: false, isSignedIn: undefined, user: undefined });
+    render(
+      <AuthorizationProvider initialRoles={['user']}>
+        <RequireRole roles={['admin']} redirectTo="/unauthorized">
+          <span>Admin</span>
+        </RequireRole>
+      </AuthorizationProvider>,
+    );
+    expect(screen.queryByText('Admin')).toBeNull();
+  });
+});

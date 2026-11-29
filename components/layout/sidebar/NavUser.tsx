@@ -53,20 +53,23 @@ function NavUserSkeleton() {
 }
 
 export function NavUser({ initialUser }: { initialUser?: SidebarUser }) {
-  const { user: clerkUser } = useUser();
+  const { user: clerkUser, isLoaded } = useUser();
   const { signOut } = useClerk();
   const { isMobile } = useSidebar();
-  // Clerk's user once its browser script has loaded; the server's until then.
-  const user: SidebarUser | null = clerkUser
-    ? {
-        username: clerkUser.username,
-        fullName: clerkUser.fullName ?? '',
-        firstName: clerkUser.firstName,
-        lastName: clerkUser.lastName,
-        imageUrl: clerkUser.imageUrl,
-        email: clerkUser.primaryEmailAddress?.emailAddress ?? null,
-      }
-    : (initialUser ?? null);
+  // Clerk's user once its browser script has loaded (null = signed out);
+  // the server's until then.
+  const user: SidebarUser | null = !isLoaded
+    ? (initialUser ?? null)
+    : clerkUser
+      ? {
+          username: clerkUser.username,
+          fullName: clerkUser.fullName ?? '',
+          firstName: clerkUser.firstName,
+          lastName: clerkUser.lastName,
+          imageUrl: clerkUser.imageUrl,
+          email: clerkUser.primaryEmailAddress?.emailAddress ?? null,
+        }
+      : null;
   if (!user) return null;
 
   return (

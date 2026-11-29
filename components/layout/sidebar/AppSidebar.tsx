@@ -82,10 +82,10 @@ const mainItems: SidebarItem[] = [
 ];
 
 export function AppSidebar({ initialUser }: { initialUser?: SidebarUser }) {
-  const { user } = useUser();
+  const { user, isLoaded } = useUser();
   const isExpert = useIsExpert();
   // Clerk's user once its browser script has loaded; the server's until then.
-  const username = user ? user.username : initialUser?.username;
+  const username = isLoaded ? user?.username : initialUser?.username;
 
   // Build secondary items conditionally
   const secondaryItems: SidebarItem[] = [

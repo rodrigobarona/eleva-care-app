@@ -14,6 +14,19 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 
+/**
+ * The sidebar only needs the user to render its menu on the server; never let
+ * a slow Clerk API call (cache miss) hold back the whole private app.
+ */
+const SIDEBAR_USER_TIMEOUT_MS = 300;
+
+function getSidebarUserWithin(userId: string, ms: number) {
+  return Promise.race([
+    getCachedUserById(userId).catch(() => null),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+  ]);
+}
+
 interface PrivateLayoutProps {
   children: ReactNode;
 }
@@ -34,10 +47,10 @@ export default async function PrivateLayout({ children }: PrivateLayoutProps) {
   const [messages, timeZone, user] = await Promise.all([
     getMessages({ locale }),
     getTimeZone({ locale }),
-    getCachedUserById(userId),
+    getSidebarUserWithin(userId, SIDEBAR_USER_TIMEOUT_MS),
   ]);
 
-  // Without the user (Clerk/Redis down) the sidebar waits for Clerk's
+  // Without the user (slow or failed lookup) the sidebar waits for Clerk's
   // browser script as before.
   const initialRoles = user ? normalizeRoles(user.publicMetadata?.role) : undefined;
   const sidebarUser: SidebarUser | undefined = user

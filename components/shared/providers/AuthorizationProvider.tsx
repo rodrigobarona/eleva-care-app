@@ -10,12 +10,15 @@ interface AuthorizationContextType {
   roles: UserRole[];
   hasRole: (roleToCheck: UserRole | UserRole[]) => boolean;
   isLoading: boolean;
+  /** True once the roles come from Clerk itself, not the server's copy. */
+  isLive: boolean;
 }
 
 const AuthorizationContext = createContext<AuthorizationContextType>({
   roles: [],
   hasRole: () => false,
   isLoading: true,
+  isLive: false,
 });
 
 export function AuthorizationProvider({
@@ -27,6 +30,10 @@ export function AuthorizationProvider({
    * Roles the server already read (private layout). Used until Clerk's
    * browser script has loaded, so role-gated UI (the sidebar) renders in
    * the server HTML instead of appearing only after Clerk loads.
+   *
+   * For display only: they come from a short-lived cache, so they can be a
+   * few minutes stale. Access is enforced on the server by each page/API,
+   * and `RequireRole redirectTo` waits for Clerk's live roles.
    */
   initialRoles?: UserRole[];
 }) {
@@ -53,6 +60,7 @@ export function AuthorizationProvider({
         roles,
         hasRole,
         isLoading,
+        isLive: isLoaded,
       }}
     >
       {children}
@@ -94,9 +102,10 @@ interface RequireRoleProps {
 }
 
 export function RequireRole({ children, roles, fallback, redirectTo }: RequireRoleProps) {
-  const { hasRole, isLoading } = useAuthorization();
+  const { hasRole, isLoading, isLive } = useAuthorization();
 
-  if (isLoading) {
+  // Never redirect on the server's (possibly stale) copy of the roles.
+  if (isLoading || (redirectTo && !isLive)) {
     return null;
   }
 
