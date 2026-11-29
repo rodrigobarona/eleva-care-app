@@ -155,6 +155,7 @@ async function reverseTopUps(
   paymentTransferId: number,
   topUps: Stripe.Transfer[],
   maxAmount: number,
+  reason: 'booking_refunded' | 'dispute_lost' = 'booking_refunded',
 ): Promise<number> {
   let reversed = 0;
   const newestFirst = [...topUps].sort((a, b) => b.created - a.created);
@@ -164,7 +165,7 @@ async function reverseTopUps(
     try {
       await stripe.transfers.createReversal(
         topUp.id,
-        { amount, metadata: { reason: 'booking_refunded' } },
+        { amount, metadata: { reason } },
         {
           idempotencyKey: `discount-top-up-reversal:${topUp.id}:${topUp.amount_reversed}:${amount}`,
         },
@@ -276,22 +277,18 @@ export async function ensureExpertShareDelivered(
       },
     );
     topUpTransferId = topUp.id;
+  }
 
-    // A refund can land between our read of the charge and this transfer;
-    // its webhook would have found no top-up to take back, so do it here.
-    const latest = await stripe.charges.retrieve(chargeId);
-    if (latest.amount_refunded !== charge.amount_refunded || latest.refunded) {
-      await takeBackDiscountOverpayment(stripe, {
-        paymentTransferId,
-        chargeId,
-        fullShare: targetAmount,
-      });
-      return {
-        status: 'skipped',
-        reason: 'charge refunded during top-up',
-        deliveredAmount,
-      };
-    }
+  // A refund can land between our read of the charge and these top-ups; its
+  // webhook would have found nothing to take back, so check and do it here.
+  const latest = await stripe.charges.retrieve(chargeId);
+  if (latest.amount_refunded !== charge.amount_refunded || latest.refunded) {
+    await takeBackDiscountOverpayment(stripe, {
+      paymentTransferId,
+      chargeId,
+      fullShare: targetAmount,
+    });
+    return { status: 'skipped', reason: 'charge refunded during top-up', deliveredAmount };
   }
 
   return {
@@ -344,9 +341,10 @@ export async function takeBackDiscountOverpayment(
 export async function reverseDiscountTopUps(
   stripe: Stripe,
   paymentTransferId: number,
+  reason: 'booking_refunded' | 'dispute_lost' = 'booking_refunded',
 ): Promise<number> {
   const topUps = await listDiscountTopUps(stripe, paymentTransferId);
-  return reverseTopUps(stripe, paymentTransferId, topUps, Number.POSITIVE_INFINITY);
+  return reverseTopUps(stripe, paymentTransferId, topUps, Number.POSITIVE_INFINITY, reason);
 }
 
 export type ReleaseCheck =
@@ -380,7 +378,7 @@ export async function topUpBeforeRelease(
     return noChange;
   }
 
-  let claimed = true;
+  let claimed: boolean;
   try {
     claimed = await redisManager.setNx(
       `discount-top-up-lock:${transfer.id}`,
@@ -388,7 +386,9 @@ export async function topUpBeforeRelease(
       TOP_UP_LOCK_SECONDS,
     );
   } catch (error) {
-    console.warn(`⚠️ Top-up lock unavailable for transfer ${transfer.id}, continuing:`, error);
+    // Moving Eleva's money without the lock risks paying twice: wait instead.
+    console.error(`🚨 Top-up lock unavailable for transfer ${transfer.id}; holding it:`, error);
+    return { holdReason: 'discount top-up lock unavailable' };
   }
   if (!claimed) {
     return { holdReason: 'discount top-up already running in another job' };
@@ -424,9 +424,12 @@ export async function topUpBeforeRelease(
     case 'skipped':
       if (share.reason === 'no destination transfer') {
         if (paymentIntent.amount_received < targetAmount) {
-          throw new Error(
-            `Transfer ${transfer.id}: separate-charge payment of ${paymentIntent.amount_received} can't fund the expert share of ${targetAmount}`,
+          // Not the expert's failure and retrying can't fix it: wait for an
+          // admin (noted on the row) instead of failing their payout.
+          console.error(
+            `🚨 Transfer ${transfer.id}: separate-charge payment of ${paymentIntent.amount_received} can't fund the expert share of ${targetAmount}; needs an admin`,
           );
+          return { holdReason: 'separate-charge payment below expert share: needs an admin' };
         }
         return { targetAmount, keptGrossAmount: paymentIntent.amount_received };
       }

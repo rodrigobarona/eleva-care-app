@@ -14,8 +14,10 @@ import {
   NOTIFICATION_TYPE_SECURITY_ALERT,
 } from '@/lib/constants/notifications';
 import {
+  PAYMENT_TRANSFER_STATUS_COMPLETED,
   PAYMENT_TRANSFER_STATUS_DISPUTED,
   PAYMENT_TRANSFER_STATUS_FAILED,
+  PAYMENT_TRANSFER_STATUS_PAID_OUT,
   PAYMENT_TRANSFER_STATUS_PENDING,
   PAYMENT_TRANSFER_STATUS_READY,
   PAYMENT_TRANSFER_STATUS_REFUNDED,
@@ -39,6 +41,7 @@ import {
   refundConflictingBooking,
   refundUnfulfilledBooking,
 } from '@/lib/payments/refunds';
+import { recordReleasedShare } from '@/lib/payments/release-share';
 import { findBlockedDateConflict } from '@/lib/utils/blocked-dates';
 import { extractLocaleFromPaymentIntent } from '@/lib/utils/locale';
 import { logAuditEvent } from '@/lib/utils/server/audit';
@@ -2166,17 +2169,31 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
     // of what the client still paid, take back Eleva's top-up.
     const partialTransfer = await db.query.PaymentTransferTable.findFirst({
       where: eq(PaymentTransferTable.paymentIntentId, paymentIntentId),
-      columns: { id: true },
+      columns: { id: true, amount: true, status: true, paymentIntentId: true },
     });
     if (partialTransfer) {
       const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
       const { listAmount, expertAmount } = parsePaymentMetadata(paymentIntent);
       if (listAmount && expertAmount && paymentIntent.amount_received < listAmount) {
+        // Same full share the release job uses.
+        const fullShare = Math.max(partialTransfer.amount, expertAmount);
         await takeBackDiscountOverpayment(stripe, {
           paymentTransferId: partialTransfer.id,
           chargeId: charge.id,
-          fullShare: expertAmount,
+          fullShare,
         });
+        // Already released: record the prorated share (unreleased rows are
+        // corrected when they're released).
+        if (
+          partialTransfer.status === PAYMENT_TRANSFER_STATUS_COMPLETED ||
+          partialTransfer.status === PAYMENT_TRANSFER_STATUS_PAID_OUT
+        ) {
+          const keptGrossAmount = charge.amount - charge.amount_refunded;
+          await recordReleasedShare(partialTransfer, {
+            targetAmount: Math.round((fullShare * keptGrossAmount) / charge.amount),
+            keptGrossAmount,
+          });
+        }
       }
     }
     return;
@@ -2836,10 +2853,12 @@ export async function handleDisputeUpdated(dispute: Stripe.Dispute) {
       columns: { id: true },
     });
     if (transfer) {
-      const reversed = await reverseDiscountTopUps(stripe, transfer.id);
-      if (reversed > 0) {
-        console.log(
-          `Reversed ${reversed} of Eleva's discount top-up after lost dispute ${dispute.id}`,
+      const reversed = await reverseDiscountTopUps(stripe, transfer.id, 'dispute_lost');
+      const paymentIntent = await stripe.paymentIntents.retrieve(dispute.payment_intent);
+      const { listAmount } = parsePaymentMetadata(paymentIntent);
+      if (listAmount && paymentIntent.amount_received < listAmount) {
+        console.error(
+          `🚨 MANUAL RECOVERY: lost dispute ${dispute.id} on a discounted booking (payment transfer ${transfer.id}); reversed ${reversed} of Eleva's top-up transfers, but any application-fee refund given to the expert is not taken back automatically.`,
         );
       }
     }

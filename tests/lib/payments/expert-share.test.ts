@@ -242,6 +242,27 @@ describe('ensureExpertShareDelivered', () => {
     expect(result).toMatchObject({ status: 'skipped', reason: 'charge refunded during top-up' });
   });
 
+  it('re-checks for a refund after a fee-only top-up too', async () => {
+    const { stripe, createRefund, retrieveCharge } = fakeStripe();
+    retrieveCharge
+      .mockResolvedValueOnce(chargeFrom({})) // first read
+      .mockResolvedValueOnce({ ...chargeFrom({}), amount_refunded: 3500 }) // re-check
+      .mockResolvedValueOnce(
+        chargeFrom({
+          amountRefunded: 3500,
+          amountReversed: 3500,
+          fee: { amount: 1200, amount_refunded: 1200 },
+        }),
+      ); // take-back read
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const result = await ensureExpertShareDelivered(stripe, input);
+
+    expect(createRefund).toHaveBeenCalled();
+    expect(retrieveCharge).toHaveBeenCalledTimes(3);
+    expect(result).toMatchObject({ status: 'skipped', reason: 'charge refunded during top-up' });
+  });
+
   it('leaves non-destination charges to the transfer job', async () => {
     const { stripe, createRefund } = fakeStripe({ destinationTransfer: false });
     expect(await ensureExpertShareDelivered(stripe, input)).toMatchObject({
@@ -321,6 +342,22 @@ describe('topUpBeforeRelease', () => {
     const disputed = fakeStripe({ disputed: true });
     expect(await topUpBeforeRelease(disputed.stripe, transfer, discountedPayment, 'ch_1')).toEqual({
       holdReason: 'charge disputed',
+    });
+  });
+
+  it('holds when the lock cannot be taken, and for an underfunded separate charge', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    setNx.mockRejectedValueOnce(new Error('redis down'));
+    const noLock = fakeStripe();
+    expect(await topUpBeforeRelease(noLock.stripe, transfer, discountedPayment, 'ch_1')).toEqual({
+      holdReason: 'discount top-up lock unavailable',
+    });
+    expect(noLock.retrieveCharge).not.toHaveBeenCalled();
+
+    const separate = fakeStripe({ destinationTransfer: false, amount: 5000 });
+    const halfOff = { ...discountedPayment, amount_received: 5000 };
+    expect(await topUpBeforeRelease(separate.stripe, transfer, halfOff, 'ch_1')).toEqual({
+      holdReason: 'separate-charge payment below expert share: needs an admin',
     });
   });
 

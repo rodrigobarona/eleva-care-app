@@ -1,6 +1,13 @@
 import { db } from '@/drizzle/db';
 import { MeetingTable, PaymentTransferTable } from '@/drizzle/schema';
-import { eq } from 'drizzle-orm';
+import {
+  PAYMENT_TRANSFER_STATUS_APPROVED,
+  PAYMENT_TRANSFER_STATUS_PENDING,
+  PAYMENT_TRANSFER_STATUS_READY,
+} from '@/lib/constants/payment-transfers';
+import { and, eq, inArray } from 'drizzle-orm';
+
+const RELEASE_HELD = 'release_held';
 
 /**
  * Database side of releasing a discounted session (see expert-share.ts).
@@ -38,9 +45,36 @@ export async function recordReleaseHold(paymentTransferId: number, reason: strin
   await db
     .update(PaymentTransferTable)
     .set({
-      stripeErrorCode: 'release_held',
+      stripeErrorCode: RELEASE_HELD,
       stripeErrorMessage: reason,
       updated: new Date(),
     })
-    .where(eq(PaymentTransferTable.id, paymentTransferId));
+    .where(
+      and(
+        eq(PaymentTransferTable.id, paymentTransferId),
+        // Another job may have just released it: never mark a released row.
+        inArray(PaymentTransferTable.status, [
+          PAYMENT_TRANSFER_STATUS_PENDING,
+          PAYMENT_TRANSFER_STATUS_READY,
+          PAYMENT_TRANSFER_STATUS_APPROVED,
+        ]),
+      ),
+    );
+}
+
+/** Clears an earlier hold note once the release goes ahead. */
+export async function clearReleaseHold(transfer: {
+  id: number;
+  stripeErrorCode: string | null;
+}): Promise<void> {
+  if (transfer.stripeErrorCode !== RELEASE_HELD) return;
+  await db
+    .update(PaymentTransferTable)
+    .set({ stripeErrorCode: null, stripeErrorMessage: null, updated: new Date() })
+    .where(
+      and(
+        eq(PaymentTransferTable.id, transfer.id),
+        eq(PaymentTransferTable.stripeErrorCode, RELEASE_HELD),
+      ),
+    );
 }

@@ -20,7 +20,11 @@ import {
   createPayoutFailedNotification,
 } from '@/lib/notifications/payment';
 import { topUpBeforeRelease } from '@/lib/payments/expert-share';
-import { recordReleasedShare, recordReleaseHold } from '@/lib/payments/release-share';
+import {
+  clearReleaseHold,
+  recordReleasedShare,
+  recordReleaseHold,
+} from '@/lib/payments/release-share';
 import { and, eq, isNull, lte, or } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
@@ -282,6 +286,7 @@ export async function GET(request: Request) {
           // Rows saved before Eleva funded discounts (or after a partial
           // refund) get their real share, so the payout sends all of it.
           transfer.amount = await recordReleasedShare(transfer, release);
+          await clearReleaseHold(transfer);
 
           // ✅ CRITICAL FIX: Check if a Stripe transfer already exists for this charge
           // This prevents duplicate transfers when webhooks have already processed the payment
@@ -315,7 +320,9 @@ export async function GET(request: Request) {
               },
               description: `Expert payout for session ${transfer.eventId}`,
             },
-            { idempotencyKey: `transfer:${transfer.id}` },
+            // The amount is part of the key: a row corrected at release never
+            // reuses an earlier attempt's key with a different amount.
+            { idempotencyKey: `transfer:${transfer.id}:${transfer.amount}` },
           );
 
           // Update the transfer record with success
