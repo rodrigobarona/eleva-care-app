@@ -1798,6 +1798,10 @@ export async function POST(request: NextRequest) {
   const processedMeanwhile = await db.query.StripeProcessedEventTable.findFirst({
     where: eq(StripeProcessedEventTable.eventId, event.id),
     columns: { eventId: true },
+  }).catch(async (recheckError) => {
+    // Don't keep the claim on a failed read; let Stripe retry normally.
+    await releaseStripeEvent(event.id, eventClaim);
+    throw recheckError;
   });
   if (processedMeanwhile) {
     await releaseStripeEvent(event.id, eventClaim);
