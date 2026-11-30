@@ -68,6 +68,7 @@ import { claimStripeEvent, releaseStripeEvent } from '@/lib/payments/webhook-eve
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
 import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
 import { createMeetingRecord } from '@/server/meetings';
+import { Client as QStashClient, Receiver as QStashReceiver } from '@upstash/qstash';
 import { formatInTimeZone } from 'date-fns-tz';
 import { enUS, es, pt, ptBR } from 'date-fns/locale';
 import { and, eq, or, sql } from 'drizzle-orm';
@@ -1727,12 +1728,178 @@ async function triggerNovuNotificationFromStripeEvent(event: Stripe.Event) {
 export const maxDuration = 120;
 
 /**
+ * Fast replies to Stripe: after checking the signature, the event id is
+ * handed to QStash and Stripe gets its 200 at once; QStash then calls this
+ * same route back (signed) and the event is processed, with QStash retrying
+ * on failure. Booking, refund and email work no longer runs inside Stripe's
+ * delivery timeout, so slow work can't make Stripe retry and pile up.
+ *
+ * Inline processing (as before) when QStash isn't configured, when
+ * STRIPE_WEBHOOK_INLINE=true (instant rollback), or if QStash can't take
+ * the event — never dropped.
+ */
+const DEFERRED_HEADER = 'x-eleva-stripe-deferred';
+const DEFERRED_PATH = '/api/webhooks/stripe';
+/** Within the lowest QStash plan's maximum. */
+const DEFERRED_RETRIES = 3;
+/** Larger events (rare) are processed inline: QStash messages are capped. */
+const DEFERRED_MAX_EVENT_BYTES = 900_000;
+
+/** Where QStash calls back. */
+function deferredUrl(query = ''): string {
+  const base = (process.env.NEXT_PUBLIC_APP_URL || 'https://eleva.care').replace(/\/+$/, '');
+  return `${base}${DEFERRED_PATH}${query}`;
+}
+
+/**
+ * Production only (previews and local runs process inline), and only with
+ * a real QStash setup: a token to publish AND the signing keys to accept the
+ * callback — without them a queued event would be acked to Stripe and lost.
+ */
+function deferredProcessingEnabled(): boolean {
+  return (
+    process.env.VERCEL_ENV === 'production' &&
+    process.env.STRIPE_WEBHOOK_INLINE !== 'true' &&
+    Boolean(process.env.QSTASH_TOKEN) &&
+    Boolean(process.env.QSTASH_CURRENT_SIGNING_KEY) &&
+    Boolean(process.env.QSTASH_NEXT_SIGNING_KEY)
+  );
+}
+
+/** Hands the verified event to QStash; false when the caller should run it inline. */
+async function deferStripeEvent(event: Stripe.Event): Promise<boolean> {
+  try {
+    if (JSON.stringify(event).length > DEFERRED_MAX_EVENT_BYTES) return false;
+    // A real client only: the shared no-op fallback would "accept" events
+    // and drop them.
+    const client = new QStashClient({ token: process.env.QSTASH_TOKEN ?? '' });
+    const result = await client.publishJSON({
+      url: deferredUrl(),
+      // The event exactly as Stripe signed it for this endpoint (its pinned
+      // API version); QStash's signature covers this body on the way back.
+      body: event,
+      headers: { [DEFERRED_HEADER]: '1' },
+      // A Stripe redelivery while the event is queued is queued once.
+      deduplicationId: `stripe-${event.id}`,
+      retries: DEFERRED_RETRIES,
+      // After the last retry: alert (see handleDeferredFailure).
+      failureCallback: deferredUrl('?deferred=failed'),
+    });
+    if ((result as { deduplicated?: boolean }).deduplicated) {
+      // Already queued earlier and not processed yet (e.g. a manual resend
+      // after QStash gave up): process this delivery inline.
+      console.warn(`⚠️ Stripe event ${event.id} was already queued; processing inline`);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error(
+      `🚨 Could not queue Stripe event ${event.id} in QStash; processing inline:`,
+      error,
+    );
+    return false;
+  }
+}
+
+/**
+ * A QStash signature valid for this route. The JWT subject's path is
+ * compared (not the host), like the cron routes, so a domain alias or a
+ * change of NEXT_PUBLIC_APP_URL can't strand queued messages. No one-time
+ * check on the signature id: replays are harmless (events are deduped) and
+ * QStash's own retries must get through.
+ */
+async function isQStashCallback(request: NextRequest, rawBody: string): Promise<boolean> {
+  const signature = request.headers.get('upstash-signature');
+  const currentSigningKey = process.env.QSTASH_CURRENT_SIGNING_KEY;
+  const nextSigningKey = process.env.QSTASH_NEXT_SIGNING_KEY;
+  if (!signature || !currentSigningKey || !nextSigningKey) return false;
+
+  const valid = await new QStashReceiver({ currentSigningKey, nextSigningKey })
+    .verify({ signature, body: rawBody })
+    .catch(() => false);
+  if (!valid) return false;
+
+  try {
+    const claims = JSON.parse(
+      Buffer.from(signature.split('.')[1] ?? '', 'base64url').toString('utf8'),
+    ) as { sub?: string };
+    return new URL(claims.sub ?? '').pathname.replace(/\/+$/, '') === DEFERRED_PATH;
+  } catch {
+    return false;
+  }
+}
+
+/** QStash calling back with a queued event: authenticate, then process it. */
+async function handleDeferredDelivery(request: NextRequest): Promise<NextResponse> {
+  const processingStartTime = Date.now();
+  const rawBody = await request.text();
+  if (!(await isQStashCallback(request, rawBody))) {
+    console.error('❌ Unauthorized deferred Stripe webhook call');
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  let event: Stripe.Event;
+  try {
+    event = JSON.parse(rawBody) as Stripe.Event;
+  } catch {
+    // Can never succeed: 2xx so QStash doesn't spend retries on it.
+    console.error('🚨 Deferred Stripe webhook with an unreadable body');
+    return NextResponse.json({ received: false, error: 'Invalid payload' });
+  }
+  if (typeof event?.id !== 'string' || !event.id.startsWith('evt_') || !event.data?.object) {
+    console.error('🚨 Deferred Stripe webhook with an invalid event');
+    return NextResponse.json({ received: false, error: 'Invalid event' });
+  }
+
+  return processStripeEvent(event, processingStartTime);
+}
+
+/** QStash gave up on an event after its retries: never lose it silently. */
+async function handleDeferredFailure(request: NextRequest): Promise<NextResponse> {
+  const rawBody = await request.text();
+  if (!(await isQStashCallback(request, rawBody))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  let eventId = 'unknown';
+  let eventType = 'unknown';
+  try {
+    const failure = JSON.parse(rawBody) as { sourceBody?: string };
+    const source = JSON.parse(Buffer.from(failure.sourceBody ?? '', 'base64').toString('utf8')) as {
+      id?: string;
+      type?: string;
+    };
+    eventId = source.id ?? eventId;
+    eventType = source.type ?? eventType;
+  } catch {
+    // keep the defaults
+  }
+
+  console.error(
+    `🚨 MANUAL RECOVERY: Stripe event ${eventId} (${eventType}) failed every QStash retry and was not processed. Resend it from the Stripe dashboard (it will be processed inline).`,
+  );
+  await webhookMonitor
+    .recordFailure('stripe', eventType, eventId, 'deferred processing failed after all retries')
+    .catch((monitorErr) => console.error('Failed to record monitoring failure:', monitorErr));
+  return NextResponse.json({ received: true });
+}
+
+/**
  * Handles webhook events from Stripe for identity verification and Connect accounts
  *
  * @param request The incoming request from Stripe
  * @returns A JSON response indicating success or failure
  */
 export async function POST(request: NextRequest) {
+  // QStash calling back (no Stripe signature): a queued event, or the
+  // failure notice after its last retry.
+  if (!request.headers.get('stripe-signature') && request.headers.get('upstash-signature')) {
+    if (new URL(request.url).searchParams.get('deferred') === 'failed') {
+      return handleDeferredFailure(request);
+    }
+    if (request.headers.get(DEFERRED_HEADER)) return handleDeferredDelivery(request);
+  }
+
   const processingStartTime = Date.now(); // Track processing time for monitoring
   const body = await request.text();
   const signature = request.headers.get('stripe-signature');
@@ -1768,6 +1935,30 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 });
   }
 
+  if (deferredProcessingEnabled()) {
+    const alreadyProcessed = await db.query.StripeProcessedEventTable.findFirst({
+      where: eq(StripeProcessedEventTable.eventId, event.id),
+      columns: { eventId: true },
+    }).catch(() => undefined);
+    if (alreadyProcessed) return NextResponse.json({ received: true, deduplicated: true });
+
+    if (await deferStripeEvent(event)) {
+      return NextResponse.json({ received: true, queued: true });
+    }
+  }
+
+  return processStripeEvent(event, processingStartTime);
+}
+
+/**
+ * Processes one verified Stripe event: dedupe, per-event lock, the handlers,
+ * then record it. A non-2xx response makes Stripe (inline) or QStash
+ * (deferred) retry.
+ */
+async function processStripeEvent(
+  event: Stripe.Event,
+  processingStartTime: number,
+): Promise<NextResponse> {
   // Deduplicate: skip events we have already processed successfully.
   // We CHECK first (not insert), so a failed processing attempt can be retried.
   // The row is only recorded AFTER successful processing below.
