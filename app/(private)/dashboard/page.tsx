@@ -8,7 +8,7 @@ import { getExpertEarningsDashboardData } from '@/server/earnings';
 import { UserButton } from '@clerk/nextjs';
 import { auth, currentUser } from '@clerk/nextjs/server';
 import { eq } from 'drizzle-orm';
-import { CalendarIcon, CheckCircle2, CompassIcon, UsersIcon, WalletIcon } from 'lucide-react';
+import { CalendarIcon, CheckCircle2, UsersIcon, WalletIcon } from 'lucide-react';
 import Link from 'next/link';
 
 export default async function HomePage() {
@@ -178,7 +178,7 @@ export default async function HomePage() {
             </div>
           )}
 
-          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-6 md:grid-cols-3">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">Earnings</CardTitle>
@@ -219,21 +219,6 @@ export default async function HomePage() {
                 </p>
                 <Button variant="link" asChild className="mt-2 h-auto p-0 text-sm">
                   <Link href="/appointments">View Calendar</Link>
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Records & Notes</CardTitle>
-                <CompassIcon className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <p className="text-xs text-muted-foreground">
-                  Access and manage consultation records and patient notes.
-                </p>
-                <Button variant="link" asChild className="mt-2 h-auto p-0 text-sm">
-                  <Link href="/appointments/records">View Records</Link>
                 </Button>
               </CardContent>
             </Card>

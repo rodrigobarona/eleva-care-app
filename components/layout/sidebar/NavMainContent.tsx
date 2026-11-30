@@ -21,7 +21,6 @@ import {
   Calendar,
   CheckSquare,
   ChevronLeft,
-  FileText,
   Home,
   type LucideIcon,
   MoreHorizontal,
@@ -97,14 +96,6 @@ export function NavMainContent({ items }: NavMainContentProps) {
                     <Link href="/appointments" prefetch>
                       <Calendar className="size-4" />
                       <span>Bookings</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild isActive={pathname === '/appointments/records'}>
-                    <Link href="/appointments/records" prefetch>
-                      <FileText className="size-4" />
-                      <span>Records & Notes</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
