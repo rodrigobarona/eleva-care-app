@@ -1,3 +1,4 @@
+import { alertAdmin } from '@/lib/monitoring/admin-alert';
 import { redisManager } from '@/lib/redis/manager';
 import type Stripe from 'stripe';
 
@@ -250,9 +251,12 @@ export async function reportDiscountOverpayment(
     )
     .catch(() => true);
   if (firstAlert) {
-    console.error(
-      `🚨 MANUAL RECOVERY: expert holds ${excess} more than their share after a partial refund (payment transfer ${paymentTransferId}, charge ${chargeId})`,
-    );
+    await alertAdmin({
+      key: `discount-overpay:${chargeId}:${state.charge.amount_refunded}`,
+      title: `MANUAL RECOVERY: expert holds ${excess} more than their share after a partial refund (payment transfer ${paymentTransferId}, charge ${chargeId})`,
+      action: `Reverse ${(excess / 100).toFixed(2)} of the expert's transfer for this charge in Stripe.`,
+      details: { paymentTransferId, chargeId, excessCents: excess },
+    });
   }
   return excess;
 }

@@ -19,6 +19,7 @@
  *
  * @see https://stripe.com/docs/connect/webhooks
  */
+import * as Sentry from '@sentry/nextjs';
 import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { StripeProcessedEventTable, UserTable } from '@/drizzle/schema';
@@ -317,6 +318,11 @@ export const POST = async (request: Request) => {
       eventType,
       eventId,
       timestamp: new Date().toISOString(),
+    });
+    // Stripe retries it; Sentry shows why it failed.
+    Sentry.captureException(error, {
+      tags: { webhook: 'stripe-connect', stripeEventType: eventType },
+      extra: { eventId },
     });
     return NextResponse.json(
       { error: 'Internal server error processing webhook' },

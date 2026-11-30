@@ -107,7 +107,12 @@ describe('handleChargeRefunded', () => {
   });
 
   it('records the prorated share and flags the excess once after a partial refund of a discounted booking', async () => {
-    jest.spyOn(redisManager, 'setNx').mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    // SET NX: true the first time a key is set, false after.
+    const setKeys = new Set<string>();
+    jest.spyOn(redisManager, 'setNx').mockImplementation(async (...args: unknown[]) => {
+      const key = String(args[0]);
+      return !setKeys.has(key) && Boolean(setKeys.add(key));
+    });
     // €80 list, €10 code: €70 paid, expert raised to €68 at release (€10 of
     // the €12 fee refunded). Then half is refunded with reverse_transfer.
     const partial = {

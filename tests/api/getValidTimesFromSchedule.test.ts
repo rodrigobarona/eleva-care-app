@@ -149,6 +149,7 @@ describe('getValidTimesFromSchedule - Critical Scheduling Logic', () => {
         {
           id: 'reservation_1',
           startTime: time,
+          endTime: new Date('2024-12-09T11:00:00Z'),
           expiresAt: new Date(Date.now() + 60000), // Expires in future
           guestEmail: 'guest@example.com',
         },
@@ -159,6 +160,32 @@ describe('getValidTimesFromSchedule - Critical Scheduling Logic', () => {
       // Should filter out reserved times
       expect(Array.isArray(result)).toBe(true);
       expect(result).not.toContainEqual(time);
+    });
+
+    it("blocks times overlapping another guest's hold, but not the same guest's", async () => {
+      // A 10:00-11:00 hold (any of the expert's events) blocks 10:30 and,
+      // with the 15-minute buffers, 11:00; 12:00 stays free.
+      (mockDb.query as any).SlotReservationTable.findMany.mockResolvedValue([
+        {
+          id: 'reservation_1',
+          startTime: new Date('2024-12-09T10:00:00Z'),
+          endTime: new Date('2024-12-09T11:00:00Z'),
+          expiresAt: new Date(Date.now() + 60000),
+          guestEmail: 'Other@Example.com',
+        },
+      ]);
+      const times = [
+        new Date('2024-12-09T10:30:00Z'),
+        new Date('2024-12-09T11:00:00Z'),
+        new Date('2024-12-09T12:00:00Z'),
+      ];
+
+      expect(await getValidTimesFromSchedule(times, mockEvent, [], 'guest@example.com')).toEqual([
+        times[2],
+      ]);
+      expect(await getValidTimesFromSchedule(times, mockEvent, [], 'other@example.com')).toEqual(
+        times,
+      );
     });
 
     it('should enforce buffer requirements', async () => {

@@ -28,6 +28,7 @@ import { emailDateParts } from '@/lib/integrations/email/dates';
 import { sendEmail } from '@/lib/integrations/email/email';
 import { elevaEmailService } from '@/lib/integrations/email/email-service';
 import { stripe, withRetry } from '@/lib/integrations/stripe';
+import { alertAdmin } from '@/lib/monitoring/admin-alert';
 import { createUserNotification } from '@/lib/notifications/core';
 import { PAID_BOOKING_RETRY_WINDOW_HOURS } from '@/lib/payments/booking-failure';
 import {
@@ -2194,9 +2195,16 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
           fullShare,
         });
         if (!destinationCharge) {
-          console.error(
-            `🚨 MANUAL RECOVERY: partial refund on a discounted separate-charge booking (payment transfer ${partialTransfer.id}); the expert's transfer was not adjusted.`,
-          );
+          await alertAdmin({
+            key: `partial-refund-separate-charge:${charge.id}:${charge.amount_refunded}`,
+            title: `MANUAL RECOVERY: partial refund on a discounted separate-charge booking (payment transfer ${partialTransfer.id}); the expert's transfer was not adjusted.`,
+            action: "Reverse the refunded part of the expert's transfer in Stripe.",
+            details: {
+              chargeId: charge.id,
+              paymentIntentId,
+              paymentTransferId: partialTransfer.id,
+            },
+          });
         }
         // Already released: record the prorated share (unreleased rows are
         // corrected when they're released).
@@ -2351,22 +2359,55 @@ export async function handleRefundUpdated(refund: Stripe.Refund) {
       );
     }
 
-    // 2) Restore the PaymentTransfer row to PENDING so the payout cron can
-    //    re-pick it up. Only flip rows currently REFUNDED.
-    const restoredTransfers = await db
-      .update(PaymentTransferTable)
-      .set({ status: PAYMENT_TRANSFER_STATUS_PENDING, updated: new Date() })
-      .where(
-        and(
-          eq(PaymentTransferTable.paymentIntentId, paymentIntentId),
-          eq(PaymentTransferTable.status, PAYMENT_TRANSFER_STATUS_REFUNDED),
-        ),
-      )
-      .returning({ id: PaymentTransferTable.id });
-    if (restoredTransfers.length > 0) {
+    // 2) Put the payout row back where it was before the refund. A row that
+    //    was already released (it has a transfer) or paid out goes back to
+    //    COMPLETED / PAID_OUT; going to PENDING would leave it stuck, since
+    //    the release job skips rows that have a transfer. Only REFUNDED rows
+    //    are touched.
+    const refundedRows = await db.query.PaymentTransferTable.findMany({
+      where: and(
+        eq(PaymentTransferTable.paymentIntentId, paymentIntentId),
+        eq(PaymentTransferTable.status, PAYMENT_TRANSFER_STATUS_REFUNDED),
+      ),
+      columns: { id: true, transferId: true, payoutId: true, amount: true, currency: true },
+    });
+    for (const row of refundedRows) {
+      const restoredStatus = row.payoutId
+        ? PAYMENT_TRANSFER_STATUS_PAID_OUT
+        : row.transferId
+          ? PAYMENT_TRANSFER_STATUS_COMPLETED
+          : PAYMENT_TRANSFER_STATUS_PENDING;
+      const restored = await db
+        .update(PaymentTransferTable)
+        .set({ status: restoredStatus, updated: new Date() })
+        .where(
+          and(
+            eq(PaymentTransferTable.id, row.id),
+            eq(PaymentTransferTable.status, PAYMENT_TRANSFER_STATUS_REFUNDED),
+          ),
+        )
+        .returning({ id: PaymentTransferTable.id });
+      if (restored.length === 0) continue;
       console.log(
-        `↩️ Restored payment transfer ${restoredTransfers[0].id} to PENDING after failed refund ${refundId}.`,
+        `↩️ Restored payment transfer ${row.id} to ${restoredStatus} after failed refund ${refundId}.`,
       );
+
+      // The refund may have reversed the expert's transfer, which a failed
+      // refund doesn't undo: someone has to check it and pay the expert.
+      await alertAdmin({
+        key: `refund-${refundStatus}:${refundId}`,
+        title: `A client refund ${refundStatus}: the session is payable again`,
+        action:
+          "Check the payment in Stripe. If the refund reversed the expert's transfer, send the expert their share again (a new transfer); otherwise the release job pays it as usual. Contact the client about the refund.",
+        details: {
+          refundId,
+          paymentIntentId,
+          paymentTransferId: row.id,
+          restoredStatus,
+          expertShare: `${(row.amount / 100).toFixed(2)} ${row.currency}`,
+          refundFailureReason: refund.failure_reason ?? undefined,
+        },
+      });
     }
 
     // 3) Restore pack purchase: undo the cancelled status and re-activate
@@ -2872,9 +2913,18 @@ export async function handleDisputeUpdated(dispute: Stripe.Dispute) {
         .setNx(`dispute-lost-alert:${dispute.id}`, '1', 30 * 24 * 60 * 60)
         .catch(() => true);
       if (firstAlert) {
-        console.error(
-          `🚨 MANUAL RECOVERY: lost dispute ${dispute.id} (payment transfer ${transfer.id}); Eleva was debited and the expert's share (plus any fee refunded to them) is not taken back automatically.`,
-        );
+        await alertAdmin({
+          key: `dispute-lost:${dispute.id}`,
+          title: `MANUAL RECOVERY: lost dispute ${dispute.id} (payment transfer ${transfer.id}); Eleva was debited and the expert's share (plus any fee refunded to them) is not taken back automatically.`,
+          action:
+            "Decide whether to recover the expert's share: reverse their transfer in Stripe. The daily payout keeps holding it until then.",
+          details: {
+            disputeId: dispute.id,
+            paymentIntentId: disputedPaymentIntentId,
+            paymentTransferId: transfer.id,
+            amount: `${(dispute.amount / 100).toFixed(2)} ${dispute.currency}`,
+          },
+        });
       }
     }
   }

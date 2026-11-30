@@ -10,6 +10,14 @@
  * @see https://nextjs.org/docs/app/building-your-application/optimizing/instrumentation
  * @see https://docs.sentry.io/platforms/javascript/guides/nextjs/
  */
+import * as Sentry from '@sentry/nextjs';
+
+/**
+ * Reports errors thrown by route handlers, server components and server
+ * actions to Sentry (Better Stack). Without it, an uncaught server error only
+ * reached the Vercel logs.
+ */
+export const onRequestError = Sentry.captureRequestError;
 
 /**
  * Register server-side instrumentation

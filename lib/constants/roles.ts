@@ -69,7 +69,6 @@ export const PUBLIC_ROUTES = [
   // TEMPORARY FIX: Make cron endpoints public until UpStash authentication is working properly
   '/api/cron/check-upcoming-payouts',
   '/api/cron/process-expert-transfers',
-  '/api/cron/process-tasks',
 ] as const;
 
 export const ADMIN_ROUTES = [
@@ -101,5 +100,4 @@ export const SPECIAL_AUTH_ROUTES = [
   // Explicit cron job paths - added for direct access by UpStash
   '/api/cron/check-upcoming-payouts',
   '/api/cron/process-expert-transfers',
-  '/api/cron/process-tasks',
 ] as const;

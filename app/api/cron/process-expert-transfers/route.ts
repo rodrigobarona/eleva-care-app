@@ -1,20 +1,17 @@
-import { ENV_CONFIG } from '@/config/env';
 import { PAYOUT_DELAY_DAYS, STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { EventTable, PaymentTransferTable, UserTable } from '@/drizzle/schema';
 import {
+  ACTIVE_PAYMENT_TRANSFER_STATUSES,
   PAYMENT_TRANSFER_STATUS_APPROVED,
-  PAYMENT_TRANSFER_STATUS_COMPLETED,
   PAYMENT_TRANSFER_STATUS_FAILED,
   PAYMENT_TRANSFER_STATUS_PENDING,
   PAYMENT_TRANSFER_STATUS_READY,
 } from '@/lib/constants/payment-transfers';
-import {
-  sendHeartbeatFailure,
-  sendHeartbeatSuccess,
-} from '@/lib/integrations/betterstack/heartbeat';
 import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
 import { checkExistingTransfer } from '@/lib/integrations/stripe/transfer-utils';
+import { alertAdmin } from '@/lib/monitoring/admin-alert';
+import { reportCronRun } from '@/lib/monitoring/cron-job';
 import {
   createPayoutCompletedNotification,
   createPayoutFailedNotification,
@@ -22,10 +19,12 @@ import {
 import { topUpBeforeRelease } from '@/lib/payments/expert-share';
 import {
   clearReleaseHold,
+  isStillReleasable,
+  markReleased,
   recordReleasedShare,
   recordReleaseHold,
 } from '@/lib/payments/release-share';
-import { and, eq, isNull, lte, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lte, or } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
 
@@ -87,6 +86,17 @@ class PaymentCanceledError extends Error {
 
 function isSkipped(result: TransferResult): result is SkippedResult {
   return 'skipped' in result && result.skipped === true;
+}
+
+/** A refund, dispute or another run changed the row after this run listed it. */
+function statusChanged(paymentTransferId: number): SkippedResult {
+  console.log(`⏭️ Transfer ${paymentTransferId} skipped: its status changed during this run`);
+  return {
+    success: false,
+    skipped: true,
+    paymentTransferId,
+    reason: 'status changed (refund, dispute or another run)',
+  };
 }
 
 /**
@@ -271,6 +281,10 @@ export async function GET(request: Request) {
 
           console.log(`Using charge ID ${chargeId} for transfer`);
 
+          // Money moves from here on: re-check the row, since a refund or a
+          // dispute may have arrived after this run listed it.
+          if (!(await isStillReleasable(transfer.id))) return statusChanged(transfer.id);
+
           // Eleva funds discounts: top the expert up to their full share
           // (85% of list) before the row is marked completed.
           const release = await topUpBeforeRelease(stripe, transfer, paymentIntent, chargeId);
@@ -304,6 +318,8 @@ export async function GET(request: Request) {
             } as SuccessResult;
           }
 
+          if (!(await isStillReleasable(transfer.id))) return statusChanged(transfer.id);
+
           // Create a transfer to the expert's Connect account
           const stripeTransfer = await stripe.transfers.create(
             {
@@ -325,15 +341,23 @@ export async function GET(request: Request) {
             { idempotencyKey: `transfer:${transfer.id}:${transfer.amount}` },
           );
 
-          // Update the transfer record with success
-          await db
-            .update(PaymentTransferTable)
-            .set({
-              transferId: stripeTransfer.id,
-              status: PAYMENT_TRANSFER_STATUS_COMPLETED,
-              updated: new Date(),
-            })
-            .where(eq(PaymentTransferTable.id, transfer.id));
+          // Only a row still waiting for release becomes COMPLETED: a refund
+          // or dispute that landed in the last seconds keeps its status.
+          if (!(await markReleased(transfer.id, stripeTransfer.id))) {
+            await alertAdmin({
+              key: `released-after-change:${transfer.id}`,
+              title: `Money was sent to an expert for a session refunded or disputed during the transfer`,
+              action:
+                'Check the session in Stripe. If it was refunded or the dispute is lost, reverse this transfer.',
+              details: {
+                paymentTransferId: transfer.id,
+                stripeTransferId: stripeTransfer.id,
+                paymentIntentId: transfer.paymentIntentId,
+                amount: `${(transfer.amount / 100).toFixed(2)} ${transfer.currency}`,
+              },
+            });
+            return statusChanged(transfer.id);
+          }
 
           console.log(
             `Successfully transferred ${transfer.amount / 100} ${transfer.currency} to expert ${transfer.expertClerkUserId}`,
@@ -383,7 +407,13 @@ export async function GET(request: Request) {
               retryCount: newRetryCount,
               updated: new Date(),
             })
-            .where(eq(PaymentTransferTable.id, transfer.id));
+            .where(
+              and(
+                eq(PaymentTransferTable.id, transfer.id),
+                // Never overwrite a refund or dispute that landed meanwhile.
+                inArray(PaymentTransferTable.status, [...ACTIVE_PAYMENT_TRANSFER_STATUSES]),
+              ),
+            );
 
           // If we've reached the max retry count, send a notification to the
           // expert (not for a canceled client payment: nothing was earned).
@@ -444,24 +474,24 @@ export async function GET(request: Request) {
       }),
     };
 
-    // Send success heartbeat to BetterStack
-    await sendHeartbeatSuccess({
-      url: ENV_CONFIG.BETTERSTACK_EXPERT_TRANSFERS_HEARTBEAT,
-      jobName: 'Expert Payout Processing',
+    await reportCronRun('process-expert-transfers', {
+      failed: summary.failed,
+      total: summary.total,
+      details: summary.failed
+        ? {
+            failed: summary.details
+              .filter((detail) => !detail.success && !isSkipped(detail))
+              .map((detail) => `#${detail.paymentTransferId}: ${(detail as ErrorResult).error}`)
+              .join('; '),
+          }
+        : undefined,
     });
 
-    return NextResponse.json({ success: true, summary });
+    return NextResponse.json({ success: summary.failed === 0, summary });
   } catch (error) {
     console.error('Error processing expert transfers:', error);
 
-    // Send failure heartbeat to BetterStack
-    await sendHeartbeatFailure(
-      {
-        url: ENV_CONFIG.BETTERSTACK_EXPERT_TRANSFERS_HEARTBEAT,
-        jobName: 'Expert Payout Processing',
-      },
-      error,
-    );
+    await reportCronRun('process-expert-transfers', { error });
 
     return NextResponse.json(
       { error: 'Failed to process expert transfers', details: (error as Error).message },

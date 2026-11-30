@@ -1,19 +1,62 @@
 import { db } from '@/drizzle/db';
 import { MeetingTable, PaymentTransferTable } from '@/drizzle/schema';
 import {
-  PAYMENT_TRANSFER_STATUS_APPROVED,
-  PAYMENT_TRANSFER_STATUS_PENDING,
-  PAYMENT_TRANSFER_STATUS_READY,
+  ACTIVE_PAYMENT_TRANSFER_STATUSES,
+  PAYMENT_TRANSFER_STATUS_COMPLETED,
 } from '@/lib/constants/payment-transfers';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import { TOP_UP_RUNNING_ELSEWHERE } from './expert-share';
 
 const RELEASE_HELD = 'release_held';
 
 /**
- * Database side of releasing a discounted session (see expert-share.ts).
+ * Database side of releasing a session's money to the expert (see
+ * expert-share.ts for discounted sessions).
+ *
+ * A refund or dispute can land while the release job runs. Every write here
+ * only touches rows still waiting for release (PENDING, READY, APPROVED), so
+ * the job never turns a refunded or disputed session back into a paid one.
  */
+
+/**
+ * Re-reads the row just before money moves: false once a refund, a dispute
+ * or another run has changed it since the job listed it.
+ */
+export async function isStillReleasable(paymentTransferId: number): Promise<boolean> {
+  const row = await db.query.PaymentTransferTable.findFirst({
+    where: eq(PaymentTransferTable.id, paymentTransferId),
+    columns: { status: true, transferId: true },
+  });
+  return Boolean(
+    row &&
+      !row.transferId &&
+      (ACTIVE_PAYMENT_TRANSFER_STATUSES as readonly string[]).includes(row.status),
+  );
+}
+
+/**
+ * Marks the row released with its Stripe transfer. False when a refund or
+ * dispute changed the row meanwhile (the caller must alert: money moved for
+ * a session that is no longer payable).
+ */
+export async function markReleased(
+  paymentTransferId: number,
+  transferId: string,
+): Promise<boolean> {
+  const updated = await db
+    .update(PaymentTransferTable)
+    .set({ status: PAYMENT_TRANSFER_STATUS_COMPLETED, transferId, updated: new Date() })
+    .where(
+      and(
+        eq(PaymentTransferTable.id, paymentTransferId),
+        isNull(PaymentTransferTable.transferId),
+        inArray(PaymentTransferTable.status, [...ACTIVE_PAYMENT_TRANSFER_STATUSES]),
+      ),
+    )
+    .returning({ id: PaymentTransferTable.id });
+  return updated.length > 0;
+}
 
 /**
  * Records the expert's real share on the payout row (and Eleva's fee on the
@@ -57,11 +100,7 @@ export async function recordReleaseHold(paymentTransferId: number, reason: strin
       and(
         eq(PaymentTransferTable.id, paymentTransferId),
         // Another job may have just released it: never mark a released row.
-        inArray(PaymentTransferTable.status, [
-          PAYMENT_TRANSFER_STATUS_PENDING,
-          PAYMENT_TRANSFER_STATUS_READY,
-          PAYMENT_TRANSFER_STATUS_APPROVED,
-        ]),
+        inArray(PaymentTransferTable.status, [...ACTIVE_PAYMENT_TRANSFER_STATUSES]),
       ),
     );
 }

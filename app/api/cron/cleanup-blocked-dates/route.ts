@@ -1,5 +1,6 @@
 import { db } from '@/drizzle/db';
 import { BlockedDatesTable } from '@/drizzle/schema';
+import { reportCronRun } from '@/lib/monitoring/cron-job';
 import { verifySignatureAppRouter } from '@upstash/qstash/nextjs';
 import { formatInTimeZone } from 'date-fns-tz';
 import { inArray } from 'drizzle-orm';
@@ -49,6 +50,7 @@ async function handler() {
 
     // If no expired dates found, return early
     if (expiredDateIds.length === 0) {
+      await reportCronRun('cleanup-blocked-dates');
       return NextResponse.json({
         success: true,
         message: 'No expired blocked dates found',
@@ -74,6 +76,7 @@ async function handler() {
       })),
     );
 
+    await reportCronRun('cleanup-blocked-dates');
     return NextResponse.json({
       success: true,
       message: `Successfully cleaned up ${result.length} expired blocked dates`,
@@ -81,6 +84,7 @@ async function handler() {
     });
   } catch (error) {
     console.error('Error cleaning up blocked dates:', error);
+    await reportCronRun('cleanup-blocked-dates', { error });
     return NextResponse.json(
       {
         error: 'Failed to clean up blocked dates',

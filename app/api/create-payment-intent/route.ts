@@ -20,7 +20,7 @@ import {
   isValidPrivateBookingInvite,
   validateBookingSlot,
 } from '@/server/meetings';
-import { and, eq, gt, lt } from 'drizzle-orm';
+import { and, eq, gt, lt, sql } from 'drizzle-orm';
 import { getTranslations } from 'next-intl/server';
 import { after } from 'next/server';
 import { NextRequest, NextResponse } from 'next/server';
@@ -848,6 +848,25 @@ export async function POST(request: NextRequest) {
         }
         // Different guest -- slot is held
         return { type: 'SLOT_TEMPORARILY_RESERVED' as const, reservation: activeReservation };
+      }
+
+      // 3b. Another guest's hold that overlaps this time, for any of the
+      // expert's events (e.g. an unpaid 10:00-11:00 voucher blocks 10:30).
+      // The unique index only covers the exact (event, start) pair.
+      const overlappingReservation = await tx.query.SlotReservationTable.findFirst({
+        where: and(
+          eq(SlotReservationTable.clerkUserId, event.clerkUserId),
+          gt(SlotReservationTable.expiresAt, new Date()),
+          lt(SlotReservationTable.startTime, appointmentEndTime),
+          gt(SlotReservationTable.endTime, appointmentStartTime),
+          sql`lower(trim(${SlotReservationTable.guestEmail})) <> ${validatedMeetingData.guestEmail.toLowerCase().trim()}`,
+        ),
+      });
+      if (overlappingReservation) {
+        return {
+          type: 'SLOT_TEMPORARILY_RESERVED' as const,
+          reservation: overlappingReservation,
+        };
       }
 
       // 4. No conflicts -- atomically insert a reservation within the transaction.

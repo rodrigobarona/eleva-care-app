@@ -1,4 +1,3 @@
-import { ENV_CONFIG } from '@/config/env';
 import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { EventTable, MeetingTable, PaymentTransferTable, UserTable } from '@/drizzle/schema';
@@ -9,12 +8,11 @@ import {
   PAYMENT_TRANSFER_STATUS_PAID_OUT,
   PAYMENT_TRANSFER_STATUS_PENDING,
   PAYMENT_TRANSFER_STATUS_READY,
+  PAYMENT_TRANSFER_STATUS_REFUNDED,
 } from '@/lib/constants/payment-transfers';
-import {
-  sendHeartbeatFailure,
-  sendHeartbeatSuccess,
-} from '@/lib/integrations/betterstack/heartbeat';
 import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
+import { alertAdmin } from '@/lib/monitoring/admin-alert';
+import { reportCronRun } from '@/lib/monitoring/cron-job';
 import { createPayoutCompletedNotification } from '@/lib/notifications/payment';
 import {
   type DailyPayoutPlan,
@@ -131,19 +129,16 @@ export async function GET(request: Request) {
     const lockUnavailable = results.some(
       (r) => r.status === 'skipped' && r.reason === 'lock unavailable',
     );
-    if (failed.length > 0 || lockUnavailable) {
-      await sendHeartbeatFailure(
-        { url: ENV_CONFIG.BETTERSTACK_PENDING_PAYOUTS_HEARTBEAT, jobName: 'Expert Payout to Bank' },
-        new Error(
-          `${failed.length} payout(s) failed${lockUnavailable ? '; payout lock unavailable' : ''}`,
-        ),
-      );
-    } else {
-      await sendHeartbeatSuccess({
-        url: ENV_CONFIG.BETTERSTACK_PENDING_PAYOUTS_HEARTBEAT,
-        jobName: 'Expert Payout to Bank',
-      });
-    }
+    await reportCronRun('process-pending-payouts', {
+      failed: failed.length,
+      total: results.length,
+      problem: lockUnavailable ? 'payout lock unavailable (Redis)' : undefined,
+      details: failed.length
+        ? {
+            failed: failed.map((r) => `${r.connectAccountId}: ${r.status === 'failed' && r.error}`),
+          }
+        : undefined,
+    });
 
     return NextResponse.json({
       success: failed.length === 0 && !lockUnavailable,
@@ -152,10 +147,7 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     console.error('❌ Error in daily payout processing:', error);
-    await sendHeartbeatFailure(
-      { url: ENV_CONFIG.BETTERSTACK_PENDING_PAYOUTS_HEARTBEAT, jobName: 'Expert Payout to Bank' },
-      error,
-    );
+    await reportCronRun('process-pending-payouts', { error });
     return NextResponse.json(
       {
         success: false,
@@ -229,6 +221,31 @@ async function payOutExpert(
 
     // Every lookup must succeed: never pay out without knowing what to hold.
     const rows = await getUnpaidRows(expert.clerkUserId, connectAccountId);
+
+    const toRecover = rows.filter(
+      (row) =>
+        row.status === PAYMENT_TRANSFER_STATUS_REFUNDED &&
+        row.fundsAvailable &&
+        Math.min(row.amount, row.heldAmount ?? row.amount) > 0,
+    );
+    if (toRecover.length > 0) {
+      await alertAdmin({
+        key: `payout-held-money:${connectAccountId}`,
+        title: `Money from refunded sessions is still in an expert's Stripe balance`,
+        action:
+          "It is held back from the expert's payouts. Eleva refunded the client from its own balance: reverse the transfer in Stripe to recover it.",
+        details: {
+          connectAccountId,
+          expert: expert.clerkUserId,
+          rows: toRecover
+            .map(
+              (row) =>
+                `#${row.id} ${row.status} ${(Math.min(row.amount, row.heldAmount ?? row.amount) / 100).toFixed(2)} ${row.currency}`,
+            )
+            .join(', '),
+        },
+      });
+    }
     const plan = planDailyPayout({
       available: balance.available.map(({ currency, amount }) => ({ currency, amount })),
       rows,
@@ -246,9 +263,17 @@ async function payOutExpert(
         `⏳ ${connectAccountId}: sessions ${plan.waitingRowIds.join(', ')} are ready but their money isn't fully in the balance; they wait for the next run`,
       );
       if (stuck.length > 0) {
-        console.error(
-          `🚨 MANUAL CHECK: payment transfers ${stuck.map((row) => row.id).join(', ')} (${connectAccountId}) have waited over 3 days: their money is missing from the Connect balance`,
-        );
+        await alertAdmin({
+          key: `payout-waiting:${connectAccountId}`,
+          title: `Sessions waiting over 3 days for their money in the expert's Stripe balance`,
+          action:
+            "Check the expert's Connect balance in Stripe: the money for these sessions is missing from it.",
+          details: {
+            connectAccountId,
+            expert: expert.clerkUserId,
+            paymentTransferIds: stuck.map((row) => row.id).join(', '),
+          },
+        });
       }
     }
     if (!plan) return { status: 'skipped', connectAccountId, reason: 'nothing payable' };
@@ -339,6 +364,12 @@ async function getUnpaidRows(
         // Stripe takes a lost dispute from Eleva and leaves the expert's
         // transfer: that money must stay held, never paid out as "other".
         PAYMENT_TRANSFER_STATUS_DISPUTED,
+        // Same for a refund whose transfer wasn't reversed (Eleva refunded
+        // the client from its own balance): Eleva must recover that money,
+        // so it is never swept out as "other money". Refunds whose transfer
+        // was reversed hold nothing. (FAILED rows are left out: their
+        // payment never settled, and old ones no longer exist in Stripe.)
+        PAYMENT_TRANSFER_STATUS_REFUNDED,
       ]),
     ),
     columns: {
@@ -427,18 +458,23 @@ async function getPaymentInConnectBalance(
   // separate transfer we created (e.g. an early manual approval). With
   // neither, the money is still on the platform: not in the expert's balance.
   let transfer = charge.transfer;
-  // Before release a discounted booking holds less than its recorded share
-  // (Eleva refunds part of its fee at release), so only that much is held.
-  const heldAmount =
-    transfer && typeof transfer !== 'string' && typeof transfer.amount === 'number'
-      ? Math.max(
-          transfer.amount - transfer.amount_reversed - (charge.application_fee_amount ?? 0),
-          0,
-        )
-      : null;
+  const destinationCharge = Boolean(transfer);
   if (!transfer && separateTransferId) {
     transfer = await stripe.transfers.retrieve(separateTransferId);
   }
+  // What the payment left in the balance: a destination charge moves the
+  // whole amount and takes Eleva's fee back; a reversal (refund) takes back
+  // what it reversed. Before release a discounted booking holds less than its
+  // recorded share (Eleva refunds part of its fee at release).
+  const heldAmount =
+    transfer && typeof transfer !== 'string' && typeof transfer.amount === 'number'
+      ? Math.max(
+          transfer.amount -
+            transfer.amount_reversed -
+            (destinationCharge ? (charge.application_fee_amount ?? 0) : 0),
+          0,
+        )
+      : null;
   const destinationPaymentId =
     transfer && typeof transfer !== 'string'
       ? typeof transfer.destination_payment === 'string'

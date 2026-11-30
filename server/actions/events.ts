@@ -2,7 +2,7 @@
 
 import { ENV_HELPERS } from '@/config/env';
 import { db } from '@/drizzle/db';
-import { EventTable, MeetingTable } from '@/drizzle/schema';
+import { EventTable, MeetingTable, SessionPackTable, SlotReservationTable } from '@/drizzle/schema';
 import { getAuthorizedExpertId } from '@/lib/auth/roles.server';
 import { getServerStripe } from '@/lib/integrations/stripe';
 import { logAuditEvent } from '@/lib/utils/server/audit';
@@ -269,7 +269,17 @@ export async function updateEvent(
  *   console.error('Failed to delete the event');
  * }
  */
-export async function deleteEvent(id: string): Promise<{ error: boolean } | undefined> {
+/**
+ * Deletes an event, or turns it off when it has history.
+ *
+ * Deleting an event deletes (database cascade) its bookings, their session
+ * notes, its pending reservations and its session packs. So an event with
+ * any of those is never deleted: it is turned off instead (hidden from the
+ * booking page) and everything is kept. Only an unused event is deleted.
+ */
+export async function deleteEvent(
+  id: string,
+): Promise<{ error: boolean; deactivated?: boolean } | undefined> {
   // Expert-only: actions are callable from any URL, so check the role here.
   const userId = await getAuthorizedExpertId();
   const headersList = await headers();
@@ -291,6 +301,37 @@ export async function deleteEvent(id: string): Promise<{ error: boolean } | unde
 
     if (!oldEvent) {
       return { error: true }; // Event not found
+    }
+
+    const [[meetings], [reservations], [packs]] = await Promise.all([
+      db.select({ total: count() }).from(MeetingTable).where(eq(MeetingTable.eventId, id)),
+      db
+        .select({ total: count() })
+        .from(SlotReservationTable)
+        .where(eq(SlotReservationTable.eventId, id)),
+      db.select({ total: count() }).from(SessionPackTable).where(eq(SessionPackTable.eventId, id)),
+    ]);
+    if (meetings.total + reservations.total + packs.total > 0) {
+      const [deactivated] = await db
+        .update(EventTable)
+        .set({ isActive: false, updatedAt: new Date() })
+        .where(and(eq(EventTable.id, id), eq(EventTable.clerkUserId, userId)))
+        .returning({ id: EventTable.id });
+      if (!deactivated) return { error: true };
+
+      await logAuditEvent(
+        userId,
+        EVENT_UPDATED,
+        'event',
+        id,
+        oldEvent,
+        `Delete requested; turned off instead (${meetings.total} bookings, ${reservations.total} reservations, ${packs.total} packs kept)`,
+        ipAddress,
+        userAgent,
+      );
+      revalidatePath('/booking/events');
+      await checkExpertSetupStatus();
+      return { error: false, deactivated: true };
     }
 
     // Step 2: If there's a Stripe product, archive it
@@ -524,9 +565,16 @@ export async function generatePrivateBookingLink(
   if (Number.isNaN(start.getTime())) {
     return { error: true, message: 'Invalid date and time' };
   }
+  if (start.getTime() <= Date.now()) {
+    return { error: true, message: 'Pick a time in the future' };
+  }
 
+  // The link stops working once the session has started.
   const expiryDays = data.expiryDays ?? 7;
-  const exp = Math.floor(Date.now() / 1000) + expiryDays * 24 * 60 * 60;
+  const exp = Math.min(
+    Math.floor(Date.now() / 1000) + expiryDays * 24 * 60 * 60,
+    Math.floor(start.getTime() / 1000),
+  );
 
   let token: string;
   try {

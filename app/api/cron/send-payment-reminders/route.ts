@@ -1,14 +1,10 @@
-import { ENV_CONFIG } from '@/config/env';
 import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { EventTable, SlotReservationTable, UserTable } from '@/drizzle/schema';
-import {
-  sendHeartbeatFailure,
-  sendHeartbeatSuccess,
-} from '@/lib/integrations/betterstack/heartbeat';
 import { triggerWorkflow } from '@/lib/integrations/email';
 import { emailDateParts } from '@/lib/integrations/email/dates';
 import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
+import { reportCronRun } from '@/lib/monitoring/cron-job';
 import { extractLocaleFromPaymentIntent } from '@/lib/utils/locale';
 import { and, eq, gt, isNotNull, isNull, lt } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
@@ -86,6 +82,7 @@ export async function GET(request: NextRequest) {
     ];
 
     let totalRemindersSent = 0;
+    let totalRemindersFailed = 0;
     const reminderResults = [];
 
     for (const stage of reminderStages) {
@@ -305,14 +302,16 @@ export async function GET(request: NextRequest) {
             stageRemindersSent++;
           } else {
             console.error(
-              `[CRON] ❌ Failed to send ${stage.description} via Novu to ${reservation.guestEmail}`,
+              `[CRON] ❌ Failed to send ${stage.description} to ${reservation.guestEmail}`,
             );
+            totalRemindersFailed++;
           }
         } catch (reminderError) {
           console.error(
             `[CRON] Error sending reminder for reservation ${reservation.id}:`,
             reminderError,
           );
+          totalRemindersFailed++;
         }
       }
 
@@ -331,29 +330,22 @@ export async function GET(request: NextRequest) {
       timestamp: currentTime.toISOString(),
     });
 
-    // Send success heartbeat to BetterStack
-    await sendHeartbeatSuccess({
-      url: ENV_CONFIG.BETTERSTACK_PAYMENT_REMINDERS_HEARTBEAT,
-      jobName: 'Multibanco Payment Reminders',
+    await reportCronRun('send-payment-reminders', {
+      failed: totalRemindersFailed,
+      total: totalRemindersSent + totalRemindersFailed,
     });
 
     return NextResponse.json({
-      success: true,
+      success: totalRemindersFailed === 0,
       totalRemindersSent,
+      totalRemindersFailed,
       stages: reminderResults,
       timestamp: currentTime.toISOString(),
     });
   } catch (error) {
     console.error('[CRON] Error during payment reminders job:', error);
 
-    // Send failure heartbeat to BetterStack
-    await sendHeartbeatFailure(
-      {
-        url: ENV_CONFIG.BETTERSTACK_PAYMENT_REMINDERS_HEARTBEAT,
-        jobName: 'Multibanco Payment Reminders',
-      },
-      error,
-    );
+    await reportCronRun('send-payment-reminders', { error });
 
     return NextResponse.json(
       { error: 'Failed to process payment reminders', details: String(error) },

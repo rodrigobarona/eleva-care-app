@@ -1,12 +1,8 @@
-import { ENV_CONFIG } from '@/config/env';
 import { PAYOUT_DELAY_DAYS } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { PaymentTransferTable } from '@/drizzle/schema';
-import {
-  sendHeartbeatFailure,
-  sendHeartbeatSuccess,
-} from '@/lib/integrations/betterstack/heartbeat';
 import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
+import { reportCronRun } from '@/lib/monitoring/cron-job';
 import { createUpcomingPayoutNotification } from '@/lib/notifications/payment';
 import { getUserByClerkId } from '@/lib/utils/server/users';
 import { addDays, differenceInDays } from 'date-fns';
@@ -125,24 +121,16 @@ export async function GET(request: Request) {
 
     console.log('Completed upcoming payouts check. Results:', results);
 
-    // Send success heartbeat to BetterStack
-    await sendHeartbeatSuccess({
-      url: ENV_CONFIG.BETTERSTACK_UPCOMING_PAYOUTS_HEARTBEAT,
-      jobName: 'Check Upcoming Payouts',
+    await reportCronRun('check-upcoming-payouts', {
+      failed: results.errors,
+      total: pendingTransfers.length,
     });
 
     return NextResponse.json(results);
   } catch (error) {
     console.error('Error in check-upcoming-payouts CRON job:', error);
 
-    // Send failure heartbeat to BetterStack
-    await sendHeartbeatFailure(
-      {
-        url: ENV_CONFIG.BETTERSTACK_UPCOMING_PAYOUTS_HEARTBEAT,
-        jobName: 'Check Upcoming Payouts',
-      },
-      error,
-    );
+    await reportCronRun('check-upcoming-payouts', { error });
 
     return NextResponse.json({ error: 'Failed to process upcoming payouts' }, { status: 500 });
   }

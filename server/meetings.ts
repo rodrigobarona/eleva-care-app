@@ -123,8 +123,11 @@ export function isValidPrivateBookingInvite(
   if (!payload) return false;
   // A link locked to a guest's email only works for that guest.
   const emailMatches = !payload.guestEmail || isSameEmail(payload.guestEmail, guestEmail);
+  // Never for a time already past (when booked; webhooks pass checkout time).
+  const startsLater = startTime.getTime() > (at ?? new Date()).getTime();
   return (
     emailMatches &&
+    startsLater &&
     payload.eventId === eventId &&
     payload.clerkUserId === clerkUserId &&
     new Date(payload.startTime).getTime() === startTime.getTime()

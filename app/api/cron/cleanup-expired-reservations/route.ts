@@ -31,7 +31,6 @@
  * }
  * ```
  */
-import { ENV_CONFIG } from '@/config/env';
 import { db } from '@/drizzle/db';
 import {
   EventTable,
@@ -40,12 +39,9 @@ import {
   SlotReservationTable,
   UserTable,
 } from '@/drizzle/schema';
-import {
-  sendHeartbeatFailure,
-  sendHeartbeatSuccess,
-} from '@/lib/integrations/betterstack/heartbeat';
 import { triggerWorkflow } from '@/lib/integrations/email';
 import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
+import { reportCronRun } from '@/lib/monitoring/cron-job';
 import { format, toZonedTime } from 'date-fns-tz';
 import { and, eq, lt, or, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
@@ -140,6 +136,7 @@ export async function GET(request: NextRequest) {
     // about expired Multibanco reservations — see the comment at the bottom of
     // the loop and the JSDoc on `triggerExpertAppointmentConfirmation`.
     let notificationsSent = 0;
+    let notificationsFailed = 0;
     for (const expired of orphanedReservations) {
       const { reservation, eventName, expertFirstName, expertLastName, expertTimezone } = expired;
       const expertName = [expertFirstName, expertLastName].filter(Boolean).join(' ') || 'Expert';
@@ -213,6 +210,7 @@ export async function GET(request: NextRequest) {
           `❌ Failed to send expiration notification to patient ${reservation.guestEmail}:`,
           patientError,
         );
+        notificationsFailed++;
       }
 
       // Expert is intentionally NOT notified about expired Multibanco reservations.
@@ -315,10 +313,10 @@ export async function GET(request: NextRequest) {
       timestamp: currentTime.toISOString(),
     });
 
-    // Send success heartbeat to BetterStack
-    await sendHeartbeatSuccess({
-      url: ENV_CONFIG.BETTERSTACK_CLEANUP_RESERVATIONS_HEARTBEAT,
-      jobName: 'Cleanup Expired Reservations',
+    await reportCronRun('cleanup-expired-reservations', {
+      failed: notificationsFailed,
+      total: notificationsSent + notificationsFailed,
+      details: { notificationsFailed },
     });
 
     return NextResponse.json({
@@ -334,14 +332,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('[CRON] Error during slot reservations cleanup:', error);
 
-    // Send failure heartbeat to BetterStack
-    await sendHeartbeatFailure(
-      {
-        url: ENV_CONFIG.BETTERSTACK_CLEANUP_RESERVATIONS_HEARTBEAT,
-        jobName: 'Cleanup Expired Reservations',
-      },
-      error,
-    );
+    await reportCronRun('cleanup-expired-reservations', { error });
 
     return NextResponse.json(
       { error: 'Failed to cleanup reservations', details: String(error) },

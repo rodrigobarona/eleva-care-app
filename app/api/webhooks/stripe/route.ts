@@ -24,6 +24,7 @@
  * @see {@link ./handlers/payment} - Payment event handlers
  * @see {@link ./handlers/payout} - Payout event handlers
  */
+import * as Sentry from '@sentry/nextjs';
 import { ENV_CONFIG } from '@/config/env';
 import { calculateApplicationFee } from '@/config/stripe';
 import { db } from '@/drizzle/db';
@@ -52,6 +53,7 @@ import { PAYMENT_TRANSFER_STATUS_PENDING } from '@/lib/constants/payment-transfe
 import { triggerWorkflow } from '@/lib/integrations/email';
 import { sendEmail } from '@/lib/integrations/email/email';
 import { stripe } from '@/lib/integrations/stripe';
+import { alertAdmin } from '@/lib/monitoring/admin-alert';
 import { decidePaidBookingFailure } from '@/lib/payments/booking-failure';
 import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
@@ -1438,6 +1440,12 @@ const DEFERRED_HEADER = 'x-eleva-stripe-deferred';
 const DEFERRED_PATH = '/api/webhooks/stripe';
 /** Within the lowest QStash plan's maximum. */
 const DEFERRED_RETRIES = 3;
+/**
+ * Retries after 1 minute, 15 minutes and 3¾ hours (QStash's default backoff
+ * used up all three in about 30 minutes, so a short outage lost events).
+ * `retried` counts from 0.
+ */
+const DEFERRED_RETRY_DELAY = '60000 * pow(15, retried)';
 /** Larger events (rare) are processed inline: QStash messages are capped. */
 const DEFERRED_MAX_EVENT_BYTES = 900_000;
 
@@ -1478,6 +1486,7 @@ async function deferStripeEvent(event: Stripe.Event): Promise<boolean> {
       // A Stripe redelivery while the event is queued is queued once.
       deduplicationId: `stripe-${event.id}`,
       retries: DEFERRED_RETRIES,
+      retryDelay: DEFERRED_RETRY_DELAY,
       // After the last retry: alert (see handleDeferredFailure).
       failureCallback: deferredUrl('?deferred=failed'),
     });
@@ -1571,9 +1580,13 @@ async function handleDeferredFailure(request: NextRequest): Promise<NextResponse
     // keep the defaults
   }
 
-  console.error(
-    `🚨 MANUAL RECOVERY: Stripe event ${eventId} (${eventType}) failed every QStash retry and was not processed. Resend it from the Stripe dashboard (it will be processed inline).`,
-  );
+  await alertAdmin({
+    key: `stripe-event-lost:${eventId}`,
+    title: `MANUAL RECOVERY: Stripe event ${eventId} (${eventType}) failed every QStash retry and was not processed.`,
+    action:
+      'Find the cause in Sentry / the Vercel logs, then resend the event from the Stripe dashboard (Developers → Events); it is processed straight away.',
+    details: { eventId, eventType },
+  });
   await webhookMonitor
     .recordFailure('stripe', eventType, eventId, 'deferred processing failed after all retries')
     .catch((monitorErr) => console.error('Failed to record monitoring failure:', monitorErr));
@@ -1939,6 +1952,12 @@ async function processStripeEvent(
       eventType: event?.type || 'unknown',
       eventId: event?.id || 'unknown',
       timestamp: new Date().toISOString(),
+    });
+
+    // Retried by Stripe (or QStash); Sentry shows why it failed.
+    Sentry.captureException(error, {
+      tags: { webhook: 'stripe', stripeEventType: event?.type || 'unknown' },
+      extra: { eventId: event?.id },
     });
 
     // 📊 Record failed webhook processing for monitoring

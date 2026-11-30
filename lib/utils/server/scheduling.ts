@@ -68,16 +68,17 @@ export async function getValidTimesFromSchedule(
     return [];
   }
 
-  // Convert reservations to a Set for faster lookup (exclude returning guest's own reservations)
-  const reservedTimes = new Set(
-    activeReservations
-      .filter(
-        (r) =>
-          !excludeGuestEmail ||
-          r.guestEmail.trim().toLowerCase() !== excludeGuestEmail.trim().toLowerCase(),
-      )
-      .map((r) => r.startTime.toISOString()),
-  );
+  // Other guests' holds (unpaid checkouts, Multibanco vouchers) block their
+  // whole time range for all of the expert's events, like a calendar event:
+  // a 10:00-11:00 hold also blocks 10:30. (The returning guest's own holds
+  // don't block them.)
+  const reservedIntervals = activeReservations
+    .filter(
+      (r) =>
+        !excludeGuestEmail ||
+        r.guestEmail.trim().toLowerCase() !== excludeGuestEmail.trim().toLowerCase(),
+    )
+    .map((r) => ({ start: r.startTime.getTime(), end: r.endTime.getTime() }));
 
   // Only log detailed reservation info in development
   if (process.env.NODE_ENV === 'development') {
@@ -105,11 +106,15 @@ export async function getValidTimesFromSchedule(
   // against every calendar event, so per-slot allocations and timezone math
   // dominate the CPU cost of rendering availability.
 
-  // Calendar events as epoch-ms pairs (avoids Date allocation per comparison)
-  const busyIntervals = calendarEvents.map((calendarEvent) => ({
-    start: calendarEvent.start.getTime(),
-    end: calendarEvent.end.getTime(),
-  }));
+  // Calendar events and held slots as epoch-ms pairs (avoids Date
+  // allocation per comparison)
+  const busyIntervals = [
+    ...calendarEvents.map((calendarEvent) => ({
+      start: calendarEvent.start.getTime(),
+      end: calendarEvent.end.getTime(),
+    })),
+    ...reservedIntervals,
+  ];
 
   const groupedAvailabilities = Object.groupBy(schedule.availabilities, (a) => a.dayOfWeek);
 
@@ -142,14 +147,6 @@ export async function getValidTimesFromSchedule(
   const validTimes: Date[] = [];
   for (const time of times) {
     if (validTimes.length >= limit) break;
-
-    // Check if this time slot is currently reserved
-    if (reservedTimes.has(time.toISOString())) {
-      if (process.env.NODE_ENV === 'development') {
-        console.log(`[getValidTimesFromSchedule] Skipping reserved slot: ${time.toISOString()}`);
-      }
-      continue;
-    }
 
     // Minimum notice. (The old per-day rule for notices of 24h+ — skip
     // earlier days, cut the transition day at the notice — was exactly this

@@ -16,7 +16,7 @@ jest.mock('stripe', () =>
 jest.mock('@/drizzle/db', () => ({
   db: {
     query: {
-      PaymentTransferTable: { findMany: jest.fn() },
+      PaymentTransferTable: { findMany: jest.fn(), findFirst: jest.fn() },
       UserTable: { findFirst: jest.fn() },
       EventTable: { findFirst: jest.fn() },
     },
@@ -32,6 +32,7 @@ jest.mock('@/lib/integrations/betterstack/heartbeat', () => ({
   sendHeartbeatFailure: jest.fn(),
 }));
 const mockSetTransfer = jest.fn((_values: unknown) => ({ where: jest.fn() }));
+jest.mock('@/lib/monitoring/admin-alert', () => ({ alertAdmin: jest.fn() }));
 jest.mock('@/lib/notifications/payment', () => ({
   createPayoutCompletedNotification: jest.fn(),
   createPayoutFailedNotification: jest.fn(),
@@ -47,6 +48,7 @@ jest.mock('next/server', () => ({
 }));
 
 const findTransfers = db.query.PaymentTransferTable.findMany as unknown as jest.Mock;
+const findTransfer = db.query.PaymentTransferTable.findFirst as unknown as jest.Mock;
 const findUser = db.query.UserTable.findFirst as unknown as jest.Mock;
 const findEvent = db.query.EventTable.findFirst as unknown as jest.Mock;
 const checkExisting = checkExistingTransfer as unknown as jest.Mock;
@@ -85,7 +87,23 @@ describe('process-expert-transfers cron', () => {
     jest.spyOn(console, 'log').mockImplementation(() => {});
     findUser.mockResolvedValue({ country: 'PT' });
     findEvent.mockResolvedValue({ durationInMinutes: 60 });
+    // Re-read just before money moves: still waiting for release.
+    findTransfer.mockResolvedValue({ status: 'READY', transferId: null });
     ensureShare.mockResolvedValue({ targetAmount: 6800, keptGrossAmount: 8000 });
+  });
+
+  it('moves no money when a dispute or refund arrived after the run listed the row', async () => {
+    findTransfers.mockResolvedValue([readyTransfer()]);
+    findTransfer.mockResolvedValue({ status: 'DISPUTED', transferId: null });
+    mockRetrievePaymentIntent.mockResolvedValue({ status: 'succeeded', latest_charge: 'ch_1' });
+
+    const response = await runCron();
+
+    expect(ensureShare).not.toHaveBeenCalled();
+    expect(checkExisting).not.toHaveBeenCalled();
+    expect(mockCreateTransfer).not.toHaveBeenCalled();
+    expect(mockSetTransfer).not.toHaveBeenCalled();
+    expect(response.body.summary).toMatchObject({ successful: 0, failed: 0, skipped: 1 });
   });
 
   it('selects READY transfers as well as PENDING ones', async () => {

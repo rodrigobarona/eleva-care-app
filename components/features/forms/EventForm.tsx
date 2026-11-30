@@ -400,22 +400,13 @@ export function EventForm({
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                  <AlertDialogDescription asChild>
-                    <span className="block space-y-2">
-                      <span className="block">
-                        This action cannot be undone. This will permanently delete your event
-                        {meetingsCount > 0
-                          ? ` and ${meetingsCount} associated meeting${meetingsCount === 1 ? '' : 's'}`
-                          : ''}
-                        .
-                      </span>
-                      {meetingsCount > 0 && (
-                        <span className="block font-medium text-destructive">
-                          Warning: All associated meetings will also be deleted!
-                        </span>
-                      )}
-                    </span>
+                  <AlertDialogTitle>
+                    {meetingsCount > 0 ? 'Turn off this event?' : 'Delete this event?'}
+                  </AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {meetingsCount > 0
+                      ? `It has ${meetingsCount} booking${meetingsCount === 1 ? '' : 's'}, so it can't be deleted. It will be turned off and hidden from your booking page; its bookings and session notes are kept. You can turn it on again later.`
+                      : 'This permanently deletes the event. It has no bookings. (If it has pending reservations or session packs, it is turned off instead.)'}
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -428,10 +419,10 @@ export function EventForm({
                         startDeleteTransition(async () => {
                           try {
                             const data = await deleteEvent(event.id);
-                            if (data?.error) {
+                            if (!data || data.error) {
                               reject(new Error('Failed to delete event'));
                             } else {
-                              resolve(true);
+                              resolve(Boolean(data.deactivated));
                               router.push('/booking/events');
                             }
                           } catch (error) {
@@ -441,13 +432,16 @@ export function EventForm({
                       });
 
                       toast.promise(promise, {
-                        loading: 'Deleting event...',
-                        success: 'Event deleted successfully',
+                        loading: meetingsCount > 0 ? 'Turning off event...' : 'Deleting event...',
+                        success: (deactivated) =>
+                          deactivated
+                            ? 'Event turned off. Its bookings are kept.'
+                            : 'Event deleted',
                         error: 'Failed to delete event',
                       });
                     }}
                   >
-                    Delete
+                    {meetingsCount > 0 ? 'Turn off' : 'Delete'}
                   </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>

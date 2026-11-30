@@ -1,10 +1,11 @@
 import { db } from '@/drizzle/db';
 import { PaymentTransferTable } from '@/drizzle/schema';
 import {
+  ACTIVE_PAYMENT_TRANSFER_STATUSES,
   PAYMENT_TRANSFER_STATUS_COMPLETED,
   PAYMENT_TRANSFER_STATUS_REFUNDED,
 } from '@/lib/constants/payment-transfers';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import Stripe from 'stripe';
 
 type CheckResult = {
@@ -62,7 +63,13 @@ export async function checkExistingTransfer(
         transferId: existingTransferId,
         updated: new Date(),
       })
-      .where(eq(PaymentTransferTable.id, transferRecord.id));
+      .where(
+        and(
+          eq(PaymentTransferTable.id, transferRecord.id),
+          // A refund or dispute that landed meanwhile keeps its status.
+          inArray(PaymentTransferTable.status, [...ACTIVE_PAYMENT_TRANSFER_STATUSES]),
+        ),
+      );
 
     console.log(
       `✅ Updated database record ${transferRecord.id} with existing transfer ID: ${existingTransferId}`,
@@ -107,7 +114,13 @@ export async function checkExistingTransfer(
           transferId: transfer.id,
           updated: new Date(),
         })
-        .where(eq(PaymentTransferTable.id, transferRecord.id));
+        .where(
+          and(
+            eq(PaymentTransferTable.id, transferRecord.id),
+            // A refund or dispute that landed meanwhile keeps its status.
+            inArray(PaymentTransferTable.status, [...ACTIVE_PAYMENT_TRANSFER_STATUSES]),
+          ),
+        );
 
       console.log(
         `✅ Updated database record ${transferRecord.id} with existing transfer ID: ${transfer.id}`,

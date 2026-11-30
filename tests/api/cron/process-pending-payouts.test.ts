@@ -42,6 +42,7 @@ jest.mock('@/lib/integrations/betterstack/heartbeat', () => ({
   sendHeartbeatSuccess: jest.fn(),
   sendHeartbeatFailure: jest.fn(),
 }));
+jest.mock('@/lib/monitoring/admin-alert', () => ({ alertAdmin: jest.fn() }));
 jest.mock('@/lib/notifications/payment', () => ({
   createPayoutCompletedNotification: jest.fn(),
 }));
@@ -263,6 +264,36 @@ describe('process-pending-payouts: one payout per expert per day', () => {
     await runCron();
     expect(mockStripe.payouts.create).toHaveBeenCalledWith(
       expect.objectContaining({ amount: 6800 }),
+      expect.anything(),
+    );
+  });
+
+  it("holds a refund's money when the expert's transfer wasn't reversed, and alerts", async () => {
+    const { alertAdmin } = jest.requireMock('@/lib/monitoring/admin-alert');
+    findTransfers.mockResolvedValue([sessionRow(1, 72, 'REFUNDED')]);
+    mockFunds({ pi_1: 'available' }); // transfer not reversed: €68 still in the balance
+    mockStripe.balance.retrieve.mockResolvedValue({
+      available: [{ currency: 'eur', amount: 6800 }],
+    });
+
+    await runCron();
+    expect(mockStripe.payouts.create).not.toHaveBeenCalled();
+    expect(alertAdmin).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'payout-held-money:acct_expert' }),
+    );
+
+    // Reversed by the refund: nothing held, the balance is paid as usual.
+    (alertAdmin as jest.Mock).mockClear();
+    const retrieve = mockStripe.paymentIntents.retrieve.getMockImplementation()!;
+    mockStripe.paymentIntents.retrieve.mockImplementation(async (...args: unknown[]) => {
+      const intent = await retrieve(...args);
+      intent.latest_charge.transfer.amount_reversed = 8000;
+      return intent;
+    });
+    await runCron();
+    expect(alertAdmin).not.toHaveBeenCalled();
+    expect(mockStripe.payouts.create).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 6800, description: 'Eleva Care: balance' }),
       expect.anything(),
     );
   });

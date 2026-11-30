@@ -14,7 +14,7 @@ jest.mock('@/server/googleCalendar', () => ({
 }));
 
 const verify = verifyPrivateBookingToken as unknown as jest.Mock;
-const start = new Date('2026-12-10T10:00:00.000Z');
+const start = new Date('2099-12-10T10:00:00.000Z');
 const booking = {
   eventId: 'evt',
   clerkUserId: 'user_expert',
@@ -48,9 +48,22 @@ describe('isValidPrivateBookingInvite', () => {
     expect(
       isValidPrivateBookingInvite('token', {
         ...booking,
-        startTime: new Date('2026-12-10T11:00:00Z'),
+        startTime: new Date('2099-12-10T11:00:00Z'),
       }),
     ).toBe(false);
     expect(isValidPrivateBookingInvite('token', { ...booking, eventId: 'other' })).toBe(false);
+  });
+
+  it('refuses a time already past, but honours a checkout made before it started', () => {
+    const past = new Date('2020-01-01T10:00:00.000Z');
+    verify.mockReturnValue({ ...payload, startTime: past.toISOString() });
+    expect(isValidPrivateBookingInvite('token', { ...booking, startTime: past })).toBe(false);
+    expect(
+      isValidPrivateBookingInvite(
+        'token',
+        { ...booking, startTime: past },
+        { at: new Date('2019-12-31T10:00:00.000Z') },
+      ),
+    ).toBe(true);
   });
 });

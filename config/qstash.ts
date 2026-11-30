@@ -87,14 +87,6 @@ export const qstash = {
       description: 'Remove old blocked dates and calendar conflicts',
       priority: 'low',
     },
-
-    // ⚙️ GENERAL TASK PROCESSING
-    processTasks: {
-      endpoint: '/api/cron/process-tasks',
-      cron: '0 4 * * *', // Daily at 4 AM UTC - general system maintenance
-      description: 'General system maintenance, audit logs, and administrative tasks',
-      priority: 'medium',
-    },
   },
 
   // 🔧 Configuration helpers
@@ -106,7 +98,7 @@ export const qstash = {
       'processPendingPayouts',
       'sendPaymentReminders',
     ],
-    medium: ['cleanupExpiredReservations', 'processTasks', 'checkUpcomingPayouts'],
+    medium: ['cleanupExpiredReservations', 'checkUpcomingPayouts'],
     low: ['cleanupBlockedDates'],
   },
 
@@ -119,7 +111,7 @@ export const qstash = {
     },
     alerting: {
       failureThreshold: 3, // Alert after 3 consecutive failures
-      channels: ['email', 'in-app'], // via Novu
+      channels: ['email'], // lib/monitoring/admin-alert.ts
     },
   },
 

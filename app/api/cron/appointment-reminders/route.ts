@@ -14,6 +14,7 @@ import {
 } from '@/lib/cron/appointment-utils';
 import { triggerWorkflow } from '@/lib/integrations/email';
 import { SupportedLocale } from '@/lib/integrations/email/email-service';
+import { reportCronRun } from '@/lib/monitoring/cron-job';
 import { verifySignatureAppRouter } from '@upstash/qstash/nextjs';
 import { NextResponse } from 'next/server';
 
@@ -195,8 +196,15 @@ async function handler() {
       patientRemindersFailed,
     });
 
+    const failed = expertRemindersFailed + patientRemindersFailed;
+    await reportCronRun('appointment-reminders', {
+      failed,
+      total: appointments.length * 2,
+      details: { expertRemindersFailed, patientRemindersFailed },
+    });
+
     return NextResponse.json({
-      success: true,
+      success: failed === 0,
       totalAppointments: appointments.length,
       expertRemindersSent,
       expertRemindersFailed,
@@ -205,6 +213,7 @@ async function handler() {
     });
   } catch (error) {
     console.error('❌ Error in 24-hour appointment reminder cron job:', error);
+    await reportCronRun('appointment-reminders', { error });
     return NextResponse.json({ error: 'Failed to process reminders' }, { status: 500 });
   }
 }
