@@ -118,8 +118,11 @@ export function AppSidebar({ initialUser }: { initialUser?: SidebarUser }) {
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
               <Link href="/" aria-label="Eleva Care Professional — home">
-                <ElevaMark title="" className="size-8 text-eleva-primary" />
-                <div className="flex min-w-0 flex-1 flex-col gap-1 text-left leading-none">
+                {/* Wrapped: the button shrinks direct-child SVGs to 16px. */}
+                <span className="flex size-8 shrink-0 items-center justify-center">
+                  <ElevaMark title="" className="size-8 text-eleva-primary" />
+                </span>
+                <div className="flex min-w-0 flex-1 flex-col items-start gap-1 text-left leading-none">
                   <ElevaWordmark title="" className="h-[15px] text-sidebar-foreground" />
                   <span className="truncate text-[11px] font-medium uppercase tracking-[0.12em] text-eleva-primary">
                     Professional
