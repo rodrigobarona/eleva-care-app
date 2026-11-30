@@ -17,6 +17,36 @@ import { Toaster } from 'sonner';
 import { createCookieTranslations } from '../lib/i18n/cookie-translations';
 
 /**
+ * Clerk 3.37 ships the reset-password session task untranslated for pt-PT
+ * and es-ES (undefined → English). Fill those strings until Clerk does.
+ */
+const ptPTWithTasks: typeof enUS = {
+  ...ptPT,
+  taskResetPassword: {
+    title: 'Redefinir a palavra-passe',
+    subtitle: 'A sua conta precisa de uma nova palavra-passe antes de continuar',
+    formButtonPrimary: 'Redefinir palavra-passe',
+    signOut: {
+      actionText: 'Sessão iniciada como {{identifier}}',
+      actionLink: 'Terminar sessão',
+    },
+  },
+};
+
+const esESWithTasks: typeof enUS = {
+  ...esES,
+  taskResetPassword: {
+    title: 'Restablece tu contraseña',
+    subtitle: 'Tu cuenta necesita una nueva contraseña para continuar',
+    formButtonPrimary: 'Restablecer contraseña',
+    signOut: {
+      actionText: 'Sesión iniciada como {{identifier}}',
+      actionLink: 'Cerrar sesión',
+    },
+  },
+};
+
+/**
  * PostHog pageview + user trackers. Loaded lazily (and only after posthog-js
  * has initialized) so posthog-js / posthog-js/react are not in the critical
  * client bundle. Renders null and never wraps children, so ssr: false is safe.
@@ -96,8 +126,8 @@ export function ClientProviders({ children, messages }: ClientProvidersProps) {
   const getLocalization = (locale: string) => {
     const localizationMap: Record<string, typeof enUS> = {
       en: enUS,
-      pt: ptPT,
-      es: esES,
+      pt: ptPTWithTasks,
+      es: esESWithTasks,
       'pt-BR': ptBR,
     };
 
