@@ -330,6 +330,15 @@ function resolveTimeZone(stored: string | null | undefined, clerkUserId: string)
   return DEFAULT_TIMEZONE;
 }
 
+/** The expert's schedule timezone (Europe/Lisbon when none is set). */
+export async function getExpertTimezone(clerkUserId: string): Promise<string> {
+  const schedule = await db.query.ScheduleTable.findFirst({
+    where: eq(ScheduleTable.clerkUserId, clerkUserId),
+    columns: { timezone: true },
+  });
+  return resolveTimeZone(schedule?.timezone, clerkUserId);
+}
+
 export function getEarningsStatusGroup(
   transferStatus: PaymentTransferStatus,
   customerPaymentStatus: MeetingPaymentStatus,

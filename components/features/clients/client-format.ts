@@ -38,6 +38,10 @@ export function createClientFormatter({
     minute: '2-digit',
   });
   const longDay = format({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const dayHeading = format({ weekday: 'long', day: 'numeric', month: 'long' });
+  const shortDay = format({ weekday: 'short', day: 'numeric', month: 'short' });
+  const monthName = format({ month: 'long' });
+  const hour = new Intl.DateTimeFormat('en-GB', { timeZone, hour: 'numeric', hourCycle: 'h23' });
   const time = format({ hour: '2-digit', minute: '2-digit' });
   const weekday = format({ weekday: 'short' });
   const dayOfMonth = format({ day: 'numeric' });
@@ -63,6 +67,16 @@ export function createClientFormatter({
       (year.format(date) === thisYear ? dateTime : dateTimeWithYear).format(date),
     /** "Tuesday, 3 December 2025" */
     longDay: (date: Date) => longDay.format(date),
+    /** "Monday, 1 December" */
+    dayHeading: (date: Date) => dayHeading.format(date),
+    /** "Wed, 3 Dec" */
+    shortDay: (date: Date) => shortDay.format(date),
+    /** "December" */
+    monthName: (date: Date) => monthName.format(date),
+    /** Hour of the day (0–23) in the timezone. */
+    hourOf: (date: Date) => Number(hour.format(date)),
+    /** Calendar days from today to `date` in the timezone (0 today, 1 tomorrow). */
+    dayDiff: (date: Date) => dayNumber(date) - dayNumber(now),
     /** "10:00" */
     time: (date: Date) => time.format(date),
     /** Parts for a calendar-style date block. */

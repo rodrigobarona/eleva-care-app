@@ -132,7 +132,10 @@ type ClientGroup = {
   records: EarningsRecord[];
 };
 
-function sessionPayment(meeting: MeetingRow): ClientSessionPayment {
+/** How the client paid for a session, from the meeting's payment fields. */
+export function sessionPayment(
+  meeting: Pick<MeetingRow, 'stripePaymentStatus' | 'stripePaymentIntentId' | 'eventPrice'>,
+): ClientSessionPayment {
   switch (meeting.stripePaymentStatus) {
     case 'succeeded':
       return 'paid';
