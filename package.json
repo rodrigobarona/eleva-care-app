@@ -70,10 +70,10 @@
     "email:preview": "email dev --dir emails --port 3001"
   },
   "dependencies": {
-    "@clerk/localizations": "^3.26.3",
-    "@clerk/nextjs": "^6.34.0",
-    "@clerk/themes": "^2.4.29",
-    "@clerk/types": "^4.95.1",
+    "@clerk/localizations": "^3.37.11",
+    "@clerk/nextjs": "^6.39.9",
+    "@clerk/themes": "^2.4.65",
+    "@clerk/types": "^4.101.29",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
@@ -177,11 +177,11 @@
     "postgres": "^3.4.7",
     "posthog-js": "^1.281.0",
     "posthog-node": "^4.18.0",
-    "react": "19.2.0",
+    "react": "19.2.9",
     "react-confetti": "^6.4.0",
     "react-cookie-manager": "^3.8.2",
     "react-day-picker": "9.5.1",
-    "react-dom": "19.2.0",
+    "react-dom": "19.2.9",
     "react-error-boundary": "^5.0.0",
     "react-hook-form": "^7.65.0",
     "react-markdown": "^9.1.0",
@@ -260,8 +260,8 @@
     "overrides": {
       "@types/react": "19.0.10",
       "@types/react-dom": "19.0.4",
-      "react": "19.2.0",
-      "react-dom": "19.2.0",
+      "react": "19.2.9",
+      "react-dom": "19.2.9",
       "prismjs": "^1.30.0",
       "prettier": "3.6.2"
     }
