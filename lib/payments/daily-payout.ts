@@ -1,0 +1,145 @@
+import { PAYMENT_TRANSFER_STATUS_COMPLETED } from '@/lib/constants/payment-transfers';
+
+/**
+ * One bank payout per expert per day ("payout option A").
+ *
+ * Each run, for every expert, the payout is:
+ *
+ * - the sessions that are released (`COMPLETED`), past their complaint
+ *   window, and whose money is fully *available* in the expert's Stripe
+ *   balance — never part of a session's money;
+ * - plus any other available money (e.g. a fee Eleva gave back, an old
+ *   balance) once it reaches `minimumExtra`;
+ * - minus the money of every other unpaid session that is already in the
+ *   balance (not finished, still in its complaint window, or not released
+ *   yet, e.g. held for a dispute): it stays until that session is settled.
+ *
+ * The plan lists which sessions the payout covers, so the payout, the
+ * database rows and the expert's notification all agree.
+ */
+
+export type PayoutRow = {
+  id: number;
+  /** The expert's share of this session (cents). */
+  amount: number;
+  currency: string;
+  status: string;
+  /** Session end + complaint window (ms since epoch). */
+  windowEndsAt: number;
+  /** Whether this payment's money is already in the *available* balance. */
+  fundsAvailable: boolean;
+  /**
+   * What the payment put in the balance before release (a discounted
+   * booking holds less than its share until Eleva's fee refund at release);
+   * null when unknown.
+   */
+  heldAmount: number | null;
+};
+
+export type DailyPayoutPlan = {
+  currency: string;
+  /** Session rows this payout covers, oldest first. */
+  rowIds: number[];
+  sessionsAmount: number;
+  /** Available money not tied to any unpaid session. */
+  extraAmount: number;
+  total: number;
+  /**
+   * Ready sessions that didn't fit in what is available: retried every run.
+   * While any waits, no non-session money goes out (it may be theirs).
+   */
+  waitingRowIds: number[];
+};
+
+/** When a session's money may be paid out: session end + complaint window (ms). */
+export function sessionWindowEndsAt(
+  row: { sessionStartTime: Date; eventId: string },
+  durationByEventId: Map<string, number>,
+  complaintWindowHours: number,
+): number {
+  // Unknown duration: assume a long session (3h) rather than none.
+  const durationMinutes = durationByEventId.get(row.eventId) ?? 180;
+  return (
+    row.sessionStartTime.getTime() +
+    durationMinutes * 60 * 1000 +
+    complaintWindowHours * 60 * 60 * 1000
+  );
+}
+
+/** What an unpaid, not-yet-payable row keeps in the balance. */
+function heldBy(row: PayoutRow): number {
+  if (!row.fundsAvailable) return 0; // not in the available balance at all
+  if (row.status === PAYMENT_TRANSFER_STATUS_COMPLETED || row.heldAmount === null) {
+    return row.amount;
+  }
+  return Math.min(row.amount, row.heldAmount);
+}
+
+export function isReadyForPayout(row: PayoutRow, now: number): boolean {
+  return (
+    row.status === PAYMENT_TRANSFER_STATUS_COMPLETED &&
+    row.windowEndsAt <= now &&
+    row.fundsAvailable
+  );
+}
+
+export function planDailyPayout({
+  available,
+  rows,
+  now,
+  minimumExtra,
+}: {
+  /** Available balance per currency (cents). */
+  available: Array<{ currency: string; amount: number }>;
+  /** The expert's unpaid session rows (no payout yet). */
+  rows: PayoutRow[];
+  now: number;
+  /** Smallest amount of non-session money worth a payout on its own. */
+  minimumExtra: number;
+}): DailyPayoutPlan | null {
+  let best: DailyPayoutPlan | null = null;
+
+  // One payout in one currency: the one with most to pay (experts are paid
+  // in a single currency in practice).
+  for (const balance of available) {
+    const currency = balance.currency.toLowerCase();
+    const sameCurrency = rows.filter((row) => row.currency.toLowerCase() === currency);
+
+    const ready = sameCurrency
+      .filter((row) => isReadyForPayout(row, now))
+      .sort((a, b) => a.windowEndsAt - b.windowEndsAt || a.id - b.id);
+    const held = sameCurrency
+      .filter((row) => !isReadyForPayout(row, now))
+      .reduce((sum, row) => sum + heldBy(row), 0);
+
+    const payable = balance.amount - held;
+    if (payable <= 0) continue;
+
+    const rowIds: number[] = [];
+    const waitingRowIds: number[] = [];
+    let sessionsAmount = 0;
+    for (const row of ready) {
+      // Whole sessions only: one that doesn't fit waits (the caller alerts
+      // when it keeps waiting), without blocking later sessions that fit.
+      if (sessionsAmount + row.amount <= payable) {
+        rowIds.push(row.id);
+        sessionsAmount += row.amount;
+      } else {
+        waitingRowIds.push(row.id);
+      }
+    }
+
+    // Money not tied to a session only goes when it's worth a transfer, and
+    // never while a ready session is still waiting for its money.
+    const leftover = payable - sessionsAmount;
+    const extraAmount = waitingRowIds.length === 0 && leftover >= minimumExtra ? leftover : 0;
+    const total = sessionsAmount + extraAmount;
+    if (total <= 0) continue;
+
+    if (!best || total > best.total) {
+      best = { currency, rowIds, sessionsAmount, extraAmount, total, waitingRowIds };
+    }
+  }
+
+  return best;
+}
