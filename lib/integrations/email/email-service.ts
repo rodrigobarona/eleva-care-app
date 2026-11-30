@@ -1778,6 +1778,7 @@ export class ElevaEmailService {
     eventType?:
       | 'payment-received'
       | 'payout-processed'
+      | 'payout-failed'
       | 'connect-account-status'
       | 'refund-processed';
     actionUrl?: string;

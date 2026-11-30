@@ -51,13 +51,6 @@ import {
 import { PAYMENT_TRANSFER_STATUS_PENDING } from '@/lib/constants/payment-transfers';
 import { triggerWorkflow } from '@/lib/integrations/email';
 import { sendEmail } from '@/lib/integrations/email/email';
-import {
-  buildNovuSubscriberFromStripe,
-  getWorkflowFromStripeEvent,
-  transformStripePayloadForNovu,
-  triggerNovuWorkflow,
-} from '@/lib/integrations/email/trigger';
-import type { StripeWebhookPayload } from '@/lib/integrations/email/trigger';
 import { stripe } from '@/lib/integrations/stripe';
 import { decidePaidBookingFailure } from '@/lib/payments/booking-failure';
 import { ensureEventStripeProduct } from '@/lib/payments/event-product';
@@ -69,8 +62,6 @@ import { webhookMonitor } from '@/lib/redis/webhook-monitor';
 import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
 import { createMeetingRecord } from '@/server/meetings';
 import { Client as QStashClient, Receiver as QStashReceiver } from '@upstash/qstash';
-import { formatInTimeZone } from 'date-fns-tz';
-import { enUS, es, pt, ptBR } from 'date-fns/locale';
 import { and, eq, or, sql } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
@@ -112,22 +103,6 @@ const MeetingMetadataSchema = z.object({
   locale: z.string().optional(),
   timezone: z.string().optional(),
 });
-
-/**
- * Maps locale codes to date-fns Locale objects for localized date formatting
- */
-function getDateFnsLocale(localeCode?: string) {
-  const localeMap: Record<string, typeof enUS> = {
-    en: enUS,
-    'en-US': enUS,
-    pt: pt,
-    'pt-PT': pt,
-    'pt-BR': ptBR,
-    es: es,
-    'es-ES': es,
-  };
-  return localeMap[localeCode || 'en'] || enUS;
-}
 
 /**
  * Zod schema for payment metadata validation
@@ -1445,285 +1420,6 @@ const mapPaymentStatus = (stripeStatus: string, sessionId?: string): PaymentStat
   }
 };
 
-/**
- * Trigger Novu notification workflows based on Stripe events
- * @param event - The verified Stripe webhook event
- */
-async function triggerNovuNotificationFromStripeEvent(event: Stripe.Event) {
-  try {
-    // Check if we have a workflow mapped for this event
-    const workflowId = getWorkflowFromStripeEvent(event.type);
-
-    if (!workflowId) {
-      console.log(`🔕 No Novu workflow mapped for Stripe event: ${event.type}`);
-      return;
-    }
-
-    // Get customer information for most events
-    let customerId: string | undefined;
-    let customer: Stripe.Customer | undefined;
-
-    // Extract customer ID from different event types
-    if ('customer' in event.data.object && typeof event.data.object.customer === 'string') {
-      customerId = event.data.object.customer;
-    } else if (
-      'charges' in event.data.object &&
-      event.data.object.charges &&
-      typeof event.data.object.charges === 'object' &&
-      'data' in event.data.object.charges &&
-      Array.isArray(event.data.object.charges.data) &&
-      event.data.object.charges.data[0]?.customer
-    ) {
-      customerId = event.data.object.charges.data[0].customer as string;
-    } else if (event.type === 'checkout.session.completed') {
-      const session = event.data.object as Stripe.Checkout.Session;
-      customerId = session.customer as string;
-    }
-
-    // Capture any metadata that already lives on the event object (the
-    // PaymentIntent itself carries the booking metadata; Charge / Refund /
-    // Dispute objects almost always have empty metadata).
-    let metadata: Record<string, string> | undefined;
-    if (
-      'metadata' in event.data.object &&
-      event.data.object.metadata &&
-      typeof event.data.object.metadata === 'object'
-    ) {
-      metadata = { ...(event.data.object.metadata as Record<string, string>) };
-    }
-
-    // For payment-universal events, enrich BOTH metadata and customerId
-    // from the parent PaymentIntent BEFORE the customer-data early-return.
-    // Dispute / refund webhooks frequently arrive without a `customer` on
-    // the event object and with empty metadata — without this hoisted
-    // lookup we'd skip the notification entirely (or render a generic
-    // "your appointment with Your Expert" fallback) instead of resolving
-    // the booking owner from the parent PI.
-    if (
-      workflowId === 'payment-universal' &&
-      'payment_intent' in event.data.object &&
-      typeof event.data.object.payment_intent === 'string' &&
-      event.data.object.payment_intent.length > 0 &&
-      (!customerId || !metadata?.meeting)
-    ) {
-      try {
-        const pi = await stripe.paymentIntents.retrieve(event.data.object.payment_intent);
-        if (pi.metadata?.meeting && !metadata?.meeting) {
-          metadata = pi.metadata as Record<string, string>;
-          console.log(
-            `📦 Enriched ${event.type} payload from parent PaymentIntent ${pi.id} metadata`,
-          );
-        }
-        if (!customerId && typeof pi.customer === 'string' && pi.customer.length > 0) {
-          customerId = pi.customer;
-          console.log(
-            `📦 Resolved customerId from parent PaymentIntent ${pi.id} for ${event.type}`,
-          );
-        }
-      } catch (lookupError) {
-        console.warn(
-          `Could not retrieve parent PaymentIntent for ${event.type} ${event.id}:`,
-          lookupError,
-        );
-      }
-    }
-
-    // Retrieve customer data if we have a customer ID
-    if (customerId) {
-      try {
-        customer = (await stripe.customers.retrieve(customerId)) as Stripe.Customer;
-      } catch (error) {
-        console.warn(`Could not retrieve customer ${customerId} for Novu notification:`, error);
-      }
-    }
-
-    // If we don't have customer data, skip the notification
-    if (!customer || !customerId) {
-      console.log(
-        `🔕 No customer data available for Stripe event: ${event.type}, skipping Novu notification`,
-      );
-      return;
-    }
-
-    // Build subscriber data from Stripe customer
-    const subscriber = buildNovuSubscriberFromStripe(customer);
-
-    // Extract appointment details from payment metadata (for payment events)
-    let appointmentDetails:
-      | {
-          service: string;
-          expert: string;
-          // Patient-formatted (for patient emails)
-          date: string;
-          time: string;
-          // Expert-formatted (for expert emails)
-          expertDate?: string;
-          expertTime?: string;
-          // Common fields
-          duration?: string;
-          patientTimezone?: string;
-          expertTimezone?: string;
-          notes?: string;
-        }
-      | undefined;
-
-    // Check if this is a payment event with meeting metadata. The PI
-    // enrichment above already merged the parent PI's metadata into
-    // `metadata` when the event-object metadata was missing the booking
-    // payload, so we can read directly from `metadata.meeting` here.
-    if (workflowId === 'payment-universal' && metadata?.meeting) {
-      try {
-        const meetingData = JSON.parse(metadata.meeting) as {
-          id?: string;
-          expert?: string;
-          guest?: string;
-          guestName?: string;
-          start?: string;
-          dur?: number;
-          notes?: string;
-          timezone?: string;
-          locale?: string;
-        };
-
-        // Resolve expert name from database
-        let expertName = 'Expert';
-        if (meetingData.expert) {
-          try {
-            const expertUser = await db
-              .select({
-                firstName: UserTable.firstName,
-                lastName: UserTable.lastName,
-              })
-              .from(UserTable)
-              .where(eq(UserTable.clerkUserId, meetingData.expert))
-              .limit(1);
-
-            if (expertUser.length > 0 && expertUser[0]) {
-              const { firstName, lastName } = expertUser[0];
-              expertName = [firstName, lastName].filter(Boolean).join(' ') || 'Expert';
-            }
-          } catch (dbError) {
-            console.warn('Could not resolve expert name from database:', dbError);
-          }
-        }
-
-        // Fetch expert's timezone from ScheduleTable
-        let expertTimezone = 'Europe/Lisbon'; // Default fallback for experts
-        if (meetingData.expert) {
-          try {
-            const expertSchedule = await db.query.ScheduleTable.findFirst({
-              where: (fields, { eq: eqOp }) => eqOp(fields.clerkUserId, meetingData.expert!),
-            });
-
-            if (expertSchedule?.timezone) {
-              expertTimezone = expertSchedule.timezone;
-            }
-          } catch (dbError) {
-            console.warn('Could not resolve expert timezone from database:', dbError);
-          }
-        }
-
-        // Resolve service name from event if available
-        let serviceName = 'Consultation';
-        if (meetingData.id) {
-          try {
-            const eventRecord = await db
-              .select({ name: EventTable.name })
-              .from(EventTable)
-              .where(eq(EventTable.id, meetingData.id))
-              .limit(1);
-
-            if (eventRecord.length > 0 && eventRecord[0]) {
-              serviceName = eventRecord[0].name || 'Consultation';
-            }
-          } catch (dbError) {
-            console.warn('Could not resolve service name from database:', dbError);
-          }
-        }
-
-        // Format date and time from ISO string with locale support
-        const startDate = meetingData.start ? new Date(meetingData.start) : new Date();
-        const patientTimezone = meetingData.timezone || 'UTC';
-        const patientLocale = getDateFnsLocale(meetingData.locale);
-        // Default expert locale to English for professional contexts
-        const expertLocale = getDateFnsLocale('en');
-
-        // Format for patient (in their local timezone with their locale)
-        const patientDate = formatInTimeZone(startDate, patientTimezone, 'EEEE, MMMM d, yyyy', {
-          locale: patientLocale,
-        });
-        const patientTime = formatInTimeZone(startDate, patientTimezone, 'h:mm a', {
-          locale: patientLocale,
-        });
-
-        // Format for expert (in their local timezone)
-        const expertDate = formatInTimeZone(startDate, expertTimezone, 'EEEE, MMMM d, yyyy', {
-          locale: expertLocale,
-        });
-        const expertTime = formatInTimeZone(startDate, expertTimezone, 'h:mm a', {
-          locale: expertLocale,
-        });
-
-        appointmentDetails = {
-          service: serviceName,
-          expert: expertName,
-          // Patient-formatted (for patient emails)
-          date: patientDate,
-          time: `${patientTime} (${patientTimezone})`,
-          // Expert-formatted (for expert emails)
-          expertDate: expertDate,
-          expertTime: `${expertTime} (${expertTimezone})`,
-          // Common fields
-          duration: meetingData.dur ? `${meetingData.dur} minutes` : '60 minutes',
-          patientTimezone,
-          expertTimezone,
-          notes: meetingData.notes,
-        };
-
-        // Log sanitized appointment details (without PHI/PII)
-        console.log('📅 Extracted appointment details from payment metadata:', {
-          service: appointmentDetails.service,
-          duration: appointmentDetails.duration,
-          patientTimezone: appointmentDetails.patientTimezone,
-          expertTimezone: appointmentDetails.expertTimezone,
-          hasNotes: !!appointmentDetails.notes,
-        });
-      } catch (parseError) {
-        console.warn('Could not parse meeting metadata:', parseError);
-      }
-    }
-
-    // Create raw payload from Stripe event
-    const rawPayload: StripeWebhookPayload = {
-      eventType: event.type,
-      eventId: event.id,
-      eventData: event.data.object as unknown as Record<string, unknown>,
-      timestamp: Date.now(),
-      source: 'stripe_webhook',
-      amount: 'amount' in event.data.object ? (event.data.object.amount as number) : undefined,
-      currency:
-        'currency' in event.data.object ? (event.data.object.currency as string) : undefined,
-      appointmentDetails,
-    };
-
-    // Transform payload to match target workflow schema
-    const payload = transformStripePayloadForNovu(workflowId, rawPayload, customer);
-
-    // Trigger the Novu workflow
-    console.log(`🔔 Triggering Novu workflow '${workflowId}' for Stripe event '${event.type}'`);
-    const result = await triggerNovuWorkflow(workflowId, subscriber, payload);
-
-    if (result.success) {
-      console.log(`✅ Successfully triggered Novu workflow for Stripe event: ${event.type}`);
-    } else {
-      console.error(`❌ Failed to trigger Novu workflow for Stripe event:`, result.error);
-    }
-  } catch (error) {
-    console.error('Error triggering Novu notification from Stripe event:', error);
-    // Don't throw - we don't want Novu failures to break webhook processing
-  }
-}
-
 /** Bounded run time; the Stripe event lock outlives it (webhook-event-lock.ts). */
 export const maxDuration = 120;
 
@@ -2206,26 +1902,11 @@ async function processStripeEvent(
         console.log(`Unhandled event type: ${event.type}`);
     }
 
-    // 🔔 NEW: Trigger Novu notification workflows after processing the event
-    // This is a non-blocking operation - if it fails, we still want to acknowledge the webhook
-    // A partial refund (e.g. a goodwill discount) keeps the booking: don't
-    // send the client a "payment refunded" email for it.
-    const isPartialRefund =
-      event.type === 'charge.refunded' &&
-      !(event.data.object as Stripe.Charge).refunded &&
-      (event.data.object as Stripe.Charge).amount_refunded <
-        (event.data.object as Stripe.Charge).amount;
-    try {
-      if (!isPartialRefund) await triggerNovuNotificationFromStripeEvent(event);
-      console.log('✅ Novu notification workflow triggered successfully');
-    } catch (novuError) {
-      console.error('⚠️ Novu notification failed (non-blocking):', {
-        error: novuError instanceof Error ? novuError.message : novuError,
-        eventType: event.type,
-        eventId: event.id,
-      });
-      // Don't throw - Novu failures shouldn't block webhook processing
-    }
+    // Client emails for these events are sent by their handlers above (payment
+    // failed, Multibanco, conflict refunds, pack codes). A generic per-event
+    // email used to go out here too, duplicating them and calling every full
+    // refund an "appointment conflict"; it was removed. Stripe's own refund
+    // receipts can be turned on in the Stripe dashboard for manual refunds.
 
     // Mark event as processed AFTER successful handling so failed attempts can be retried.
     // If recording fails, keep the claim until it expires so an immediate

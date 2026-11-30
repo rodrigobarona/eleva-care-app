@@ -26,6 +26,18 @@ const WINDOW_START_MINUTES = 15;
 const WINDOW_END_MINUTES = 12 * 60;
 
 /**
+ * How long until the session, e.g. "in 45 minutes" or "in 3 hours". This run
+ * covers sessions 15 minutes to 12 hours away, so the old fixed "in 1 hour"
+ * was usually wrong.
+ */
+function timeUntil(start: Date, now = new Date()) {
+  const minutes = Math.max(1, Math.round((start.getTime() - now.getTime()) / 60_000));
+  if (minutes < 60) return `in ${minutes} minutes`;
+  const hours = Math.round(minutes / 60);
+  return hours === 1 ? 'in 1 hour' : `in ${hours} hours`;
+}
+
+/**
  * Cron job handler that sends 1-hour urgent appointment reminders.
  *
  * Processes all confirmed appointments starting in 15 minutes to 12 hours and sends:
@@ -94,7 +106,8 @@ async function handler() {
             appointmentDate: expertDateTime.datePart,
             appointmentTime: expertDateTime.timePart,
             timezone: appointment.expertTimezone,
-            message: `🚨 URGENT: Your appointment with ${appointment.customerName} starts in 1 hour!`,
+            timeUntilAppointment: timeUntil(appointment.startTime),
+            message: `Reminder: your appointment with ${appointment.customerName} starts ${timeUntil(appointment.startTime)}.`,
             meetingUrl: appointment.meetingUrl,
             userSegment: 'expert',
             locale: expertLocale,
@@ -159,8 +172,8 @@ async function handler() {
             timezone: appointment.customerTimezone,
             appointmentDuration: `${appointment.durationMinutes} minutes`,
             meetingUrl: appointment.meetingUrl,
-            timeUntilAppointment: 'in 1 hour',
-            message: `🚨 URGENT: Your appointment with ${appointment.expertName} starts in 1 hour!`,
+            timeUntilAppointment: timeUntil(appointment.startTime),
+            message: `Reminder: your appointment with ${appointment.expertName} starts ${timeUntil(appointment.startTime)}.`,
             locale,
             userSegment: 'patient',
             templateVariant: 'urgent',

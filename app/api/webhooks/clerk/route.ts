@@ -330,7 +330,9 @@ async function triggerNovuNotificationFromClerkEvent(evt: WebhookEvent) {
       // For user events, extract user fields to the payload root level for workflow compatibility
       const userData = evt.data as UserJSON;
       payload = {
-        eventType: evt.type,
+        // The user-lifecycle workflow expects 'welcome' (Clerk's 'user.created'
+        // failed its schema, so the welcome email never went out).
+        eventType: evt.type === 'user.created' ? 'welcome' : evt.type,
         eventId: evt.data.id,
         userId: evt.data.id,
         // Extract user fields for workflow compatibility

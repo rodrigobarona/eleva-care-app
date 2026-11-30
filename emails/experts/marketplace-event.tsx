@@ -24,6 +24,7 @@ export type MarketplaceEventLocale = 'en' | 'pt' | 'es' | 'br';
 export type MarketplaceEventType =
   | 'payment-received'
   | 'payout-processed'
+  | 'payout-failed'
   | 'connect-account-status'
   | 'refund-processed';
 
@@ -48,6 +49,7 @@ interface MarketplaceEventEmailProps {
 const ICONS: Record<MarketplaceEventType, string> = {
   'payment-received': '💰',
   'payout-processed': '🏦',
+  'payout-failed': '⚠️',
   'connect-account-status': '🔧',
   'refund-processed': '↩️',
 };
@@ -62,24 +64,28 @@ const HEADINGS: Record<MarketplaceEventLocale, Record<MarketplaceEventType, stri
   en: {
     'payment-received': 'Payment received',
     'payout-processed': 'Payout processed',
+    'payout-failed': 'Payout failed',
     'connect-account-status': 'Account update',
     'refund-processed': 'Refund processed',
   },
   pt: {
     'payment-received': 'Pagamento recebido',
     'payout-processed': 'Transferência processada',
+    'payout-failed': 'Transferência falhou',
     'connect-account-status': 'Atualização de conta',
     'refund-processed': 'Reembolso processado',
   },
   br: {
     'payment-received': 'Pagamento recebido',
     'payout-processed': 'Repasse processado',
+    'payout-failed': 'Repasse falhou',
     'connect-account-status': 'Atualização de conta',
     'refund-processed': 'Reembolso processado',
   },
   es: {
     'payment-received': 'Pago recibido',
     'payout-processed': 'Pago procesado',
+    'payout-failed': 'Pago fallido',
     'connect-account-status': 'Actualización de cuenta',
     'refund-processed': 'Reembolso procesado',
   },
@@ -154,9 +160,7 @@ export const MarketplaceEventEmail = ({
 
       <Section style={{ margin: '32px 0' }}>
         <Text style={{ ...ELEVA_TEXT_STYLES.bodyLarge, margin: '0 0 16px 0' }}>{greeting}</Text>
-        {trimmedMessage && (
-          <Text style={ELEVA_TEXT_STYLES.bodyRegular}>{trimmedMessage}</Text>
-        )}
+        {trimmedMessage && <Text style={ELEVA_TEXT_STYLES.bodyRegular}>{trimmedMessage}</Text>}
         {accountStatus && (
           <Text
             style={{

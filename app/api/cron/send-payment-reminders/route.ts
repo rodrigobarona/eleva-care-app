@@ -7,9 +7,9 @@ import {
   sendHeartbeatSuccess,
 } from '@/lib/integrations/betterstack/heartbeat';
 import { triggerWorkflow } from '@/lib/integrations/email';
+import { emailDateParts } from '@/lib/integrations/email/dates';
 import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
 import { extractLocaleFromPaymentIntent } from '@/lib/utils/locale';
-import { format } from 'date-fns';
 import { and, eq, gt, isNotNull, isNull, lt } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
@@ -179,6 +179,7 @@ export async function GET(request: NextRequest) {
           let customerFirstName = 'Valued';
           let customerLastName = 'Customer';
           let locale = 'en';
+          let customerTimeZone = 'Europe/Lisbon';
           let multibancoDetails = {
             entity: '',
             reference: '',
@@ -198,9 +199,27 @@ export async function GET(request: NextRequest) {
               // Extract locale from payment intent metadata for internationalization
               locale = extractLocaleFromPaymentIntent(paymentIntent);
 
-              // Extract customer name from payment intent metadata
+              // Already paid, canceled or expired: no "please pay" reminder.
+              if (paymentIntent.status !== 'requires_action') {
+                console.log(
+                  `[CRON] Skipping reminder for ${reservation.id}: payment is ${paymentIntent.status}`,
+                );
+                continue;
+              }
+
+              // The checkout stores the booking (name, time zone) as JSON in
+              // `metadata.meeting`; there is no `customerName` key.
+              try {
+                const meeting = JSON.parse(paymentIntent.metadata?.meeting || '{}') as {
+                  guestName?: string;
+                  timezone?: string;
+                };
+                if (meeting.guestName?.trim()) customerName = meeting.guestName.trim();
+                if (meeting.timezone) customerTimeZone = meeting.timezone;
+              } catch {
+                // Keep the defaults.
+              }
               // Normalize whitespace and handle single-word names properly
-              customerName = paymentIntent.metadata?.customerName || 'Valued Customer';
               const nameParts = customerName.trim().split(/\s+/).filter(Boolean);
               customerFirstName = nameParts[0] || 'Valued';
               customerLastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '';
@@ -230,9 +249,15 @@ export async function GET(request: NextRequest) {
           // Format appointment details
           const expertName =
             `${expert.firstName || ''} ${expert.lastName || ''}`.trim() || 'Expert';
-          const appointmentDate = format(reservation.startTime, 'EEEE, MMMM d, yyyy');
-          const appointmentTime = format(reservation.startTime, 'h:mm a');
-          const voucherExpiresFormatted = format(reservation.expiresAt, 'PPP p');
+          // In the client's time zone and language (these used to be UTC, in English).
+          const startParts = emailDateParts(reservation.startTime, customerTimeZone, locale);
+          const appointmentDate = startParts.date;
+          const appointmentTime = startParts.time;
+          const voucherExpiresFormatted = emailDateParts(
+            reservation.expiresAt,
+            customerTimeZone,
+            locale,
+          ).dateTime;
 
           // Trigger Novu workflow for Multibanco payment reminder
           // This sends both email and in-app notification via the unified Novu system
@@ -250,7 +275,7 @@ export async function GET(request: NextRequest) {
               serviceName: event.name,
               appointmentDate,
               appointmentTime,
-              timezone: 'Europe/Lisbon', // Default for Multibanco
+              timezone: startParts.timeZone,
               duration: event.durationInMinutes,
               multibancoEntity: multibancoDetails.entity,
               multibancoReference: multibancoDetails.reference,

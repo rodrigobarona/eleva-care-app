@@ -24,6 +24,7 @@ import {
 } from '@/lib/constants/payment-transfers';
 import { getIntlLocale } from '@/lib/i18n/utils';
 import { triggerWorkflow } from '@/lib/integrations/email';
+import { emailDateParts } from '@/lib/integrations/email/dates';
 import { sendEmail } from '@/lib/integrations/email/email';
 import { elevaEmailService } from '@/lib/integrations/email/email-service';
 import { stripe, withRetry } from '@/lib/integrations/stripe';
@@ -1947,13 +1948,21 @@ export async function handlePaymentFailed(paymentIntent: Stripe.PaymentIntent) {
       );
       console.log(`Transfer record ${transfer.id} status updated to FAILED.`);
 
-      // Notify the expert about the failed payment
-      await notifyExpertOfPaymentFailure(
-        transfer,
-        paymentIntent.id,
-        lastPaymentError,
-        meetingDetails || undefined,
-      );
+      // Tell the expert only when a confirmed booking is being canceled. Without
+      // a meeting (an unpaid Multibanco voucher that expired, a declined card)
+      // they were never told about the booking, so an email would only confuse.
+      if (meetingDetails) {
+        await notifyExpertOfPaymentFailure(
+          transfer,
+          paymentIntent.id,
+          lastPaymentError,
+          meetingDetails,
+        );
+      } else {
+        console.log(
+          `Payment ${paymentIntent.id} failed before any booking was confirmed; expert not emailed.`,
+        );
+      }
     } else if (transfer) {
       console.log(
         `Transfer record ${transfer.id} already in status ${transfer.status}, not updating to FAILED.`,
@@ -2654,15 +2663,19 @@ export async function handlePaymentIntentRequiresAction(paymentIntent: Stripe.Pa
             const multibancoAmount = (paymentIntent.amount / 100).toFixed(2);
             const hostedVoucherUrl = multibancoDetails.hosted_voucher_url || '';
 
-            // Format dates with meeting timezone
-            const appointmentDate = format(startDateTime, 'PPPP', { timeZone: timezone });
-            const appointmentTime = format(startDateTime, 'p', { timeZone: timezone });
-            const voucherExpiresFormatted = format(voucherExpiresAt, 'PPP p', {
-              timeZone: timezone,
-            });
-
             // Extract locale for internationalization
             const locale = extractLocaleFromPaymentIntent(paymentIntent);
+
+            // Dates in the client's time zone and language (date-fns-tz `format`
+            // doesn't convert, which showed UTC times).
+            const startParts = emailDateParts(startDateTime, timezone, locale);
+            const appointmentDate = startParts.date;
+            const appointmentTime = startParts.time;
+            const voucherExpiresFormatted = emailDateParts(
+              voucherExpiresAt,
+              timezone,
+              locale,
+            ).dateTime;
 
             console.log('📧 Sending Multibanco booking email with data:', {
               customerEmail,

@@ -1,22 +1,15 @@
 import { NOTIFICATION_TYPE_ACCOUNT_UPDATE } from '@/lib/constants/notifications';
-import { sendWorkflowEmail } from '@/lib/integrations/email/send';
 import { formatCurrency } from '@/lib/utils/formatters';
 
 import { createUserNotification } from './core';
 
 /**
- * Create a notification for an upcoming payout
- * This should be called when a payment transfer record is created or updated
+ * Upcoming payout. No email: this was an in-app notice (the Novu inbox is
+ * gone), and experts see upcoming money on the dashboard and Earnings. The
+ * one payout email goes out when the money reaches the bank (`payout.paid`,
+ * app/api/webhooks/stripe/handlers/payout.ts).
  */
-export async function createUpcomingPayoutNotification({
-  userId,
-  amount,
-  currency,
-  payoutDate,
-  sessionDate,
-  eventId,
-  expert,
-}: {
+export async function createUpcomingPayoutNotification(params: {
   userId: string;
   amount: number;
   currency: string;
@@ -29,67 +22,22 @@ export async function createUpcomingPayoutNotification({
     lastName?: string | null;
   };
 }) {
-  const formattedAmount = formatCurrency(amount, currency);
-  const formattedPayoutDate = payoutDate.toLocaleDateString('en-US', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
+  console.log('[payout] Upcoming payout (no email sent)', {
+    userId: params.userId,
+    amount: formatCurrency(params.amount, params.currency),
+    payoutDate: params.payoutDate.toISOString(),
+    eventId: params.eventId,
   });
-
-  let message = `You will receive a payment of ${formattedAmount} on ${formattedPayoutDate}.`;
-
-  // Add session date info if available
-  if (sessionDate) {
-    const formattedSessionDate = sessionDate.toLocaleDateString('en-US', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
-    message = `You will receive a payment of ${formattedAmount} on ${formattedPayoutDate} for your session on ${formattedSessionDate}.`;
-  }
-
-  try {
-    return await createUserNotification({
-      userId,
-      type: NOTIFICATION_TYPE_ACCOUNT_UPDATE,
-      data: {
-        userName: expert?.firstName ?? 'Expert', // Use expert name from user data
-        title: `Upcoming Payout: ${formattedAmount}`,
-        message,
-        actionUrl: '/dashboard/earnings',
-        amount: formattedAmount,
-        payoutDate: formattedPayoutDate,
-        eventId,
-        email: expert?.email ?? undefined, // Pass email for Novu, converting null to undefined
-        firstName: expert?.firstName ?? undefined, // Pass firstName for Novu, converting null to undefined
-      },
-    });
-  } catch (error) {
-    console.error('Failed to create upcoming payout notification:', error);
-    return null;
-  }
+  return true;
 }
 
 /**
- * Create a notification when a payout has been initiated
- * This should be called when a transfer has been successfully created
- * Now includes both in-app notification AND email via Novu + React Email
+ * Money released to the expert's Stripe balance or a bank payout created. No
+ * email: experts used to get two or three "Payout sent" emails per session
+ * from here, before the money had reached their bank. They get one email when
+ * it does (`payout.paid`, app/api/webhooks/stripe/handlers/payout.ts).
  */
-export async function createPayoutCompletedNotification({
-  userId,
-  amount,
-  currency,
-  eventId,
-  expertName,
-  clientName,
-  serviceName,
-  appointmentDate,
-  appointmentTime,
-  payoutId,
-  expertEmail,
-}: {
+export async function createPayoutCompletedNotification(params: {
   userId: string;
   amount: number;
   currency: string;
@@ -102,76 +50,13 @@ export async function createPayoutCompletedNotification({
   payoutId?: string;
   expertEmail?: string;
 }) {
-  const formattedAmount = formatCurrency(amount, currency);
-
-  try {
-    // Create in-app notification (existing functionality)
-    const notificationResult = await createUserNotification({
-      userId,
-      type: NOTIFICATION_TYPE_ACCOUNT_UPDATE,
-      data: {
-        userName: expertName || 'Expert',
-        title: `💰 Payout Sent: ${formattedAmount}`,
-        message: `Your earnings of ${formattedAmount} have been sent to your bank account. Expected arrival: 1-2 business days.`,
-        actionUrl: '/dashboard/earnings',
-        amount: formattedAmount,
-        eventId,
-        payoutId,
-      },
-    });
-
-    // Payout email (Resend)
-    if (expertEmail) {
-      try {
-        // Calculate expected arrival date (1-2 business days)
-        const expectedArrival = new Date();
-        expectedArrival.setDate(expectedArrival.getDate() + 2); // Add 2 business days buffer
-        const expectedArrivalDate = expectedArrival.toLocaleDateString('en-US', {
-          weekday: 'long',
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-        });
-
-        const sent = await sendWorkflowEmail({
-          workflowId: 'expert-payout-notification',
-          to: { subscriberId: userId, email: expertEmail },
-          idempotencyKey: payoutId ? `payout-sent-${payoutId}-${userId}` : undefined,
-          subjectOverride: `💰 Payout sent: ${currency} ${(amount / 100).toFixed(2)} for your appointment with ${clientName || 'client'}`,
-          payload: {
-            expertName: expertName || 'Expert',
-            payoutAmount: (amount / 100).toFixed(2), // Convert from cents to currency units
-            currency,
-            appointmentDate: appointmentDate || 'Recent appointment',
-            appointmentTime: appointmentTime || 'N/A',
-            clientName: clientName || 'Client',
-            serviceName: serviceName || 'Professional consultation',
-            payoutId: payoutId || 'N/A',
-            expectedArrivalDate,
-            bankLastFour: '••••', // This should come from Stripe Connect account details
-            dashboardUrl: `${process.env.NEXT_PUBLIC_APP_URL}/dashboard/earnings`,
-            supportUrl: `${process.env.NEXT_PUBLIC_APP_URL}/support`,
-            locale: 'en',
-          },
-        });
-        if (!sent.ok) throw new Error(sent.error);
-
-        console.log(`✉️ Payout email notification sent to ${expertEmail} for expert ${userId}`);
-      } catch (emailError) {
-        console.error('❌ Failed to send payout email notification:', emailError);
-        // Don't fail the entire function if email fails
-      }
-    } else {
-      console.warn(
-        `⚠️ No email address provided for expert ${userId}, skipping email notification`,
-      );
-    }
-
-    return notificationResult;
-  } catch (error) {
-    console.error('Failed to create payout completed notification:', error);
-    return null;
-  }
+  console.log('[payout] Payout progress (no email sent)', {
+    userId: params.userId,
+    amount: formatCurrency(params.amount, params.currency),
+    eventId: params.eventId,
+    payoutId: params.payoutId,
+  });
+  return true;
 }
 
 /**

@@ -47,13 +47,10 @@ export const userLifecycleWorkflow = workflow(
       // for arbitrary triggers (the original bug this guard prevents).
       const eventType = payload.eventType ?? 'welcome';
       if (eventType !== 'welcome' && eventType !== 'user-created') {
-        console.warn(
-          `[user-lifecycle] Skipping welcome email for unsupported eventType "${eventType}". Route this notification through a dedicated workflow (e.g. expert-management).`,
+        // Throwing stops the send and reports it (see lib/integrations/email/send.ts).
+        throw new Error(
+          `[user-lifecycle] No welcome email for eventType "${eventType}": route it through a dedicated workflow (e.g. expert-management).`,
         );
-        return {
-          subject: `Eleva Care notification`,
-          body: '<p>(no email body for this event type)</p>',
-        };
       }
 
       const emailBody = await elevaEmailService.renderWelcomeEmail({
@@ -733,11 +730,13 @@ export const marketplaceWorkflow = workflow(
       const heading =
         payload.eventType === 'payout-processed'
           ? '🏦 Payout processed'
-          : payload.eventType === 'connect-account-status'
-            ? '🔧 Account update'
-            : payload.eventType === 'refund-processed'
-              ? '↩️ Refund processed'
-              : '💰 Payment received';
+          : payload.eventType === 'payout-failed'
+            ? '⚠️ Payout failed'
+            : payload.eventType === 'connect-account-status'
+              ? '🔧 Account update'
+              : payload.eventType === 'refund-processed'
+                ? '↩️ Refund processed'
+                : '💰 Payment received';
 
       return {
         subject: `${heading} - Eleva Care`,
@@ -756,6 +755,7 @@ export const marketplaceWorkflow = workflow(
       eventType: z.enum([
         'payment-received',
         'payout-processed',
+        'payout-failed',
         'connect-account-status',
         'refund-processed',
       ]),
