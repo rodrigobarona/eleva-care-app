@@ -117,7 +117,6 @@ export function buildMonthView(
     youEarned: money(summary.netAmount),
     sessions: summary.totalSessions,
     packSales: summary.totalPackSales,
-    clientPaid: money(summary.grossAmount),
     previousLabel: `${previousName}: ${format.money(previous.summary.netAmount, previous.summary.currency)}`,
     onItsWay: notInBank > 0 ? money(notInBank) : null,
     nextPayout,

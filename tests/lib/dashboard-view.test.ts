@@ -165,7 +165,6 @@ describe('dashboard month card', () => {
       monthName: 'December',
       youEarned: '€272.00',
       sessions: 4,
-      clientPaid: '€320.00',
       previousLabel: 'November: €230.00',
       onItsWay: '€102.00',
       nextPayout: { amount: '€102.00', when: 'expected Fri, Dec 4' },

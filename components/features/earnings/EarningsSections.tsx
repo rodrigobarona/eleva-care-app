@@ -181,11 +181,6 @@ export function EarningsBuckets({
             packs: summary.totalPackSales,
             clients: summary.totalCustomers,
           })}
-          {' · '}
-          {t('period.clientPaid', {
-            gross: fmt.money(summary.grossAmount),
-            fee: fmt.money(summary.platformFeeAmount),
-          })}
         </p>
       </div>
 

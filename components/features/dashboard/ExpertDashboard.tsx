@@ -239,7 +239,6 @@ export type MonthView = {
   youEarned: string;
   sessions: number;
   packSales: number;
-  clientPaid: string;
   /** Last month's total, for reference ("November: €230.00"). */
   previousLabel: string | null;
   onItsWay: string | null;
@@ -278,7 +277,6 @@ export function MonthCard({ month }: { month: MonthView }) {
         <div className="space-y-1.5 border-t pt-3">
           <Line label="Sessions" value={month.sessions} />
           {month.packSales > 0 && <Line label="Pack sales" value={month.packSales} />}
-          <Line label="Clients paid" value={month.clientPaid} />
           {month.onItsWay && <Line label="Still to reach your bank" value={month.onItsWay} />}
         </div>
         <div className="rounded-lg bg-muted/50 px-3 py-2.5 text-sm">

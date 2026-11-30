@@ -1014,7 +1014,6 @@
     "period": {
       "earned": "Ganhos em {period}",
       "counts": "{sessions, plural, one {# sessão} other {# sessões}} · {packs, plural, one {# pack} other {# packs}} · {clients, plural, one {# cliente} other {# clientes}}",
-      "clientPaid": "Os clientes pagaram {gross} · Taxa Eleva {fee}",
       "addsUp": "Os quatro valores acima somam {total}."
     },
     "buckets": {
