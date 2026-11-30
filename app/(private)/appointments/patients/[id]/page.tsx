@@ -4,48 +4,62 @@ import { AppointmentCard } from '@/components/features/appointments/AppointmentC
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { formatCurrency } from '@/lib/utils';
-import { ArrowLeft, Calendar, CreditCard, Mail, User } from 'lucide-react';
+import { getIntlLocale } from '@/lib/i18n/utils';
+import { formatCurrency, formatDayInZone } from '@/lib/utils/formatters';
+import { ArrowLeft, Calendar, CalendarClock, CreditCard, History, Mail, User } from 'lucide-react';
+import { useLocale } from 'next-intl';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import React, { Suspense } from 'react';
 
-interface Appointment {
+/** How the client paid for one session (from /api/customers/[id]). */
+type SessionPayment = 'paid' | 'awaiting_payment' | 'refunded' | 'failed' | 'free';
+
+interface Session {
   id: string;
-  type: 'appointment';
   guestName: string;
   guestEmail: string;
-  guestPhone?: string | null;
-  startTime: Date;
-  endTime: Date;
+  guestPhone: string | null;
+  guestNotes: string | null;
+  startTime: string;
+  endTime: string;
   timezone: string;
-  meetingUrl?: string;
-  guestNotes?: string;
-  stripePaymentStatus: string;
-  stripePaymentIntentId?: string;
-  stripeTransferStatus?: string;
-  eventName?: string;
-  amount: number;
+  meetingUrl: string | null;
+  eventName: string;
+  payment: SessionPayment;
 }
 
+/** One client (amounts in cents). */
 interface CustomerDetails {
   id: string;
   name: string;
   email: string;
-  stripeCustomerId: string;
-  totalSpend: number;
-  appointmentsCount: number;
-  lastAppointment: string | null;
-  phoneNumber?: string;
-  appointments: Appointment[];
-  notes?: string;
-  createdAt: string;
+  phone: string | null;
+  sessionsCount: number;
+  nextSessionAt: string | null;
+  lastSessionAt: string | null;
+  firstSeenAt: string;
+  clientPaid: number;
+  youEarned: number;
+  currency: string;
+  sessions: Session[];
 }
+
+/** The payment badge on each session card. */
+const PAYMENT_LABELS: Record<SessionPayment, string> = {
+  paid: 'Paid',
+  awaiting_payment: 'Awaiting payment',
+  refunded: 'Refunded',
+  failed: 'Payment failed',
+  free: 'Free',
+};
 
 function CustomerDetailsContent() {
   const params = useParams();
   const customerId = params.id as string; // Now using the correct 'id' parameter
+  const locale = getIntlLocale(useLocale());
   const [customer, setCustomer] = React.useState<CustomerDetails | null>(null);
+  const [timezone, setTimezone] = React.useState<string | undefined>(undefined);
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -69,6 +83,7 @@ function CustomerDetailsContent() {
         }
 
         setCustomer(data.customer);
+        setTimezone(data.timezone);
       } catch (error) {
         setError(error instanceof Error ? error.message : 'Failed to load customer details');
         console.error('Error loading customer details:', error);
@@ -147,10 +162,15 @@ function CustomerDetailsContent() {
   }
 
   // Sort appointments by date (newest first)
-  const sortedAppointments = [...(customer.appointments || [])]
-    .map((appointment) => ({
-      ...appointment,
+  const sortedAppointments = customer.sessions
+    .map((session) => ({
+      ...session,
       type: 'appointment' as const,
+      startTime: new Date(session.startTime),
+      endTime: new Date(session.endTime),
+      meetingUrl: session.meetingUrl ?? undefined,
+      guestNotes: session.guestNotes ?? undefined,
+      stripePaymentStatus: PAYMENT_LABELS[session.payment],
     }))
     .sort((a, b) => {
       return new Date(b.startTime).getTime() - new Date(a.startTime).getTime();
@@ -196,43 +216,63 @@ function CustomerDetailsContent() {
                 <span>{customer.email}</span>
               </div>
 
-              {customer.phoneNumber && (
+              {customer.phone && (
                 <div className="flex items-center">
                   <span className="mr-2 text-muted-foreground">📱</span>
-                  <span>{customer.phoneNumber}</span>
+                  <span>{customer.phone}</span>
                 </div>
               )}
 
               <div className="flex items-center">
                 <Calendar className="mr-2 h-4 w-4 text-muted-foreground" />
                 <span>
-                  {customer.appointmentsCount} appointment
-                  {customer.appointmentsCount !== 1 ? 's' : ''}
+                  {customer.sessionsCount} session{customer.sessionsCount !== 1 ? 's' : ''}
                 </span>
               </div>
 
               <div className="flex items-center">
-                <CreditCard className="mr-2 h-4 w-4 text-muted-foreground" />
-                <span>Total spent: {formatCurrency(customer.totalSpend || 0)}</span>
+                <CalendarClock className="mr-2 h-4 w-4 text-muted-foreground" />
+                <span>
+                  Next session:{' '}
+                  {customer.nextSessionAt
+                    ? formatDayInZone(customer.nextSessionAt, {
+                        locale,
+                        timeZone: timezone,
+                        withTime: true,
+                      })
+                    : 'none booked'}
+                </span>
               </div>
 
-              {customer.stripeCustomerId && (
-                <div className="mt-4 border-t pt-4">
-                  <p className="mb-1 text-xs text-muted-foreground">Stripe Customer ID:</p>
-                  <code className="rounded bg-muted p-1 text-xs">{customer.stripeCustomerId}</code>
-                </div>
-              )}
+              <div className="flex items-center">
+                <History className="mr-2 h-4 w-4 text-muted-foreground" />
+                <span>
+                  Last session:{' '}
+                  {customer.lastSessionAt
+                    ? formatDayInZone(customer.lastSessionAt, { locale, timeZone: timezone })
+                    : 'none yet'}
+                </span>
+              </div>
 
-              {customer.notes && (
-                <div className="mt-4 border-t pt-4">
-                  <p className="mb-1 text-sm font-medium">Notes:</p>
-                  <p className="text-sm text-muted-foreground">{customer.notes}</p>
+              <div className="flex items-start">
+                <CreditCard className="mr-2 mt-0.5 h-4 w-4 text-muted-foreground" />
+                <div>
+                  <p>
+                    Client paid: {formatCurrency(customer.clientPaid, customer.currency, locale)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    You earned {formatCurrency(customer.youEarned, customer.currency, locale)} ·{' '}
+                    <Link href="/dashboard/earnings" className="underline-offset-4 hover:underline">
+                      Earnings
+                    </Link>
+                  </p>
                 </div>
-              )}
+              </div>
 
               <div className="mt-4 border-t pt-4 text-xs text-muted-foreground">
                 <p>
-                  Customer since: {new Date(customer.createdAt || Date.now()).toLocaleDateString()}
+                  Client since:{' '}
+                  {formatDayInZone(customer.firstSeenAt, { locale, timeZone: timezone })}
                 </p>
               </div>
             </div>
@@ -244,16 +284,16 @@ function CustomerDetailsContent() {
           <CardHeader>
             <CardTitle>Appointments</CardTitle>
             <CardDescription>
-              {customer.appointmentsCount
-                ? `${customer.appointmentsCount} appointment${customer.appointmentsCount !== 1 ? 's' : ''} with this customer`
-                : 'No appointments with this customer yet'}
+              {customer.sessionsCount
+                ? `${customer.sessionsCount} session${customer.sessionsCount !== 1 ? 's' : ''} with this client`
+                : 'No sessions with this client yet'}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {customer.appointments && customer.appointments.length > 0 ? (
+            {sortedAppointments.length > 0 ? (
               <Tabs defaultValue="all" className="w-full">
                 <TabsList className="mb-4">
-                  <TabsTrigger value="all">All ({customer.appointments.length})</TabsTrigger>
+                  <TabsTrigger value="all">All ({sortedAppointments.length})</TabsTrigger>
                   <TabsTrigger value="upcoming">
                     Upcoming ({upcomingAppointments.length})
                   </TabsTrigger>
@@ -267,6 +307,7 @@ function CustomerDetailsContent() {
                         key={appointment.id}
                         appointment={appointment}
                         customerId={customer.id}
+                        expertTimezone={timezone}
                       />
                     ))}
                   </div>
@@ -280,6 +321,7 @@ function CustomerDetailsContent() {
                           key={appointment.id}
                           appointment={appointment}
                           customerId={customer.id}
+                          expertTimezone={timezone}
                         />
                       ))
                     ) : (
@@ -300,6 +342,7 @@ function CustomerDetailsContent() {
                           key={appointment.id}
                           appointment={appointment}
                           customerId={customer.id}
+                          expertTimezone={timezone}
                         />
                       ))
                     ) : (

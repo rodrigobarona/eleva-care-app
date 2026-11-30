@@ -1,14 +1,11 @@
-import { db } from '@/drizzle/db';
-import { EventTable, MeetingTable } from '@/drizzle/schema';
 import { isExpert } from '@/lib/auth/roles.server';
-import { generateCustomerId } from '@/lib/utils/customerUtils';
+import { getClients } from '@/server/clients';
 import { auth } from '@clerk/nextjs/server';
-import { desc, eq, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 
 /**
- * GET handler for the /api/customers endpoint
- * Returns a list of customers for the logged-in expert
+ * GET /api/customers: the logged-in expert's clients (one per email), with
+ * what they paid by the earnings page's rules and their next/last session.
  */
 export async function GET() {
   try {
@@ -18,54 +15,12 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Verify expert role
-    const userIsExpert = await isExpert();
-    if (!userIsExpert) {
+    if (!(await isExpert())) {
       return NextResponse.json({ error: 'Forbidden: Expert role required' }, { status: 403 });
     }
 
-    // Find all unique customers who have booked appointments with this expert
-    const customersWithAppointmentsQuery = db
-      .select({
-        email: MeetingTable.guestEmail,
-        name: MeetingTable.guestName,
-        phone: sql<string>`max(${MeetingTable.guestPhone})`.as('phone'),
-        appointmentsCount: sql<number>`count(${MeetingTable.id})`.as('appointment_count'),
-        // Calculate total spend
-        totalSpend: sql<number>`sum(${EventTable.price})`.as('total_spend'),
-        // Get most recent appointment date
-        lastAppointment: sql<string>`max(${MeetingTable.startTime})`.as('last_appointment'),
-        // Get first appointment to calculate customer since date
-        firstAppointment: sql<string>`min(${MeetingTable.startTime})`.as('first_appointment'),
-      })
-      .from(MeetingTable)
-      .innerJoin(EventTable, eq(EventTable.id, MeetingTable.eventId))
-      .where(eq(EventTable.clerkUserId, userId))
-      .groupBy(MeetingTable.guestEmail, MeetingTable.guestName)
-      .orderBy(desc(sql`last_appointment`));
-
-    const customersWithAppointments = await customersWithAppointmentsQuery;
-
-    // Format the response with secure customer IDs
-    const customers = customersWithAppointments.map((customer) => {
-      // Create a secure, deterministic customer ID based on email hash and expert ID
-      // This ensures consistent IDs without exposing email directly
-      const customerId = generateCustomerId(userId, customer.email);
-
-      return {
-        id: customerId,
-        email: customer.email,
-        name: customer.name,
-        phone: customer.phone || null,
-        appointmentsCount: customer.appointmentsCount,
-        totalSpend: customer.totalSpend || 0,
-        lastAppointment: customer.lastAppointment,
-        firstAppointment: customer.firstAppointment,
-        stripeCustomerId: null, // We don't have a way to get this without PaymentIntentTable
-      };
-    });
-
-    return NextResponse.json({ customers });
+    const { clients, timezone } = await getClients({ clerkUserId: userId });
+    return NextResponse.json({ customers: clients, timezone });
   } catch (error) {
     console.error('Error fetching customers:', error);
     return NextResponse.json({ error: 'Failed to fetch customers' }, { status: 500 });

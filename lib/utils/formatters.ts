@@ -109,6 +109,28 @@ export function formatDateTime(date: Date, timezone?: string) {
 }
 
 /**
+ * A day, optionally with its time, with the month spelled out so it can't be
+ * misread across locales (03/04 is March or April): "3 Dec 2025" or
+ * "Tue, 3 Dec 2025, 10:00".
+ */
+export function formatDayInZone(
+  date: Date | string,
+  {
+    locale,
+    timeZone,
+    withTime = false,
+  }: { locale?: string; timeZone?: string; withTime?: boolean },
+) {
+  return new Intl.DateTimeFormat(locale, {
+    ...(withTime ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : {}),
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone,
+  } as Intl.DateTimeFormatOptions).format(new Date(date));
+}
+
+/**
  * Formats a currency amount
  * @param amount - Amount in cents (e.g., 1000 for $10.00)
  * @param currency - Currency code (e.g., 'USD', 'EUR')

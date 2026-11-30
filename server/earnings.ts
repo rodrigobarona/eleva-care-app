@@ -644,9 +644,7 @@ export function buildEarningsSummary(records: EarningsRecord[]): EarningsSummary
   const currency = records[0]?.currency ?? 'EUR';
   const summary = createEmptySummary(currency);
   const countedRecords = records.filter(isCountedAsEarnings);
-  const customerEmails = new Set(
-    countedRecords.map((record) => record.customerEmail || record.customerName),
-  );
+  const customerEmails = new Set(countedRecords.map(clientKey));
 
   summary.totalLineItems = countedRecords.length;
   summary.totalSessions = countedRecords.filter((record) => record.sourceType === 'session').length;
@@ -739,6 +737,15 @@ export function buildMonthlySeries(
   return months;
 }
 
+/** Normalizes a client email so one person is one client, whatever the casing. */
+export function normalizeClientEmail(email: string | null | undefined): string {
+  return (email ?? '').trim().toLowerCase();
+}
+
+function clientKey(record: EarningsRecord) {
+  return normalizeClientEmail(record.customerEmail) || record.customerName;
+}
+
 export function buildCustomerBreakdown(records: EarningsRecord[]): EarningsCustomerBreakdownItem[] {
   const customerMap = new Map<string, EarningsCustomerBreakdownItem>();
 
@@ -747,7 +754,7 @@ export function buildCustomerBreakdown(records: EarningsRecord[]): EarningsCusto
       continue;
     }
 
-    const key = record.customerEmail || record.customerName;
+    const key = clientKey(record);
     const paidOut = record.statusGroup === 'paid_out' ? record.netAmount : 0;
     const upcoming =
       record.statusGroup === 'scheduled' ||
@@ -948,8 +955,9 @@ async function getPackPurchasesForExpert({
   endDate,
 }: {
   clerkUserId: string;
-  startDate: Date;
-  endDate: Date;
+  /** Omit both dates for every purchase. */
+  startDate?: Date;
+  endDate?: Date;
 }): Promise<PackPurchaseRecord[]> {
   return db
     .select({
@@ -979,8 +987,8 @@ async function getPackPurchasesForExpert({
     .where(
       and(
         eq(SessionPackTable.clerkUserId, clerkUserId),
-        gte(PackPurchaseTable.createdAt, startDate),
-        lt(PackPurchaseTable.createdAt, endDate),
+        startDate ? gte(PackPurchaseTable.createdAt, startDate) : undefined,
+        endDate ? lt(PackPurchaseTable.createdAt, endDate) : undefined,
       ),
     );
 }
@@ -1283,4 +1291,54 @@ export async function getExpertEarningsDashboardData({
     recentPayouts: payouts.slice(0, 5),
     stripeUnavailable,
   };
+}
+
+/**
+ * Every earnings row of an expert, all time, built by the same rules as the
+ * earnings page, plus the expert's schedule timezone. Database only: no
+ * Stripe calls, so payouts still in transit are estimated from the database.
+ */
+export async function getLifetimeEarningsRecords({
+  clerkUserId,
+  now = new Date(),
+}: {
+  clerkUserId: string;
+  now?: Date;
+}): Promise<{ records: EarningsRecord[]; timezone: string }> {
+  const [schedule, transfers, packPurchases] = await Promise.all([
+    db.query.ScheduleTable.findFirst({
+      where: eq(ScheduleTable.clerkUserId, clerkUserId),
+      columns: { timezone: true },
+    }),
+    db.query.PaymentTransferTable.findMany({
+      where: eq(PaymentTransferTable.expertClerkUserId, clerkUserId),
+    }),
+    getPackPurchasesForExpert({ clerkUserId }),
+  ]);
+  const timezone = resolveTimeZone(schedule?.timezone, clerkUserId);
+
+  const paymentIntentIds = transfers
+    .map((transfer) => transfer.paymentIntentId)
+    .filter((paymentIntentId): paymentIntentId is string => Boolean(paymentIntentId));
+  const meetings = paymentIntentIds.length
+    ? await db.query.MeetingTable.findMany({
+        where: inArray(MeetingTable.stripePaymentIntentId, paymentIntentIds),
+        columns: MEETING_COLUMNS,
+      })
+    : [];
+  const meetingsByPaymentIntentId = new Map(
+    meetings
+      .filter((meeting) => Boolean(meeting.stripePaymentIntentId))
+      .map((meeting) => [meeting.stripePaymentIntentId!, meeting]),
+  );
+
+  const records = [
+    ...applyDatabasePayoutStatuses(
+      buildEarningsRecords(transfers, meetingsByPaymentIntentId, { now, timeZone: timezone }),
+      now,
+    ),
+    ...buildPackEarningsRecords(packPurchases, { timeZone: timezone }),
+  ];
+
+  return { records, timezone };
 }

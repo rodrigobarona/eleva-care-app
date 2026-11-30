@@ -598,6 +598,29 @@ describe('expert earnings aggregation', () => {
   });
 });
 
+describe('client breakdown', () => {
+  it('treats emails that differ only in casing or spaces as one client', () => {
+    const breakdown = buildCustomerBreakdown([
+      { ...base('a'), customerEmail: 'Ines@Example.com' },
+      { ...base('b'), customerEmail: ' ines@example.com ' },
+      { ...base('c'), customerEmail: 'other@example.com' },
+    ]);
+
+    expect(breakdown).toHaveLength(2);
+    expect(breakdown[0]).toMatchObject({ sessionsCount: 2, grossAmount: 16000, netAmount: 13600 });
+  });
+
+  it('leaves refunded sessions out of what the client paid', () => {
+    const breakdown = buildCustomerBreakdown([
+      base('paid'),
+      { ...base('refunded'), rawStatus: 'REFUNDED', statusGroup: 'refunded' },
+    ]);
+
+    expect(breakdown).toHaveLength(1);
+    expect(breakdown[0]).toMatchObject({ sessionsCount: 1, grossAmount: 8000 });
+  });
+});
+
 function transfer(id: number, paymentIntentId: string, status: string) {
   return {
     id,

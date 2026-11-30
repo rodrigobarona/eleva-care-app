@@ -11,22 +11,29 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { formatCurrency } from '@/lib/utils';
+import { getIntlLocale } from '@/lib/i18n/utils';
 import { isValidCustomerId } from '@/lib/utils/customerUtils';
+import { formatCurrency, formatDayInZone } from '@/lib/utils/formatters';
 import { useUser } from '@clerk/nextjs';
 import { AlertCircle, Calendar, CalendarClock, PlusCircle, Search, Users } from 'lucide-react';
+import { useLocale } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React from 'react';
 
+/** One client, as returned by /api/customers (amounts in cents). */
 interface Customer {
   id: string;
   name: string;
   email: string;
-  appointmentsCount: number;
-  totalSpend: number;
-  lastAppointment: string | null;
-  stripeCustomerId: string;
+  phone: string | null;
+  sessionsCount: number;
+  nextSessionAt: string | null;
+  lastSessionAt: string | null;
+  firstSeenAt: string;
+  clientPaid: number;
+  youEarned: number;
+  currency: string;
 }
 
 const NoCustomersEmptyState = () => (
@@ -74,6 +81,8 @@ const NoSearchResultsEmptyState = ({ query, onClear }: { query: string; onClear:
 export default function CustomersPage() {
   const { user, isLoaded } = useUser();
   const router = useRouter();
+  const locale = getIntlLocale(useLocale());
+  const [timezone, setTimezone] = React.useState<string | undefined>(undefined);
   const [customers, setCustomers] = React.useState<Customer[]>([]);
   const [filteredCustomers, setFilteredCustomers] = React.useState<Customer[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
@@ -107,6 +116,7 @@ export default function CustomersPage() {
       const customersData = data.customers || [];
       setCustomers(customersData);
       setFilteredCustomers(customersData);
+      setTimezone(data.timezone);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
       console.error('Error loading customers:', errorMessage);
@@ -137,7 +147,8 @@ export default function CustomersPage() {
     const filtered = customers.filter(
       (customer) =>
         customer.name?.toLowerCase().includes(query) ||
-        customer.email.toLowerCase().includes(query),
+        customer.email.toLowerCase().includes(query) ||
+        customer.phone?.toLowerCase().includes(query),
     );
 
     setFilteredCustomers(filtered);
@@ -224,7 +235,7 @@ export default function CustomersPage() {
             <div className="mt-4 flex w-full max-w-sm items-center space-x-2">
               <Input
                 type="text"
-                placeholder="Search by name or email"
+                placeholder="Search by name, email or phone"
                 value={searchQuery}
                 onChange={handleSearch}
                 className="w-full"
@@ -252,9 +263,10 @@ export default function CustomersPage() {
                 <TableRow>
                   <TableHead>Name</TableHead>
                   <TableHead>Email</TableHead>
-                  <TableHead>Appointments</TableHead>
-                  <TableHead>Total Spend</TableHead>
-                  <TableHead>Last Appointment</TableHead>
+                  <TableHead>Sessions</TableHead>
+                  <TableHead>Client paid</TableHead>
+                  <TableHead>Next session</TableHead>
+                  <TableHead>Last session</TableHead>
                   <TableHead>Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -263,12 +275,23 @@ export default function CustomersPage() {
                   <TableRow key={customer.id}>
                     <TableCell className="font-medium">{customer.name || 'N/A'}</TableCell>
                     <TableCell>{customer.email}</TableCell>
-                    <TableCell>{customer.appointmentsCount || 0}</TableCell>
-                    <TableCell>{formatCurrency(customer.totalSpend || 0)}</TableCell>
+                    <TableCell>{customer.sessionsCount}</TableCell>
                     <TableCell>
-                      {customer.lastAppointment
-                        ? new Date(customer.lastAppointment).toLocaleDateString()
-                        : 'N/A'}
+                      {formatCurrency(customer.clientPaid, customer.currency, locale)}
+                    </TableCell>
+                    <TableCell>
+                      {customer.nextSessionAt
+                        ? formatDayInZone(customer.nextSessionAt, {
+                            locale,
+                            timeZone: timezone,
+                            withTime: true,
+                          })
+                        : '—'}
+                    </TableCell>
+                    <TableCell>
+                      {customer.lastSessionAt
+                        ? formatDayInZone(customer.lastSessionAt, { locale, timeZone: timezone })
+                        : '—'}
                     </TableCell>
                     <TableCell>
                       <Button
