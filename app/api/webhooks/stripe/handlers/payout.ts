@@ -24,6 +24,7 @@ import {
   PAYMENT_TRANSFER_STATUS_REFUNDED,
 } from '@/lib/constants/payment-transfers';
 import { triggerWorkflow } from '@/lib/integrations/novu';
+import { stripe } from '@/lib/integrations/stripe';
 import { addDays, format } from 'date-fns';
 import { and, eq, inArray, isNull, notInArray } from 'drizzle-orm';
 import type { Stripe } from 'stripe';
@@ -56,7 +57,7 @@ export async function handlePayoutPaid(payout: Stripe.Payout, connectAccountId: 
 
   // State first, outside the best-effort email block: a database error here
   // must fail the webhook so Stripe retries it.
-  await recordPayoutOnSessions(payout);
+  await recordPayoutOnSessions(payout, connectAccountId);
 
   try {
     // The expert is identified by the Connect account the event belongs to
@@ -272,14 +273,24 @@ export async function handlePayoutFailed(payout: Stripe.Payout, connectAccountId
  * Stores the payout id and bank arrival time on the meetings whose transfers
  * this payout paid out, and makes sure those transfers read as paid out.
  */
-async function recordPayoutOnSessions(payout: Stripe.Payout): Promise<void> {
+async function recordPayoutOnSessions(
+  payout: Stripe.Payout,
+  connectAccountId: string | null,
+): Promise<void> {
   // The daily payout job lists the sessions it pays in the payout metadata.
-  // If saving them failed after the payout was created, link them here.
+  // If saving them failed after the payout was created, link them here —
+  // only while Stripe still shows the payout as paid: a late or retried
+  // payout.paid must not re-link sessions a payout.failed put back in line.
   const listedIds = (payout.metadata?.paymentTransferIds ?? '')
     .split(',')
     .map((id) => Number.parseInt(id, 10))
     .filter((id) => Number.isInteger(id) && id > 0);
-  if (listedIds.length > 0) {
+  const stillPaid =
+    listedIds.length > 0 && connectAccountId
+      ? (await stripe.payouts.retrieve(payout.id, {}, { stripeAccount: connectAccountId }))
+          .status === 'paid'
+      : false;
+  if (stillPaid) {
     await db
       .update(PaymentTransferTable)
       .set({ payoutId: payout.id, updated: new Date() })

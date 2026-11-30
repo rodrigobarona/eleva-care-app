@@ -9,7 +9,8 @@ const mockStripe = {
   accounts: { retrieve: jest.fn() },
   paymentIntents: { retrieve: jest.fn() as jest.Mock },
   charges: { retrieve: jest.fn() as jest.Mock },
-  payouts: { create: jest.fn() },
+  payouts: { create: jest.fn(), list: jest.fn() },
+  disputes: { list: jest.fn() },
   transfers: { retrieve: jest.fn() as jest.Mock },
 };
 
@@ -119,6 +120,8 @@ describe('process-pending-payouts: one payout per expert per day', () => {
       settings: { payouts: { schedule: { interval: 'manual' } } },
     });
     mockStripe.payouts.create.mockResolvedValue({ id: 'po_daily' });
+    mockStripe.payouts.list.mockResolvedValue({ data: [] });
+    mockStripe.disputes.list.mockResolvedValue({ data: [] });
   });
 
   it('pays all ready sessions in a single payout and marks them paid', async () => {
@@ -232,5 +235,35 @@ describe('process-pending-payouts: one payout per expert per day', () => {
     expect(response.body.summary.details[0]).toMatchObject({ reason: 'already running' });
 
     expect(mockStripe.payouts.create).not.toHaveBeenCalled();
+  });
+
+  it('makes at most one daily payout per expert per day (e.g. after a retried run)', async () => {
+    mockStripe.payouts.list.mockResolvedValue({
+      data: [{ id: 'po_earlier', status: 'pending', metadata: { source: 'daily_payout' } }],
+    });
+
+    const response = await runCron();
+
+    expect(mockStripe.payouts.create).not.toHaveBeenCalled();
+    expect(response.body.summary.details[0]).toMatchObject({ reason: 'already paid today' });
+  });
+
+  it('pays a disputed session once Eleva has won every dispute, and holds it otherwise', async () => {
+    findTransfers.mockResolvedValue([sessionRow(1, 72, 'DISPUTED')]);
+    mockFunds({ pi_1: 'available' });
+    mockStripe.balance.retrieve.mockResolvedValue({
+      available: [{ currency: 'eur', amount: 6800 }],
+    });
+
+    mockStripe.disputes.list.mockResolvedValue({ data: [{ status: 'under_review' }] });
+    await runCron();
+    expect(mockStripe.payouts.create).not.toHaveBeenCalled();
+
+    mockStripe.disputes.list.mockResolvedValue({ data: [{ status: 'won' }] });
+    await runCron();
+    expect(mockStripe.payouts.create).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 6800 }),
+      expect.anything(),
+    );
   });
 });

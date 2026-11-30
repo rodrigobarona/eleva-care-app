@@ -24,6 +24,10 @@ jest.mock('@/drizzle/db', () => {
   };
 });
 jest.mock('@/lib/integrations/novu', () => ({ triggerWorkflow: jest.fn() }));
+const mockRetrievePayout = jest.fn();
+jest.mock('@/lib/integrations/stripe', () => ({
+  stripe: { payouts: { retrieve: (...args: unknown[]) => mockRetrievePayout(...args) } },
+}));
 
 const findUser = db.query.UserTable.findFirst as unknown as jest.Mock;
 
@@ -44,6 +48,7 @@ describe('payout handlers', () => {
     findUser.mockResolvedValue({ clerkUserId: 'user_expert', email: 'pat@example.com' });
     mockSelectRows.mockReturnValue([]);
     mockReturning.mockResolvedValue([]);
+    mockRetrievePayout.mockResolvedValue({ status: 'paid' });
   });
 
   it('paid: finds the expert by Connect account and records the payout on its sessions', async () => {
@@ -81,6 +86,17 @@ describe('payout handlers', () => {
         payload: expect.objectContaining({ clientName: 'Ana, Rita', serviceName: '2 sessions' }),
       }),
     );
+  });
+
+  it('paid: does not re-link sessions when the payout has since failed', async () => {
+    mockRetrievePayout.mockResolvedValue({ status: 'failed' });
+
+    await handlePayoutPaid(
+      { ...payout, metadata: { paymentTransferIds: '101,103' } } as unknown as Stripe.Payout,
+      'acct_expert',
+    );
+
+    expect(mockSet).not.toHaveBeenCalledWith(expect.objectContaining({ payoutId: 'po_1' }));
   });
 
   it('paid: does nothing without a Connect account', async () => {

@@ -44,7 +44,10 @@ export type DailyPayoutPlan = {
   /** Available money not tied to any unpaid session. */
   extraAmount: number;
   total: number;
-  /** Ready sessions that didn't fit in what is available (logged, retried). */
+  /**
+   * Ready sessions that didn't fit in what is available: retried every run.
+   * While any waits, no non-session money goes out (it may be theirs).
+   */
   waitingRowIds: number[];
 };
 
@@ -116,8 +119,9 @@ export function planDailyPayout({
     const waitingRowIds: number[] = [];
     let sessionsAmount = 0;
     for (const row of ready) {
-      // Whole sessions only: one that doesn't fit waits for the next run.
-      if (waitingRowIds.length === 0 && sessionsAmount + row.amount <= payable) {
+      // Whole sessions only: one that doesn't fit waits (the caller alerts
+      // when it keeps waiting), without blocking later sessions that fit.
+      if (sessionsAmount + row.amount <= payable) {
         rowIds.push(row.id);
         sessionsAmount += row.amount;
       } else {

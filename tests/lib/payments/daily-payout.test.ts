@@ -57,6 +57,14 @@ describe('planDailyPayout', () => {
     });
   });
 
+  it('does not let a session that cannot be covered block later ones', () => {
+    const result = plan(4250, [
+      row({ id: 35, amount: 5950, windowEndsAt: NOW - 300 * 24 * HOUR }), // money long gone
+      row({ id: 2, amount: 4250 }),
+    ]);
+    expect(result).toMatchObject({ rowIds: [2], waitingRowIds: [35], extraAmount: 0 });
+  });
+
   it('waits for a session whose money is not available yet', () => {
     expect(plan(500, [row({ id: 1, fundsAvailable: false })])).toBeNull();
   });

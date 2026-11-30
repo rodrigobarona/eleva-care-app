@@ -49,6 +49,10 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '', {
 
 /** Non-session money below this waits until there is more (cents). */
 const MINIMUM_EXTRA_PAYOUT = 1000;
+/** A ready session still waiting after this long needs an admin. */
+const WAITING_ALERT_MS = 3 * 24 * 60 * 60 * 1000;
+/** Stripe lookups in flight per expert. */
+const LOOKUP_CONCURRENCY = 5;
 /** Longer than one expert's payout takes; stops two runs paying twice. */
 const PAYOUT_LOCK_SECONDS = 600;
 
@@ -122,12 +126,30 @@ export async function GET(request: Request) {
     console.log('📊 Daily payout summary:', summary);
     if (failed.length > 0) console.error('❌ Failed payouts:', failed);
 
-    await sendHeartbeatSuccess({
-      url: ENV_CONFIG.BETTERSTACK_PENDING_PAYOUTS_HEARTBEAT,
-      jobName: 'Expert Payout to Bank',
-    });
+    // Red heartbeat when payouts failed or couldn't run (e.g. Redis down for
+    // the lock), so stopped payouts don't go unnoticed.
+    const lockUnavailable = results.some(
+      (r) => r.status === 'skipped' && r.reason === 'lock unavailable',
+    );
+    if (failed.length > 0 || lockUnavailable) {
+      await sendHeartbeatFailure(
+        { url: ENV_CONFIG.BETTERSTACK_PENDING_PAYOUTS_HEARTBEAT, jobName: 'Expert Payout to Bank' },
+        new Error(
+          `${failed.length} payout(s) failed${lockUnavailable ? '; payout lock unavailable' : ''}`,
+        ),
+      );
+    } else {
+      await sendHeartbeatSuccess({
+        url: ENV_CONFIG.BETTERSTACK_PENDING_PAYOUTS_HEARTBEAT,
+        jobName: 'Expert Payout to Bank',
+      });
+    }
 
-    return NextResponse.json({ success: true, summary, timestamp: now.toISOString() });
+    return NextResponse.json({
+      success: failed.length === 0 && !lockUnavailable,
+      summary,
+      timestamp: now.toISOString(),
+    });
   } catch (error) {
     console.error('❌ Error in daily payout processing:', error);
     await sendHeartbeatFailure(
@@ -182,6 +204,24 @@ async function payOutExpert(
       return { status: 'skipped', connectAccountId, reason: 'automatic payouts' };
     }
 
+    // At most one daily payout per expert per (UTC) day, even if the job is
+    // retried after a timeout: Stripe is the record of what was sent.
+    const dayStart = Math.floor(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) / 1000,
+    );
+    const todaysPayouts = await stripe.payouts.list(
+      { created: { gte: dayStart }, limit: 20 },
+      { stripeAccount: connectAccountId },
+    );
+    if (
+      todaysPayouts.data.some(
+        (p) =>
+          p.metadata?.source === 'daily_payout' && p.status !== 'failed' && p.status !== 'canceled',
+      )
+    ) {
+      return { status: 'skipped', connectAccountId, reason: 'already paid today' };
+    }
+
     const balance = await stripe.balance.retrieve({}, { stripeAccount: connectAccountId });
     if (!balance.available.some((item) => item.amount > 0)) {
       return { status: 'skipped', connectAccountId, reason: 'nothing available' };
@@ -197,9 +237,19 @@ async function payOutExpert(
     });
 
     if (plan?.waitingRowIds.length) {
-      console.warn(
-        `⏳ ${connectAccountId}: sessions ${plan.waitingRowIds.join(', ')} are ready but their money isn't fully available; they wait for the next run`,
+      const stuck = rows.filter(
+        (row) =>
+          plan.waitingRowIds.includes(row.id) &&
+          now.getTime() - row.windowEndsAt > WAITING_ALERT_MS,
       );
+      console.warn(
+        `⏳ ${connectAccountId}: sessions ${plan.waitingRowIds.join(', ')} are ready but their money isn't fully in the balance; they wait for the next run`,
+      );
+      if (stuck.length > 0) {
+        console.error(
+          `🚨 MANUAL CHECK: payment transfers ${stuck.map((row) => row.id).join(', ')} (${connectAccountId}) have waited over 3 days: their money is missing from the Connect balance`,
+        );
+      }
     }
     if (!plan) return { status: 'skipped', connectAccountId, reason: 'nothing payable' };
 
@@ -232,7 +282,12 @@ async function payOutExpert(
         .update(PaymentTransferTable)
         .set({ payoutId: payout.id, status: PAYMENT_TRANSFER_STATUS_PAID_OUT, updated: new Date() })
         .where(
-          and(inArray(PaymentTransferTable.id, plan.rowIds), isNull(PaymentTransferTable.payoutId)),
+          and(
+            inArray(PaymentTransferTable.id, plan.rowIds),
+            isNull(PaymentTransferTable.payoutId),
+            // A refund or dispute that landed meanwhile keeps its status.
+            eq(PaymentTransferTable.status, PAYMENT_TRANSFER_STATUS_COMPLETED),
+          ),
         );
     }
 
@@ -310,24 +365,41 @@ async function getUnpaidRows(
     : [];
   const durationByEventId = new Map(events.map((event) => [event.id, event.durationInMinutes]));
 
-  return Promise.all(
-    rows.map(async (row) => {
-      const { available, heldAmount } = await getPaymentInConnectBalance(
-        row.paymentIntentId,
-        connectAccountId,
-        row.transferId,
-      );
-      return {
-        id: row.id,
-        amount: row.amount,
-        currency: row.currency,
-        status: row.status,
-        windowEndsAt: sessionWindowEndsAt(row, durationByEventId, PAYOUT_COMPLAINT_WINDOW_HOURS),
-        fundsAvailable: available,
-        heldAmount,
-      };
-    }),
-  );
+  const toPayoutRow = async (row: (typeof rows)[number]): Promise<PayoutRow> => {
+    const { available, heldAmount, chargeId } = await getPaymentInConnectBalance(
+      row.paymentIntentId,
+      connectAccountId,
+      row.transferId,
+    );
+    return {
+      id: row.id,
+      amount: row.amount,
+      currency: row.currency,
+      status:
+        row.status === PAYMENT_TRANSFER_STATUS_DISPUTED && (await disputesAllWon(chargeId))
+          ? // Eleva won: the session is the expert's again.
+            PAYMENT_TRANSFER_STATUS_COMPLETED
+          : row.status,
+      windowEndsAt: sessionWindowEndsAt(row, durationByEventId, PAYOUT_COMPLAINT_WINDOW_HOURS),
+      fundsAvailable: available,
+      heldAmount,
+    };
+  };
+
+  // A few at a time: several Stripe calls per row, and rate limits fail the
+  // whole expert for the day.
+  const payoutRows: PayoutRow[] = [];
+  for (let i = 0; i < rows.length; i += LOOKUP_CONCURRENCY) {
+    payoutRows.push(...(await Promise.all(rows.slice(i, i + LOOKUP_CONCURRENCY).map(toPayoutRow))));
+  }
+  return payoutRows;
+}
+
+/** True when the charge had disputes and Eleva won all of them. */
+async function disputesAllWon(chargeId: string | null): Promise<boolean> {
+  if (!chargeId) return false;
+  const disputes = await stripe.disputes.list({ charge: chargeId, limit: 10 });
+  return disputes.data.length > 0 && disputes.data.every((dispute) => dispute.status === 'won');
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -342,12 +414,14 @@ async function getPaymentInConnectBalance(
   paymentIntentId: string,
   connectAccountId: string,
   separateTransferId: string | null,
-): Promise<{ available: boolean; heldAmount: number | null }> {
+): Promise<{ available: boolean; heldAmount: number | null; chargeId: string | null }> {
   const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, {
     expand: ['latest_charge.transfer'],
   });
   const charge = paymentIntent.latest_charge;
-  if (!charge || typeof charge === 'string') return { available: false, heldAmount: null };
+  if (!charge || typeof charge === 'string') {
+    return { available: false, heldAmount: null, chargeId: null };
+  }
 
   // Destination charge: Stripe's own transfer on the charge. Otherwise a
   // separate transfer we created (e.g. an early manual approval). With
@@ -371,7 +445,7 @@ async function getPaymentInConnectBalance(
         ? transfer.destination_payment
         : transfer.destination_payment?.id
       : null;
-  if (!destinationPaymentId) return { available: false, heldAmount };
+  if (!destinationPaymentId) return { available: false, heldAmount, chargeId: charge.id };
 
   const destinationPayment = await stripe.charges.retrieve(
     destinationPaymentId,
@@ -386,6 +460,7 @@ async function getPaymentInConnectBalance(
         balanceTransaction.status === 'available',
     ),
     heldAmount,
+    chargeId: charge.id,
   };
 }
 
@@ -400,6 +475,8 @@ async function notifyExpert(expert: ExpertForPayout, payoutId: string, plan: Dai
           .select({
             guestName: MeetingTable.guestName,
             serviceName: EventTable.name,
+            rowGuestName: PaymentTransferTable.guestName,
+            rowServiceName: PaymentTransferTable.serviceName,
             startTime: PaymentTransferTable.sessionStartTime,
             eventId: PaymentTransferTable.eventId,
           })
@@ -416,12 +493,14 @@ async function notifyExpert(expert: ExpertForPayout, payoutId: string, plan: Dai
     await createPayoutCompletedNotification({
       userId: expert.clerkUserId,
       expertName: `${expert.firstName ?? ''} ${expert.lastName ?? ''}`.trim(),
-      clientName: single?.guestName ?? summarizeNames(sessions.map((s) => s.guestName)),
-      serviceName:
-        single?.serviceName ??
-        (sessions.length > 0
+      clientName: single
+        ? (single.guestName ?? single.rowGuestName ?? undefined)
+        : summarizeNames(sessions.map((s) => s.guestName ?? s.rowGuestName)),
+      serviceName: single
+        ? (single.serviceName ?? single.rowServiceName ?? 'Session')
+        : sessions.length > 0
           ? `${sessions.length} sessions`
-          : 'Balance (fee refunds and adjustments)'),
+          : 'Balance (fee refunds and adjustments)',
       appointmentDate: single?.startTime.toISOString().split('T')[0],
       amount: plan.total,
       currency: plan.currency,
