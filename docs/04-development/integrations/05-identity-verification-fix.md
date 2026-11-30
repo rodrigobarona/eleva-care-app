@@ -32,13 +32,11 @@ This script will:
 2. Force-update her Stripe Connect account verification status
 3. Add appropriate metadata to ensure the verification stays consistent
 
-### 3. Using the Regular Sync Endpoint
+### 3. Regular sync endpoint (removed)
 
-For less severe cases, you can use the regular sync endpoint:
-
-```bash
-curl -X POST "https://your-production-domain.com/api/internal/sync-identity?clerkUserId=user_2tYRmKEdAbmZUJUDPvkIzzdnMvq"
-```
+`/api/internal/sync-identity` was removed: it had no authentication and
+returned account details for any user id. Use the force-verification
+endpoint above (it requires `INTERNAL_ADMIN_KEY`).
 
 ## Understanding the Verification Issue
 
@@ -73,5 +71,5 @@ For more details on how the verification sync works, see:
 
 - `lib/stripe.ts` - `syncIdentityVerificationToConnect` function
 - `app/api/webhooks/stripe-identity/route.ts` - Webhook handler
-- `app/api/internal/sync-identity/route.ts` - Manual sync endpoint
+- `app/api/internal/sync-identity/route.ts` - Manual sync endpoint (removed)
 - `app/api/internal/force-verification/route.ts` - Admin force verification endpoint

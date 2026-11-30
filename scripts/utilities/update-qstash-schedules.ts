@@ -1,67 +1,44 @@
 #!/usr/bin/env tsx
 /**
- * This script updates QStash schedules using our new configuration
- * It uses the improved setup-qstash-schedules library instead of direct API calls
+ * Syncs the QStash cron schedules with `config/qstash.ts`.
  *
- * Usage:
- * npx tsx scripts/update-qstash-schedules.ts
+ *   pnpm qstash:sync            # preview: shows what would change, changes nothing
+ *   pnpm qstash:sync --apply    # makes QStash match the config
+ *
+ * Schedules always point at production (https://eleva.care). To aim them
+ * elsewhere on purpose (a separate QStash account for staging):
+ *   pnpm qstash:sync --apply --base-url=https://staging.example --allow-non-production
+ *
+ * Needs QSTASH_TOKEN (e.g. `vercel env pull` for production). This used to run
+ * after every build and delete every schedule; it now only runs when asked.
  */
-// Load environment variables first
 import * as dotenv from 'dotenv';
-import { qstash } from '@/config/qstash';
-import { isQStashAvailable } from '@/lib/integrations/qstash/config';
-// Other imports
-import { setupQStashSchedules } from '@/lib/integrations/qstash/schedules';
+import {
+  describeSyncResult,
+  PRODUCTION_APP_URL,
+  syncQStashSchedules,
+} from '@/lib/integrations/qstash/schedules';
 
-dotenv.config();
+dotenv.config({ path: ['.env.local', '.env'] });
 
-// Debug environment variables
-console.log('Environment check:');
-console.log(`QSTASH_TOKEN exists: ${!!process.env.QSTASH_TOKEN}`);
-console.log(`QSTASH_CURRENT_SIGNING_KEY exists: ${!!process.env.QSTASH_CURRENT_SIGNING_KEY}`);
-console.log(`QSTASH_NEXT_SIGNING_KEY exists: ${!!process.env.QSTASH_NEXT_SIGNING_KEY}`);
-
-// Ensure this runs as a script
-if (require.main === module) {
-  main()
-    .then(() => process.exit(0))
-    .catch((error) => {
-      console.error('Error updating QStash schedules:', error);
-      process.exit(1);
-    });
+function argValue(name: string) {
+  const prefix = `--${name}=`;
+  return process.argv.find((arg) => arg.startsWith(prefix))?.slice(prefix.length);
 }
 
 async function main() {
-  console.log('🔄 Updating QStash schedules...');
-
-  // Validate QStash availability
-  const available = await isQStashAvailable();
-  if (!available) {
-    console.error('❌ QStash is not available or not properly configured.');
-    console.error('Make sure your QSTASH_TOKEN and signing keys are set in environment variables.');
-    process.exit(1);
-  }
-
-  console.log(`Using application base URL: ${qstash.baseUrl}`);
-
-  // Set up the schedules
-  const results = await setupQStashSchedules();
-
-  // Summarize results
-  const successCount = results.filter((r) => r.success).length;
-  const failureCount = results.filter((r) => !r.success).length;
-
-  console.log('\n📊 Summary:');
-  console.log(`Created/updated ${successCount} schedules, ${failureCount} failures.`);
-
-  if (failureCount > 0) {
-    console.error('\n❌ Failures:');
-    const failures = results.filter((r) => !r.success);
-    for (const r of failures) {
-      console.error(`- ${r.name}: ${r.error}`);
-    }
-    process.exit(1);
-  }
-
-  console.log('\n✅ All QStash schedules updated successfully!');
+  const apply = process.argv.includes('--apply');
+  const result = await syncQStashSchedules({
+    apply,
+    baseUrl: argValue('base-url') ?? PRODUCTION_APP_URL,
+    allowNonProduction: process.argv.includes('--allow-non-production'),
+  });
+  console.log(describeSyncResult(result));
+  if (!apply) console.log('Run again with --apply to make these changes.');
+  if (result.errors.length > 0) process.exit(1);
 }
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});

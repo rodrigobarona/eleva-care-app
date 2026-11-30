@@ -165,7 +165,7 @@ async function main() {
     console.log('=============================================');
     console.log('\nYou can now run the following commands:');
     console.log('- npm run qstash:check - Verify QStash environment variables');
-    console.log('- npm run qstash:update - Update QStash schedules');
+    console.log('- pnpm qstash:sync - Preview QStash schedule changes (--apply to sync)');
     console.log('=============================================');
   } catch (error) {
     console.error('❌ Error setting up QStash environment:', error);

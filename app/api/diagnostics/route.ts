@@ -148,7 +148,7 @@ async function runQStashDiagnostics() {
       recommendations: !available
         ? ['Check QSTASH_TOKEN environment variable']
         : !stats.isInSync
-          ? ['Run pnpm qstash:schedule to sync all jobs']
+          ? ['Run pnpm qstash:sync (preview), then pnpm qstash:sync --apply']
           : [],
     };
   } catch (error) {

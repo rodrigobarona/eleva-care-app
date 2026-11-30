@@ -63,10 +63,10 @@ If QStash is not properly configured:
 
 ### Setting Up Schedules
 
-Schedules are set up automatically during the build process via the `postbuild` script, or you can manually run:
+Schedules are defined in `config/qstash.ts` and are never changed by builds (a build hook used to delete and recreate them, which could repoint production crons). Sync them on purpose:
 
 ```bash
-npm run qstash:update
+pnpm qstash:sync --apply
 ```
 
 ### Testing QStash Integration
@@ -89,7 +89,7 @@ To add a new scheduled job:
 
 1. Add the schedule configuration to `config/qstash.ts`
 2. Create the API endpoint that will handle the job
-3. Update schedules by running `npm run qstash:update`
+3. Update schedules by running `pnpm qstash:sync --apply`
 
 ## Troubleshooting
 

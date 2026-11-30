@@ -1,6 +1,6 @@
 import { adminAuthMiddleware } from '@/lib/auth/admin-middleware';
 import { listSchedules } from '@/lib/integrations/qstash/client';
-import { setupQStashSchedules } from '@/lib/integrations/qstash/schedules';
+import { describeSyncResult, syncQStashSchedules } from '@/lib/integrations/qstash/schedules';
 import type { ApiResponse } from '@/types/api';
 import { NextResponse } from 'next/server';
 
@@ -36,34 +36,29 @@ export async function GET() {
 }
 
 /**
- * POST: Setup or reset QStash schedules
+ * POST: Sync QStash schedules with config/qstash.ts (production URL only).
+ * Previews by default; `?apply=true` makes the changes.
  */
-export async function POST() {
+export async function POST(request: Request) {
   // Check admin authentication
   const authResponse = await adminAuthMiddleware();
   if (authResponse) return authResponse;
 
   try {
-    const results = await setupQStashSchedules();
-
-    // Count successes and failures
-    const successCount = results.filter((r) => r.success).length;
-    const failureCount = results.filter((r) => !r.success).length;
+    const apply = new URL(request.url).searchParams.get('apply') === 'true';
+    const result = await syncQStashSchedules({ apply });
 
     return NextResponse.json({
-      success: true,
-      data: {
-        message: `Created ${successCount} schedules, ${failureCount} failures.`,
-        results,
-      },
-    } as ApiResponse<{ message: string; results: unknown[] }>);
+      success: result.errors.length === 0,
+      data: { message: describeSyncResult(result), result },
+    } as ApiResponse<{ message: string; result: unknown }>);
   } catch (error) {
-    console.error('Error setting up schedules:', error);
+    console.error('Error syncing schedules:', error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     return NextResponse.json(
       {
         success: false,
-        error: `Failed to setup schedules: ${errorMessage}`,
+        error: `Failed to sync schedules: ${errorMessage}`,
       } as ApiResponse<null>,
       { status: 500 },
     );

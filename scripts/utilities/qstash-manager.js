@@ -11,8 +11,7 @@
  *   node scripts/qstash-manager.js <command>
  *
  * Commands:
- *   schedule  - Schedule all configured cron jobs
- *   list      - List all existing schedules
+ *  *   list      - List all existing schedules
  *   cleanup   - Delete all existing schedules
  *   stats     - Show schedule statistics and health
  *   help      - Show this help message
@@ -26,71 +25,7 @@ require('dotenv').config();
 const QSTASH_TOKEN = process.env.QSTASH_TOKEN;
 const QSTASH_BASE_URL = 'https://qstash.upstash.io/v2';
 
-// Default timezone for cron schedules (mirroring config/qstash.ts)
-const DEFAULT_TIMEZONE = 'UTC';
-
-// Define all schedule configurations (mirroring config/qstash.ts)
-// Note: keep-alive is handled by Vercel cron (vercel.json) for maximum reliability
-// This ensures system health checks run even if QStash service is down
-const CONFIGURED_SCHEDULES = {
-  appointmentReminders: {
-    endpoint: '/api/cron/appointment-reminders',
-    cron: '0 * * * *',
-    description: '24-hour appointment reminders for confirmed bookings',
-    priority: 'high',
-  },
-  appointmentReminders1Hr: {
-    endpoint: '/api/cron/appointment-reminders-1hr',
-    cron: '*/15 * * * *',
-    description: '1-hour appointment reminders for upcoming sessions',
-    priority: 'high',
-  },
-  processExpertTransfers: {
-    endpoint: '/api/cron/process-expert-transfers',
-    cron: '0 */2 * * *',
-    description: 'Process pending expert payouts based on aging requirements',
-    priority: 'critical',
-  },
-  processPendingPayouts: {
-    endpoint: '/api/cron/process-pending-payouts',
-    cron: '0 6 * * *',
-    description: 'Check and prepare expert payouts for processing',
-    priority: 'high',
-  },
-  checkUpcomingPayouts: {
-    endpoint: '/api/cron/check-upcoming-payouts',
-    cron: '0 12 * * *',
-    description: 'Notify experts about upcoming payouts and account status',
-    priority: 'medium',
-  },
-  sendPaymentReminders: {
-    endpoint: '/api/cron/send-payment-reminders',
-    cron: '0 */6 * * *',
-    description: 'Send staged Multibanco payment reminders (Day 3 gentle, Day 6 urgent)',
-    priority: 'high',
-  },
-  cleanupExpiredReservations: {
-    endpoint: '/api/cron/cleanup-expired-reservations',
-    cron: '*/15 * * * *',
-    description: 'Clean up expired slot reservations and pending payments',
-    priority: 'medium',
-  },
-  cleanupBlockedDates: {
-    endpoint: '/api/cron/cleanup-blocked-dates',
-    cron: '0 0 * * *',
-    description: 'Remove old blocked dates and calendar conflicts',
-    priority: 'low',
-  },
-  processTasks: {
-    endpoint: '/api/cron/process-tasks',
-    cron: '0 4 * * *',
-    description: 'General system maintenance, audit logs, and administrative tasks',
-    priority: 'medium',
-  },
-};
-
-// Dynamically count configured jobs to ensure consistency
-const CONFIGURED_JOBS_COUNT = Object.keys(CONFIGURED_SCHEDULES).length;
+// Schedules are defined in config/qstash.ts and synced with `pnpm qstash:sync`.
 
 if (!QSTASH_TOKEN) {
   console.error('❌ QSTASH_TOKEN environment variable is required');
@@ -183,86 +118,6 @@ async function listSchedules() {
   return schedules;
 }
 
-async function scheduleAllJobs() {
-  console.log('📅 Scheduling all configured cron jobs...\n');
-
-  // Get the base URL
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL
-    ? process.env.NEXT_PUBLIC_APP_URL
-    : process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : 'http://localhost:3000';
-
-  const results = [];
-
-  for (const [jobName, config] of Object.entries(CONFIGURED_SCHEDULES)) {
-    try {
-      console.log(`🔄 Scheduling ${jobName}...`);
-      console.log(`   📍 Endpoint: ${config.endpoint}`);
-      console.log(`   ⏰ Cron: ${config.cron}`);
-      console.log(`   📝 Description: ${config.description}`);
-      console.log(`   🎯 Priority: ${config.priority}`);
-
-      const destination = `${baseUrl}${config.endpoint}`;
-
-      // QStash v2 API: destination in URL path, cron/retries as Upstash-* headers
-      const response = await fetch(`${QSTASH_BASE_URL}/schedules/${destination}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${QSTASH_TOKEN}`,
-          'Content-Type': 'application/json',
-          'Upstash-Cron': config.cron,
-          'Upstash-Retries': '3',
-          'Upstash-Cron-Timezone': DEFAULT_TIMEZONE,
-          'Upstash-Forward-x-qstash-request': 'true',
-          'Upstash-Forward-x-cron-job-name': jobName,
-          'Upstash-Forward-x-cron-priority': config.priority,
-          ...(process.env.CRON_API_KEY && {
-            'Upstash-Forward-x-api-key': process.env.CRON_API_KEY,
-          }),
-        },
-      });
-
-      if (!response.ok) {
-        const errorBody = await response.text();
-        throw new Error(
-          `QStash API error: ${response.status} ${response.statusText} - ${errorBody}`,
-        );
-      }
-
-      const responseData = await response.json();
-
-      results.push({
-        name: jobName,
-        scheduleId: responseData.scheduleId,
-        endpoint: config.endpoint,
-        success: true,
-      });
-
-      console.log(`   ✅ Successfully scheduled ${jobName} (ID: ${responseData.scheduleId})\n`);
-    } catch (error) {
-      console.error(`   ❌ Failed to schedule ${jobName}:`, error.message);
-      results.push({
-        name: jobName,
-        endpoint: config.endpoint,
-        success: false,
-        error: error.message,
-      });
-    }
-  }
-
-  console.log(`🎉 Scheduling complete!`);
-  const successful = results.filter((r) => r.success).length;
-  const failed = results.filter((r) => !r.success).length;
-
-  console.log(`✅ Successfully scheduled: ${successful}`);
-  if (failed > 0) {
-    console.log(`❌ Failed to schedule: ${failed}`);
-  }
-
-  return results;
-}
-
 async function deleteAllSchedules() {
   console.log('🧹 Deleting all QStash schedules...\n');
 
@@ -309,7 +164,6 @@ async function showStats() {
     });
 
     console.log(`📋 Total Schedules: ${schedules.length}`);
-    console.log(`📋 Total Configured: ${CONFIGURED_JOBS_COUNT} (from config)`);
     console.log(`🔄 QStash Available: ${QSTASH_TOKEN ? '✅' : '❌'}`);
     // Compute baseUrl using the same precedence as elsewhere
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL
@@ -337,13 +191,7 @@ async function showStats() {
       }
     });
 
-    // Check if all configured jobs are scheduled
-    const isInSync = schedules.length === CONFIGURED_JOBS_COUNT;
-    console.log(`\n🔄 Sync Status: ${isInSync ? '✅ In sync' : '⚠️ Out of sync'}`);
-
-    if (!isInSync) {
-      console.log('💡 Run "node scripts/qstash-manager.js schedule" to sync all jobs');
-    }
+    console.log('\n💡 Run "pnpm qstash:sync" to compare with config/qstash.ts');
   } catch (error) {
     console.error('❌ Failed to get statistics:', error.message);
   }
@@ -357,14 +205,12 @@ Usage:
   node scripts/qstash-manager.js <command>
 
 Commands:
-  schedule  - Schedule all configured cron jobs
   list      - List all existing schedules  
   cleanup   - Delete all existing schedules
   stats     - Show schedule statistics and health
   help      - Show this help message
 
 Examples:
-  node scripts/qstash-manager.js schedule
   node scripts/qstash-manager.js list
   node scripts/qstash-manager.js cleanup
   node scripts/qstash-manager.js stats
@@ -383,7 +229,10 @@ async function main() {
 
   switch (command) {
     case 'schedule':
-      await scheduleAllJobs();
+      console.error(
+        '❌ Removed: schedules are synced with `pnpm qstash:sync` (see config/qstash.ts).',
+      );
+      process.exit(1);
       break;
     case 'list':
       await listSchedules();

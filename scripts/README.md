@@ -34,29 +34,25 @@ pnpm tsx scripts/utilities/cache-manager.ts stats
 
 ### QStash Management
 
-**`utilities/qstash-manager.js`** - Manage QStash scheduled jobs
-
-- Schedule all configured cron jobs
-- List existing schedules
-- Clean up old schedules
-- Monitor schedule health
+Cron schedules are defined in one place, `config/qstash.ts`, and are **not**
+changed by builds. Sync them on purpose:
 
 ```bash
-# Schedule all jobs
-node scripts/utilities/qstash-manager.js schedule
+# Preview what would change (changes nothing)
+pnpm qstash:sync
 
-# List all schedules
-node scripts/utilities/qstash-manager.js list
-
-# Show statistics
-node scripts/utilities/qstash-manager.js stats
+# Make QStash match config/qstash.ts (always targets https://eleva.care)
+pnpm qstash:sync --apply
 ```
 
-**`utilities/update-qstash-schedules.ts`** - Update QStash schedules using configuration
+Admins can do the same from production: `POST /api/admin/setup-schedules`
+(preview) or `POST /api/admin/setup-schedules?apply=true`.
+
+**`utilities/qstash-manager.js`** - inspect schedules
 
 ```bash
-# Update all schedules
-pnpm tsx scripts/utilities/update-qstash-schedules.ts
+node scripts/utilities/qstash-manager.js list
+node scripts/utilities/qstash-manager.js stats
 ```
 
 ### PostHog Management

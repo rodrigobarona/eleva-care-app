@@ -1,7 +1,30 @@
+import { isAdmin } from '@/lib/auth/roles.server';
 import { auth } from '@clerk/nextjs/server';
 import { del, put } from '@vercel/blob';
 import { checkBotId } from 'botid/server';
 import { NextResponse } from 'next/server';
+
+/** Folders the app uploads to; `categories` is managed by admins. */
+const USER_FOLDERS = ['profiles', 'medical-images'] as const;
+const ADMIN_FOLDERS = ['categories'] as const;
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+/** Keeps a filename to safe characters (no slashes, so no other folders). */
+function safeFilename(name: string) {
+  return name
+    .replace(/[^a-zA-Z0-9._-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[-.]+/, '')
+    .slice(0, 120);
+}
+
+/**
+ * Where a user's file may live: their own files are `<folder>/<userId>-…`,
+ * so they can only ever replace or delete what they uploaded.
+ */
+function isOwnPath(pathname: string, userId: string) {
+  return USER_FOLDERS.some((folder) => pathname.startsWith(`${folder}/${userId}-`));
+}
 
 /**
  * Handles file uploads to Vercel Blob storage
@@ -45,8 +68,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     const { searchParams } = new URL(request.url);
-    const filename = searchParams.get('filename');
-    const folder = searchParams.get('folder') || 'general';
+    const filename = safeFilename(searchParams.get('filename') ?? '');
+    const folder = (searchParams.get('folder') ?? '').replace(/\/+$/, '');
     const addRandomSuffix = searchParams.get('addRandomSuffix') !== 'false'; // Default to true
 
     if (!filename) {
@@ -57,13 +80,31 @@ export async function POST(request: Request): Promise<NextResponse> {
       return NextResponse.json({ error: 'Request body is required' }, { status: 400 });
     }
 
-    // Sanitize folder path to ensure it ends with a slash
-    const sanitizedFolder = folder.endsWith('/') ? folder : `${folder}/`;
-    const blobFilename = `${sanitizedFolder}${filename}`;
+    const isAdminFolder = (ADMIN_FOLDERS as readonly string[]).includes(folder);
+    if (!isAdminFolder && !(USER_FOLDERS as readonly string[]).includes(folder)) {
+      return NextResponse.json({ error: 'Unknown upload folder' }, { status: 400 });
+    }
+    if (isAdminFolder && !(await isAdmin())) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const contentType = request.headers.get('content-type') ?? '';
+    if (!contentType.startsWith('image/')) {
+      return NextResponse.json({ error: 'Only images can be uploaded' }, { status: 415 });
+    }
+    const size = Number(request.headers.get('content-length') ?? 0);
+    if (size > MAX_UPLOAD_BYTES) {
+      return NextResponse.json({ error: 'The image must be 5 MB or smaller' }, { status: 413 });
+    }
+
+    // A user's own files always start with their id (see isOwnPath).
+    const ownedName = filename.startsWith(`${userId}-`) ? filename : `${userId}-${filename}`;
+    const blobFilename = `${folder}/${isAdminFolder ? filename : ownedName}`;
 
     const blob = await put(blobFilename, request.body, {
       access: 'public',
       addRandomSuffix,
+      contentType,
     });
 
     return NextResponse.json({
@@ -102,6 +143,18 @@ export async function DELETE(request: Request): Promise<NextResponse> {
 
     if (!url) {
       return NextResponse.json({ error: 'URL is required' }, { status: 400 });
+    }
+
+    let pathname: string;
+    try {
+      pathname = decodeURIComponent(new URL(url).pathname).replace(/^\/+/, '');
+    } catch {
+      return NextResponse.json({ error: 'Invalid URL' }, { status: 400 });
+    }
+
+    // Users may delete only their own files; admins may delete any.
+    if (!isOwnPath(pathname, userId) && !(await isAdmin())) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     await del(url);

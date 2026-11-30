@@ -1,4 +1,5 @@
 // Import centralized email generation functions
+import { isAdmin } from '@/lib/auth/roles.server';
 import {
   generateAppointmentEmail,
   generateExpertNotificationEmail,
@@ -11,6 +12,14 @@ import {
 import { NextRequest, NextResponse } from 'next/server';
 
 /**
+ * Admins only: this sends real email from Eleva's domain to any address
+ * (POST even with any subject and HTML), so anyone else could phish with it.
+ */
+async function forbiddenUnlessAdmin() {
+  return (await isAdmin()) ? null : NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+}
+
+/**
  * GET /api/test-email - Send a test email using centralized React Email templates
  *
  * Query Parameters:
@@ -19,6 +28,8 @@ import { NextRequest, NextResponse } from 'next/server';
  * - type: Email type (welcome|expert|appointment|payment|multibanco-pending|multibanco-reminder|notification, default: 'welcome')
  */
 export async function GET(request: NextRequest) {
+  const forbidden = await forbiddenUnlessAdmin();
+  if (forbidden) return forbidden;
   try {
     const { searchParams } = new URL(request.url);
 
@@ -207,6 +218,8 @@ export async function GET(request: NextRequest) {
  * - locale: Language code
  */
 export async function POST(request: NextRequest) {
+  const forbidden = await forbiddenUnlessAdmin();
+  if (forbidden) return forbidden;
   try {
     const body = await request.json();
     const { to, subject, content, locale = 'en' } = body;

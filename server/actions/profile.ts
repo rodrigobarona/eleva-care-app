@@ -1,6 +1,6 @@
 import { db } from '@/drizzle/db';
-import { HOME_EXPERTS_CACHE_TAG } from '@/lib/constants/cache-tags';
 import { ProfileTable } from '@/drizzle/schema';
+import { HOME_EXPERTS_CACHE_TAG } from '@/lib/constants/cache-tags';
 import { profileFormSchema } from '@/schema/profile';
 import { markStepComplete } from '@/server/actions/expert-setup';
 import { del } from '@vercel/blob';
@@ -11,6 +11,13 @@ import type { z } from 'zod';
  * Type definition for the profile form values, derived from the Zod schema
  */
 type ProfileFormValues = z.infer<typeof profileFormSchema>;
+
+/**
+ * What an expert may change on their own profile. The Verified and Top Expert
+ * badges are granted by Eleva, so they are never read from the request (a
+ * request could otherwise award them, and the form's defaults reset them).
+ */
+const expertProfileUpdateSchema = profileFormSchema.omit({ isVerified: true, isTopExpert: true });
 
 /**
  * Updates an expert's profile information, including profile picture and social media links.
@@ -123,7 +130,7 @@ export async function updateProfile(userId: string, data: ProfileFormValues) {
     };
 
     // Validate transformed data against schema
-    const validatedData = await profileFormSchema.parseAsync(transformedData);
+    const validatedData = await expertProfileUpdateSchema.parseAsync(transformedData);
 
     // Upsert the profile data
     await db

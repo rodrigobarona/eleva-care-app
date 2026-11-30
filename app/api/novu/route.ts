@@ -13,7 +13,9 @@ let handlers: ReturnType<typeof serve>;
 if (hasSecretKey) {
   const client = new NovuFrameworkClient({
     secretKey: ENV_CONFIG.NOVU_SECRET_KEY!,
-    strictAuthentication: false, // Allows flexible authentication for development
+    // Strict (HMAC-signed requests only) in production, relaxed in local
+    // development: the framework's default. Without it anyone could call this
+    // endpoint. Emergency switch: NOVU_STRICT_AUTHENTICATION_ENABLED=false.
   });
 
   console.log('[Novu] Bridge endpoint initialized with', workflows.length, 'workflows');

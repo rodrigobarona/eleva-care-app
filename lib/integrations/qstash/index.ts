@@ -6,7 +6,7 @@
  *
  * @example
  * ```typescript
- * import { qstashClient, setupSchedules, validateSignature } from '@/lib/integrations/qstash';
+ * import { qstashClient, syncQStashSchedules, validateSignature } from '@/lib/integrations/qstash';
  *
  * // Use the client
  * await qstashClient.publishJSON({
@@ -14,14 +14,14 @@
  *   body: { data: 'value' }
  * });
  *
- * // Setup schedules
- * await setupSchedules();
+ * // Sync cron schedules with config/qstash.ts (preview unless apply)
+ * await syncQStashSchedules({ apply: true });
  * ```
  */
 
 export { qstashClient } from './client';
 export { isQStashAvailable, qstashHealthCheck } from './config';
-export { setupQStashSchedules } from './schedules';
+export { syncQStashSchedules } from './schedules';
 export {
   validateUpstashSignature,
   validateQStashRequest,
