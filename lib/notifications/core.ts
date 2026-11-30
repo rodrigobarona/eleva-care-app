@@ -14,19 +14,20 @@ export interface CreateNotificationParams {
 }
 
 /**
- * Creates a new notification for a user via Novu workflows
+ * Emails a notification to a user (workflows in config/email-workflows.ts)
  *
  * @param params Notification parameters
- * @returns Boolean indicating if the workflow trigger was successful.
+ * @returns Whether the email was sent (or had already been sent).
  */
 export async function createUserNotification(params: CreateNotificationParams): Promise<boolean> {
   try {
     const { userId, type, data = {} } = params;
+    let result: Awaited<ReturnType<typeof triggerWorkflow>> = null;
 
-    // Map notification type to workflow and trigger using proper Novu client
+    // Map the notification type to its email workflow
     switch (type) {
       case NOTIFICATION_TYPE_VERIFICATION_HELP:
-        await triggerWorkflow({
+        result = await triggerWorkflow({
           workflowId: 'security-auth',
           to: {
             subscriberId: userId,
@@ -52,7 +53,7 @@ export async function createUserNotification(params: CreateNotificationParams): 
         // with `notificationType: 'account-update'`, which renders
         // `ExpertNotificationEmail` (a generic branded notification card)
         // and uses the supplied `message` / `actionUrl` verbatim.
-        await triggerWorkflow({
+        result = await triggerWorkflow({
           workflowId: 'expert-management',
           to: {
             subscriberId: userId,
@@ -71,7 +72,7 @@ export async function createUserNotification(params: CreateNotificationParams): 
         break;
 
       case NOTIFICATION_TYPE_SECURITY_ALERT:
-        await triggerWorkflow({
+        result = await triggerWorkflow({
           workflowId: 'security-auth',
           to: {
             subscriberId: userId,
@@ -89,7 +90,7 @@ export async function createUserNotification(params: CreateNotificationParams): 
         break;
 
       case NOTIFICATION_TYPE_SYSTEM_MESSAGE:
-        await triggerWorkflow({
+        result = await triggerWorkflow({
           workflowId: 'security-auth',
           to: {
             subscriberId: userId,
@@ -111,7 +112,12 @@ export async function createUserNotification(params: CreateNotificationParams): 
         return false;
     }
 
-    console.log(`Novu workflow triggered successfully for type: ${type}, user: ${userId}`);
+    if (!result) {
+      // The reason was logged and sent to Sentry by the email sender.
+      console.error(`Notification email not sent for type: ${type}, user: ${userId}`);
+      return false;
+    }
+    console.log(`Notification email sent for type: ${type}, user: ${userId}`);
     return true;
   } catch (novuError) {
     console.error('Error triggering notification workflow:', novuError);

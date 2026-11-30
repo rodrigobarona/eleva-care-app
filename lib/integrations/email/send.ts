@@ -74,9 +74,15 @@ export async function resolveRecipientEmail(to: EmailRecipient): Promise<string 
 }
 
 const RETRY_DELAYS_MS = [1_000, 3_000, 8_000];
-const RETRYABLE = new Set(['rate_limit_exceeded', 'application_error', 'internal_server_error']);
-/** Resend's answers to a key it has already seen. */
-const ALREADY_SENT = new Set(['invalid_idempotent_request', 'concurrent_idempotent_requests']);
+const RETRYABLE = new Set([
+  'rate_limit_exceeded',
+  'application_error',
+  'internal_server_error',
+  // Another send with this key is still in flight: wait and ask again.
+  'concurrent_idempotent_requests',
+]);
+/** Resend has already accepted this key (with a different body if the content changed). */
+const ALREADY_SENT = new Set(['invalid_idempotent_request']);
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -167,7 +173,7 @@ export async function sendWorkflowEmail({
       }
       if (ALREADY_SENT.has(error.name)) {
         duplicate = true;
-        console.log(`[email] ${workflowId} already sent for ${key}; skipped`);
+        console.warn(`[email] ${workflowId} already sent for ${key}; skipped`);
         break;
       }
       if (RETRYABLE.has(error.name) && attempt < RETRY_DELAYS_MS.length) {

@@ -342,7 +342,7 @@ async function triggerNovuNotificationFromClerkEvent(evt: WebhookEvent) {
           userData.id,
         firstName: userData.first_name || '',
         lastName: userData.last_name || '',
-        email: userData.email_addresses?.[0]?.email_address || '',
+        email: userData.email_addresses?.[0]?.email_address || undefined,
         locale: 'en', // Default locale
         userSegment: (userData.public_metadata?.role as string[])?.includes('expert')
           ? 'expert'
@@ -377,7 +377,13 @@ async function triggerNovuNotificationFromClerkEvent(evt: WebhookEvent) {
 
     // Trigger the Novu workflow
     console.log(`🔔 Triggering Novu workflow '${workflowId}' for Clerk event '${evt.type}'`);
-    const result = await triggerNovuWorkflow(workflowId, subscriber, payload);
+    // One welcome per user even if Clerk retries the webhook.
+    const result = await triggerNovuWorkflow(
+      workflowId,
+      subscriber,
+      payload,
+      evt.type === 'user.created' ? `welcome-${evt.data.id}` : undefined,
+    );
 
     if (result.success) {
       console.log(`✅ Successfully triggered Novu workflow for Clerk event: ${evt.type}`);

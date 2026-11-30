@@ -136,6 +136,25 @@ describe('sendWorkflowEmail', () => {
     expect(mockSend).toHaveBeenCalledTimes(2);
   });
 
+  it('waits for a send still in flight with the same key instead of skipping it', async () => {
+    jest.useFakeTimers();
+    mockSend
+      .mockResolvedValueOnce({
+        data: null,
+        error: { name: 'concurrent_idempotent_requests', message: 'in flight' },
+      })
+      .mockResolvedValueOnce({ data: { id: 'msg_3' }, error: null });
+
+    const pending = sendWorkflowEmail({
+      workflowId: 'greeting',
+      to: { email: 'ana@example.com' },
+      payload: { name: 'Ana' },
+      idempotencyKey: 'meeting-1',
+    });
+    await jest.advanceTimersByTimeAsync(1_000);
+    await expect(pending).resolves.toEqual({ ok: true, messageIds: ['msg_3'], duplicate: false });
+  });
+
   it('does not retry a permanent error', async () => {
     mockSend.mockResolvedValue({
       data: null,

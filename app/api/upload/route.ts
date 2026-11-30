@@ -1,13 +1,16 @@
 import { isAdmin } from '@/lib/auth/roles.server';
+import { isOwnBlobPath, USER_UPLOAD_FOLDERS } from '@/lib/utils/blob-ownership';
 import { auth } from '@clerk/nextjs/server';
 import { del, put } from '@vercel/blob';
 import { checkBotId } from 'botid/server';
 import { NextResponse } from 'next/server';
 
 /** Folders the app uploads to; `categories` is managed by admins. */
-const USER_FOLDERS = ['profiles', 'medical-images'] as const;
+const USER_FOLDERS = USER_UPLOAD_FOLDERS;
 const ADMIN_FOLDERS = ['categories'] as const;
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+/** Raster images only: an SVG can carry script and these files are public. */
+const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
 
 /** Keeps a filename to safe characters (no slashes, so no other folders). */
 function safeFilename(name: string) {
@@ -16,14 +19,6 @@ function safeFilename(name: string) {
     .replace(/-+/g, '-')
     .replace(/^[-.]+/, '')
     .slice(0, 120);
-}
-
-/**
- * Where a user's file may live: their own files are `<folder>/<userId>-…`,
- * so they can only ever replace or delete what they uploaded.
- */
-function isOwnPath(pathname: string, userId: string) {
-  return USER_FOLDERS.some((folder) => pathname.startsWith(`${folder}/${userId}-`));
 }
 
 /**
@@ -88,20 +83,28 @@ export async function POST(request: Request): Promise<NextResponse> {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const contentType = request.headers.get('content-type') ?? '';
-    if (!contentType.startsWith('image/')) {
-      return NextResponse.json({ error: 'Only images can be uploaded' }, { status: 415 });
+    const contentType = (request.headers.get('content-type') ?? '').split(';')[0].trim();
+    if (!ALLOWED_TYPES.has(contentType)) {
+      return NextResponse.json(
+        { error: 'Only JPEG, PNG, WebP, GIF or AVIF images can be uploaded' },
+        { status: 415 },
+      );
     }
-    const size = Number(request.headers.get('content-length') ?? 0);
-    if (size > MAX_UPLOAD_BYTES) {
+    // Read the body (the platform caps request bodies well below this) so the
+    // limit holds even without, or with a false, Content-Length.
+    const file = await request.arrayBuffer();
+    if (file.byteLength === 0) {
+      return NextResponse.json({ error: 'Request body is required' }, { status: 400 });
+    }
+    if (file.byteLength > MAX_UPLOAD_BYTES) {
       return NextResponse.json({ error: 'The image must be 5 MB or smaller' }, { status: 413 });
     }
 
-    // A user's own files always start with their id (see isOwnPath).
+    // A user's own files always start with their id (see isOwnBlobPath).
     const ownedName = filename.startsWith(`${userId}-`) ? filename : `${userId}-${filename}`;
     const blobFilename = `${folder}/${isAdminFolder ? filename : ownedName}`;
 
-    const blob = await put(blobFilename, request.body, {
+    const blob = await put(blobFilename, file, {
       access: 'public',
       addRandomSuffix,
       contentType,
@@ -153,7 +156,7 @@ export async function DELETE(request: Request): Promise<NextResponse> {
     }
 
     // Users may delete only their own files; admins may delete any.
-    if (!isOwnPath(pathname, userId) && !(await isAdmin())) {
+    if (!isOwnBlobPath(pathname, userId) && !(await isAdmin())) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

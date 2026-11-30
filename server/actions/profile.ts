@@ -1,6 +1,7 @@
 import { db } from '@/drizzle/db';
 import { ProfileTable } from '@/drizzle/schema';
 import { HOME_EXPERTS_CACHE_TAG } from '@/lib/constants/cache-tags';
+import { isOwnBlobUrl } from '@/lib/utils/blob-ownership';
 import { profileFormSchema } from '@/schema/profile';
 import { markStepComplete } from '@/server/actions/expert-setup';
 import { del } from '@vercel/blob';
@@ -63,8 +64,11 @@ export async function updateProfile(userId: string, data: ProfileFormValues) {
     });
 
     // Handle profile picture blob management
+    // Only this user's own uploads: profilePicture comes from the request, so
+    // it could have been set to someone else's file before being replaced.
     if (
-      existingProfile?.profilePicture?.includes('public.blob.vercel-storage.com') &&
+      existingProfile?.profilePicture &&
+      isOwnBlobUrl(existingProfile.profilePicture, userId) &&
       existingProfile.profilePicture !== data.profilePicture
     ) {
       try {

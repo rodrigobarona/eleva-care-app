@@ -153,7 +153,12 @@ export async function syncQStashSchedules({
           destination: change.destination,
           cron: change.cron,
           retries: qstash.defaultRetries,
-          headers: { 'x-qstash-request': 'true' },
+          // Signed by QStash; the API key too (as the old schedules did), so
+          // jobs still authorize if signature checks are misconfigured.
+          headers: {
+            'x-qstash-request': 'true',
+            ...(process.env.CRON_API_KEY ? { 'x-api-key': process.env.CRON_API_KEY } : {}),
+          },
         });
       } else if (change.action === 'delete') {
         await client.schedules.delete(change.scheduleId);
