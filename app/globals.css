@@ -183,6 +183,51 @@ html.lenis body {
   }
 }
 
+/* Session notes editor (components/features/appointments/SessionNoteEditor.tsx) */
+.session-note p.is-editor-empty:first-child::before {
+  @apply pointer-events-none float-left h-0 text-muted-foreground;
+  content: attr(data-placeholder);
+}
+.session-note ul[data-type='taskList'] {
+  @apply list-none pl-0;
+}
+.session-note ul[data-type='taskList'] li {
+  @apply my-1 flex items-start gap-2;
+}
+.session-note ul[data-type='taskList'] li > label {
+  @apply mt-[0.3em] shrink-0 select-none;
+}
+.session-note ul[data-type='taskList'] li > div {
+  @apply min-w-0 flex-1;
+}
+.session-note ul[data-type='taskList'] li > div > p {
+  @apply my-0;
+}
+.session-note ul[data-type='taskList'] li[data-checked='true'] > div {
+  @apply text-muted-foreground line-through;
+}
+.session-note table {
+  @apply my-3 w-full table-fixed border-collapse;
+}
+.session-note th,
+.session-note td {
+  @apply relative border border-border px-2 py-1 align-top;
+}
+.session-note th {
+  @apply bg-muted text-left font-semibold;
+}
+.session-note th > p,
+.session-note td > p {
+  @apply my-0;
+}
+.session-note .selectedCell::after {
+  @apply pointer-events-none absolute inset-0 bg-primary/10;
+  content: '';
+}
+.session-note mark {
+  @apply rounded bg-yellow-200 px-0.5;
+}
+
 /* Tiptap editor styles */
 .prose-container .ProseMirror p.is-editor-empty:first-child::before {
   color: #adb5bd;

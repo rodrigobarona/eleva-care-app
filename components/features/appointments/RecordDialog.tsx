@@ -1,6 +1,10 @@
 'use client';
 
-import RecordEditor from '@/components/features/appointments/RecordEditor';
+import {
+  createSessionNoteExtensions,
+  SESSION_NOTE_EDITOR_CLASS,
+  SessionNoteEditor,
+} from '@/components/features/appointments/SessionNoteEditor';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -10,21 +14,17 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { type AutoSaveStatus, useAutoSave } from '@/hooks/use-auto-save';
+import { editorContentOf, type SessionNoteDto } from '@/lib/session-notes/format';
+import {
+  createNoteSaver,
+  type NoteSaver,
+  type NoteSaveState,
+} from '@/lib/session-notes/note-saver';
 import { cn } from '@/lib/utils';
-import { format } from 'date-fns';
-import { Clock, FileEdit, Save } from 'lucide-react';
-import React, { useCallback } from 'react';
-import { toast } from 'sonner';
-
-interface PatientRecord {
-  id: string;
-  content: string;
-  metadata?: Record<string, unknown>;
-  createdAt: string;
-  lastModifiedAt: string;
-  version: number;
-}
+import { useEditor } from '@tiptap/react';
+import { format, isToday } from 'date-fns';
+import { AlertTriangle, Check, CloudOff, FileEdit, Loader2 } from 'lucide-react';
+import React from 'react';
 
 interface RecordDialogProps {
   meetingId: string;
@@ -35,96 +35,41 @@ interface RecordDialogProps {
   triggerLabel?: string;
 }
 
+/** Runs before the dialog closes; resolves false to keep it open. */
+type CloseGuard = () => Promise<boolean>;
+
+/**
+ * The expert's private notes for one session: a rich-text editor that saves
+ * by itself while typing, and before the dialog closes.
+ */
 export function RecordDialog({
   meetingId,
   guestName,
   guestEmail,
   appointmentDate,
-  triggerLabel = 'Client Record',
+  triggerLabel = 'Notes',
 }: RecordDialogProps) {
-  const [isOpen, setIsOpen] = React.useState(false);
-  const [records, setRecords] = React.useState<PatientRecord[]>([]);
-  const [currentContent, setCurrentContent] = React.useState('');
-  const [lastSavedContent, setLastSavedContent] = React.useState('');
+  const [open, setOpen] = React.useState(false);
+  const closeGuardRef = React.useRef<CloseGuard | null>(null);
+  const closingRef = React.useRef(false);
 
-  const fetchRecords = React.useCallback(async () => {
+  const handleOpenChange = async (next: boolean) => {
+    if (next) {
+      setOpen(true);
+      return;
+    }
+    if (closingRef.current) return;
+    closingRef.current = true;
     try {
-      const response = await fetch(`/api/appointments/${meetingId}/records`);
-      if (!response.ok) throw new Error('Failed to fetch records');
-      const data = await response.json();
-      setRecords(data.records);
-
-      // Set initial content to the latest record or empty
-      if (data.records.length > 0) {
-        setCurrentContent(data.records[0].content);
-        setLastSavedContent(data.records[0].content);
-      } else {
-        setCurrentContent('');
-        setLastSavedContent('');
-      }
-    } catch (error) {
-      console.error('Error fetching records:', error);
-      toast.error('Failed to load records');
+      const canClose = closeGuardRef.current ? await closeGuardRef.current() : true;
+      if (canClose) setOpen(false);
+    } finally {
+      closingRef.current = false;
     }
-  }, [meetingId]);
-
-  React.useEffect(() => {
-    if (isOpen) {
-      void fetchRecords();
-    }
-  }, [isOpen, fetchRecords]);
-
-  // Save function for the auto-save hook
-  const handleSave = useCallback(
-    async (contentToSave: string) => {
-      const endpoint = `/api/appointments/${meetingId}/records`;
-      const method = records.length > 0 ? 'PUT' : 'POST';
-      const body = {
-        content: contentToSave,
-        metadata: {
-          lastEditedAt: new Date().toISOString(),
-        },
-        ...(records.length > 0 && { recordId: records[0].id }),
-      };
-
-      const response = await fetch(endpoint, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-
-      if (!response.ok) throw new Error('Failed to save record');
-
-      setLastSavedContent(contentToSave);
-      void fetchRecords();
-    },
-    [meetingId, records, fetchRecords],
-  );
-
-  // Auto-save hook with debouncing and save-on-unmount
-  const { status, hasUnsavedChanges, saveNow } = useAutoSave({
-    content: currentContent,
-    lastSavedContent,
-    onSave: handleSave,
-    delay: 2000,
-    enabled: isOpen,
-  });
-
-  // Show toast only on successful saves (not on every status change)
-  const prevStatusRef = React.useRef<AutoSaveStatus>(status);
-  React.useEffect(() => {
-    if (prevStatusRef.current === 'saving' && status === 'saved') {
-      toast.success('Record saved');
-    } else if (prevStatusRef.current === 'saving' && status === 'error') {
-      toast.error('Failed to save record');
-    }
-    prevStatusRef.current = status;
-  }, [status]);
-
-  const isLoading = status === 'saving';
+  };
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog open={open} onOpenChange={(next) => void handleOpenChange(next)}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           <FileEdit className="mr-2 h-4 w-4" />
@@ -132,92 +77,327 @@ export function RecordDialog({
         </Button>
       </DialogTrigger>
       <DialogContent
-        className={cn(
-          'flex h-[90vh] w-[95vw] max-w-6xl flex-col overflow-hidden p-0',
-          'gap-0 border shadow-2xl',
-        )}
+        className="flex h-[92dvh] w-[96vw] max-w-4xl flex-col gap-0 overflow-hidden p-0"
+        // Clicking outside shouldn't throw the expert out of their writing.
+        onInteractOutside={(event) => event.preventDefault()}
       >
-        {/* Compact Header */}
-        <DialogHeader className="flex-none border-b bg-gradient-to-r from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800">
-          <div className="flex items-center justify-between px-4 py-3 pr-12">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/10">
-                <FileEdit className="h-4 w-4 text-primary" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <DialogTitle className="truncate text-base font-semibold text-foreground">
-                  {guestName}
-                </DialogTitle>
-                <DialogDescription className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <span className="truncate">{guestEmail}</span>
-                  <span className="text-muted-foreground/60">•</span>
-                  <span className="whitespace-nowrap">
-                    {format(appointmentDate, 'MMM d, yyyy')}
-                  </span>
-                  {records.length > 0 && (
-                    <>
-                      <span className="text-muted-foreground/60">•</span>
-                      <Clock className="h-3 w-3" />
-                      <span>{format(new Date(records[0].lastModifiedAt), 'MMM d, h:mm a')}</span>
-                      <span className="text-muted-foreground/60">•</span>
-                      <span>v{records[0].version}</span>
-                    </>
-                  )}
-                </DialogDescription>
-              </div>
-            </div>
-
-            <div className="flex flex-none items-center gap-4">
-              {/* Save Status */}
-              <div className="flex items-center gap-2">
-                {status === 'saving' ? (
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <div className="h-2 w-2 animate-spin rounded-full border border-primary border-t-transparent" />
-                    <span>Saving...</span>
-                  </div>
-                ) : status === 'pending' ? (
-                  <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400">
-                    <div className="h-2 w-2 animate-pulse rounded-full bg-amber-500" />
-                    <span>Auto-saving...</span>
-                  </div>
-                ) : status === 'error' ? (
-                  <div className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400">
-                    <div className="h-2 w-2 rounded-full bg-red-500" />
-                    <span>Save failed</span>
-                  </div>
-                ) : hasUnsavedChanges ? (
-                  <div className="flex items-center gap-2 text-sm text-orange-600 dark:text-orange-400">
-                    <div className="h-2 w-2 rounded-full bg-orange-500" />
-                    <span>Unsaved changes</span>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 text-sm text-green-600 dark:text-green-400">
-                    <div className="h-2 w-2 rounded-full bg-green-500" />
-                    <span>All changes saved</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Save Button */}
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 px-4 text-sm"
-                onClick={saveNow}
-                disabled={!hasUnsavedChanges || isLoading}
-              >
-                <Save className="mr-2 h-4 w-4" />
-                Save
-              </Button>
-            </div>
-          </div>
-        </DialogHeader>
-
-        {/* Editor Area - Fill remaining space */}
-        <div className="flex-1 overflow-hidden">
-          <RecordEditor value={currentContent} onChange={setCurrentContent} readOnly={false} />
-        </div>
+        {open && (
+          <NoteLoader
+            meetingId={meetingId}
+            guestName={guestName}
+            guestEmail={guestEmail}
+            appointmentDate={appointmentDate}
+            setCloseGuard={(guard) => {
+              closeGuardRef.current = guard;
+            }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
+}
+
+type LoaderProps = Omit<RecordDialogProps, 'triggerLabel'> & {
+  setCloseGuard: (guard: CloseGuard | null) => void;
+};
+
+/**
+ * Loads the note before creating the editor, so the editor always starts with
+ * the saved text. (The old editor could start empty and save over the note.)
+ */
+function NoteLoader(props: LoaderProps) {
+  const { meetingId } = props;
+  const [state, setState] = React.useState<
+    { status: 'loading' } | { status: 'error' } | { status: 'ready'; note: SessionNoteDto | null }
+  >({ status: 'loading' });
+  const [attempt, setAttempt] = React.useState(0);
+
+  React.useEffect(() => {
+    const controller = new AbortController();
+    setState({ status: 'loading' });
+    fetch(`/api/appointments/${meetingId}/records`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`Load failed (${response.status})`);
+        const data = (await response.json()) as { note: SessionNoteDto | null };
+        setState({ status: 'ready', note: data.note });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        console.error('[session-notes] Load failed:', error);
+        setState({ status: 'error' });
+      });
+    return () => controller.abort();
+  }, [meetingId, attempt]);
+
+  if (state.status === 'ready') return <NoteWorkspace {...props} note={state.note} />;
+
+  return (
+    <>
+      <NoteHeader {...props} status={null} />
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+        {state.status === 'loading' ? (
+          <>
+            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Opening your notes…</p>
+          </>
+        ) : (
+          <>
+            <CloudOff className="h-6 w-6 text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">
+              Your notes couldn&apos;t be loaded. Check your connection and try again.
+            </p>
+            <Button variant="outline" size="sm" onClick={() => setAttempt((value) => value + 1)}>
+              Try again
+            </Button>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+type WorkspaceProps = LoaderProps & { note: SessionNoteDto | null };
+type SaveState = NoteSaveState<SessionNoteDto>;
+
+const snapshotOf = (editor: { getJSON: () => unknown }) => JSON.stringify(editor.getJSON());
+
+async function sendNote(
+  meetingId: string,
+  snapshot: string,
+  baseVersion: number | null,
+): Promise<{ ok: true; version: number; savedAt: Date } | { ok: false; conflict: SessionNoteDto }> {
+  const body = JSON.stringify({ doc: JSON.parse(snapshot), baseVersion });
+  const response = await fetch(`/api/appointments/${meetingId}/records`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+    // Lets a save started while the page closes finish (browsers cap this at 64 KB).
+    keepalive: body.length < 60_000,
+  });
+  if (response.status === 409) {
+    const data = (await response.json()) as { note: SessionNoteDto };
+    return { ok: false, conflict: data.note };
+  }
+  if (!response.ok) throw new Error(`Save failed (${response.status})`);
+  const data = (await response.json()) as { note: { version: number; lastModifiedAt: string } };
+  return { ok: true, version: data.note.version, savedAt: new Date(data.note.lastModifiedAt) };
+}
+
+function NoteWorkspace({ note, setCloseGuard, ...headerProps }: WorkspaceProps) {
+  const { meetingId } = headerProps;
+  const saverRef = React.useRef<NoteSaver | null>(null);
+  const [saveState, setSaveState] = React.useState<SaveState>({
+    status: 'saved',
+    savedAt: note ? new Date(note.lastModifiedAt) : null,
+  });
+  const [lastSavedAt, setLastSavedAt] = React.useState<Date | null>(
+    note ? new Date(note.lastModifiedAt) : null,
+  );
+
+  const editor = useEditor({
+    extensions: createSessionNoteExtensions(),
+    content: note ? editorContentOf(note.content) : '',
+    immediatelyRender: false,
+    autofocus: 'end',
+    editorProps: { attributes: { class: SESSION_NOTE_EDITOR_CLASS } },
+    onUpdate: () => saverRef.current?.changed(),
+  });
+
+  React.useEffect(() => {
+    if (!editor) return;
+    let stop: (() => void) | null = null;
+
+    const start = () => {
+      const saver = createNoteSaver<SessionNoteDto>({
+        getSnapshot: () => snapshotOf(editor),
+        send: (snapshot, baseVersion) => sendNote(meetingId, snapshot, baseVersion),
+        onStateChange: (state) => {
+          setSaveState(state);
+          if (state.status === 'saved' && state.savedAt) setLastSavedAt(state.savedAt);
+        },
+        initialSnapshot: snapshotOf(editor),
+        initialVersion: note?.version ?? null,
+      });
+      saverRef.current = saver;
+
+      setCloseGuard(async () => {
+        if (!saver.hasUnsavedChanges()) return true;
+        if (await saver.flush()) return true;
+        return window.confirm('Your latest changes are not saved yet. Close anyway and lose them?');
+      });
+
+      // Leaving or reloading the page: save, and ask the browser to confirm.
+      const onBeforeUnload = (event: BeforeUnloadEvent) => {
+        if (!saver.hasUnsavedChanges()) return;
+        void saver.flush();
+        event.preventDefault();
+      };
+      // Switching tab or app (or locking the phone): save right away.
+      const onVisibilityChange = () => {
+        if (document.visibilityState === 'hidden' && saver.hasUnsavedChanges()) {
+          void saver.flush();
+        }
+      };
+      window.addEventListener('beforeunload', onBeforeUnload);
+      document.addEventListener('visibilitychange', onVisibilityChange);
+
+      stop = () => {
+        window.removeEventListener('beforeunload', onBeforeUnload);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        setCloseGuard(null);
+        saver.destroy();
+        saverRef.current = null;
+      };
+    };
+
+    // Start from the document as the editor settles it on "create" (it may
+    // add an empty line after a table, for example), so opening a note
+    // never counts as an edit.
+    const onCreate = () => {
+      editor.off('create', onCreate);
+      start();
+    };
+    if (editor.isInitialized) start();
+    else editor.on('create', onCreate);
+
+    return () => {
+      editor.off('create', onCreate);
+      stop?.();
+    };
+    // The note is read once, when the editor starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor, meetingId]);
+
+  const saveNow = () => void saverRef.current?.flush();
+
+  const keepMine = (theirs: SessionNoteDto) => void saverRef.current?.keepMine(theirs.version);
+  const takeTheirs = (theirs: SessionNoteDto) => {
+    if (!editor || !saverRef.current) return;
+    editor.commands.setContent(editorContentOf(theirs.content), { emitUpdate: false });
+    saverRef.current.takeTheirs(theirs.version, snapshotOf(editor));
+    setLastSavedAt(new Date(theirs.lastModifiedAt));
+  };
+
+  return (
+    <div
+      className="flex min-h-0 flex-1 flex-col"
+      onKeyDown={(event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+          event.preventDefault();
+          saveNow();
+        }
+      }}
+    >
+      <NoteHeader
+        {...headerProps}
+        status={<SaveStatus state={saveState} lastSavedAt={lastSavedAt} onRetry={saveNow} />}
+      />
+      {saveState.status === 'conflict' && (
+        <div className="flex flex-col gap-3 border-b bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              These notes were changed in another window or device (
+              {format(new Date(saveState.theirs.lastModifiedAt), 'MMM d, HH:mm')}). Your latest
+              changes are not saved.
+            </span>
+          </p>
+          <div className="flex shrink-0 gap-2">
+            <Button size="sm" onClick={() => keepMine(saveState.theirs)}>
+              Keep my version
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => takeTheirs(saveState.theirs)}>
+              Use the other version
+            </Button>
+          </div>
+        </div>
+      )}
+      <div className="min-h-0 flex-1">
+        {editor ? (
+          <SessionNoteEditor editor={editor} />
+        ) : (
+          <div className="flex h-full items-center justify-center">
+            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NoteHeader({
+  guestName,
+  guestEmail,
+  appointmentDate,
+  status,
+}: Pick<RecordDialogProps, 'guestName' | 'guestEmail' | 'appointmentDate'> & {
+  status: React.ReactNode;
+}) {
+  return (
+    <DialogHeader className="flex-none space-y-0 border-b py-3 pl-4 pr-12 text-left sm:pl-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0">
+          <DialogTitle className="truncate text-base">Session notes · {guestName}</DialogTitle>
+          <DialogDescription className="truncate text-xs">
+            {format(appointmentDate, 'EEE, d MMM yyyy')} · {guestEmail} · Private to you
+          </DialogDescription>
+        </div>
+        {status}
+      </div>
+    </DialogHeader>
+  );
+}
+
+function SaveStatus({
+  state,
+  lastSavedAt,
+  onRetry,
+}: {
+  state: SaveState;
+  lastSavedAt: Date | null;
+  onRetry: () => void;
+}) {
+  const base = 'flex items-center gap-1.5 text-xs';
+  switch (state.status) {
+    case 'saving':
+      return (
+        <span className={cn(base, 'text-muted-foreground')} role="status">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          Saving…
+        </span>
+      );
+    case 'unsaved':
+      return (
+        <span className={cn(base, 'text-muted-foreground')} role="status">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+          Editing…
+        </span>
+      );
+    case 'error':
+      return (
+        <span className={cn(base, 'text-red-600')} role="status">
+          <CloudOff className="h-3.5 w-3.5" />
+          Not saved, retrying in {Math.round(state.retryInMs / 1000)}s
+          <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onRetry}>
+            Retry now
+          </Button>
+        </span>
+      );
+    case 'conflict':
+      return (
+        <span className={cn(base, 'text-amber-700')} role="status">
+          <AlertTriangle className="h-3.5 w-3.5" />
+          Changed elsewhere
+        </span>
+      );
+    default:
+      return (
+        <span className={cn(base, 'text-green-700')} role="status">
+          <Check className="h-3.5 w-3.5" />
+          {lastSavedAt
+            ? `Saved ${format(lastSavedAt, isToday(lastSavedAt) ? 'HH:mm' : 'd MMM, HH:mm')}`
+            : 'Saved'}
+        </span>
+      );
+  }
 }
