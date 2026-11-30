@@ -41,7 +41,7 @@ export const WEBHOOK_ENDPOINTS: WebhookEndpoint[] = [
     requiredEnvVars: [
       'CLERK_SECRET_KEY',
       'CLERK_WEBHOOK_SIGNING_SECRET',
-      'NOVU_SECRET_KEY', // For notifications
+      'RESEND_API_KEY', // For email notifications
     ],
     provider: 'clerk',
     authMethod: 'signature',
@@ -57,7 +57,7 @@ export const WEBHOOK_ENDPOINTS: WebhookEndpoint[] = [
     requiredEnvVars: [
       'STRIPE_SECRET_KEY',
       'STRIPE_WEBHOOK_SECRET',
-      'NOVU_SECRET_KEY', // For notifications
+      'RESEND_API_KEY', // For email notifications
     ],
     provider: 'stripe',
     authMethod: 'signature',
@@ -188,10 +188,10 @@ export async function checkWebhookHealth(
 
   // 4. Provider-specific checks
   if (endpoint.provider === 'clerk' || endpoint.provider === 'stripe') {
-    // Check if Novu is configured for notifications
-    if (!ENV_CONFIG.NOVU_SECRET_KEY) {
-      result.issues.push('Novu not configured - webhook notifications will not work');
-      result.recommendations.push('Configure NOVU_SECRET_KEY for webhook notifications');
+    // Emails sent from these webhooks go through Resend
+    if (!ENV_CONFIG.RESEND_API_KEY) {
+      result.issues.push('Resend not configured - webhook emails will not be sent');
+      result.recommendations.push('Configure RESEND_API_KEY for webhook emails');
       if (result.status === 'healthy') result.status = 'warning';
     }
   }
@@ -306,8 +306,8 @@ export function getWebhookConfigStatus() {
       configured: !!(ENV_CONFIG.STRIPE_SECRET_KEY && ENV_CONFIG.STRIPE_CONNECT_WEBHOOK_SECRET),
       missing: [] as string[],
     },
-    novu: {
-      configured: !!ENV_CONFIG.NOVU_SECRET_KEY,
+    email: {
+      configured: !!ENV_CONFIG.RESEND_API_KEY,
       missing: [] as string[],
     },
   };
@@ -328,7 +328,7 @@ export function getWebhookConfigStatus() {
   if (!ENV_CONFIG.STRIPE_CONNECT_WEBHOOK_SECRET)
     configStatus.stripeConnect.missing.push('STRIPE_CONNECT_WEBHOOK_SECRET');
 
-  if (!ENV_CONFIG.NOVU_SECRET_KEY) configStatus.novu.missing.push('NOVU_SECRET_KEY');
+  if (!ENV_CONFIG.RESEND_API_KEY) configStatus.email.missing.push('RESEND_API_KEY');
 
   return configStatus;
 }

@@ -359,37 +359,39 @@ export class RedisWebhookMonitor {
     stats: WebhookStats,
   ): Promise<void> {
     try {
-      // Import Novu utilities dynamically to avoid circular dependencies
-      const { triggerWorkflow } = await import('@/app/utils/novu');
+      // Imported lazily to avoid circular dependencies.
+      const { resolveRecipientEmail, ADMIN_SUBSCRIBER_ID } = await import(
+        '@/lib/integrations/email'
+      );
+      const { sendEmail } = await import('@/lib/integrations/email/email');
       const { ENV_CONFIG } = await import('@/config/env');
 
-      if (!ENV_CONFIG.NOVU_ADMIN_SUBSCRIBER_ID) {
-        console.warn('No admin subscriber ID configured for webhook alerts');
+      const adminEmail = await resolveRecipientEmail({ subscriberId: ADMIN_SUBSCRIBER_ID });
+      if (!adminEmail) {
+        console.warn('No admin email (ADMIN_ALERT_EMAIL / SUPPORT_EMAIL) for webhook alerts');
         return;
       }
 
       const recentFailures = await this.getRecentFailures(provider, 5);
+      const rate = (successRate * 100).toFixed(1);
+      const escape = (value: unknown) =>
+        String(value ?? '').replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
+      const healthUrl = `${ENV_CONFIG.NEXT_PUBLIC_APP_URL}/api/health/${provider}-webhooks`;
 
-      await triggerWorkflow({
-        workflowId: 'webhook-health-alert',
-        to: {
-          subscriberId: ENV_CONFIG.NOVU_ADMIN_SUBSCRIBER_ID,
-        },
-        payload: {
-          provider,
-          successRate: (successRate * 100).toFixed(1),
-          totalSuccess: stats.successCount,
-          totalFailures: stats.failureCount,
-          lastFailure: stats.lastFailureTimestamp,
-          recentFailures: recentFailures.map((f) => ({
-            eventType: f.eventType,
-            error: f.error,
-            timestamp: f.timestamp,
-          })),
-          healthUrl: `${ENV_CONFIG.NEXT_PUBLIC_APP_URL}/api/health/${provider}-webhooks`,
-          timestamp: new Date().toISOString(),
-        },
+      const result = await sendEmail({
+        to: adminEmail,
+        subject: `⚠️ ${provider} webhooks: ${rate}% success`,
+        html: `<p><strong>${escape(provider)}</strong> webhook success rate is ${rate}% (${stats.successCount} ok, ${stats.failureCount} failed).</p>
+<p>Recent failures:</p>
+<ul>${recentFailures
+          .map(
+            (failure) =>
+              `<li>${escape(failure.timestamp)} · ${escape(failure.eventType)} · ${escape(failure.error)}</li>`,
+          )
+          .join('')}</ul>
+<p><a href="${escape(healthUrl)}">${escape(healthUrl)}</a></p>`,
       });
+      if (!result.success) throw new Error(result.error);
 
       console.log(
         `🚨 Webhook health alert sent for ${provider} (success rate: ${(successRate * 100).toFixed(1)}%)`,

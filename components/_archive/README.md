@@ -27,7 +27,6 @@ This directory contains components that are no longer actively used in the appli
 - `header/HeaderContent.tsx` - Header content component
 - `sidebar/AppBreadcrumbContent.tsx` - Breadcrumb content
 - `sidebar/NavMainContent.tsx` - Main navigation content
-- `UserNavNotifications.tsx` - User notifications nav item
 
 ### Sections (7)
 

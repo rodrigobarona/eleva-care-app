@@ -1,12 +1,12 @@
 import { ENV_CONFIG } from '@/config/env';
-import { triggerWorkflow, TriggerWorkflowOptions } from '@/lib/integrations/novu';
+import { triggerWorkflow, TriggerWorkflowOptions } from '@/lib/integrations/email';
 import { NextRequest, NextResponse } from 'next/server';
 
 // Import Webhook directly from mock to avoid collision with svix binary in project root
 import { Webhook } from '../../__mocks__/svix';
 
 // Mock all external dependencies first - Jest mocks must be before imports
-jest.mock('@/lib/integrations/novu', () => ({
+jest.mock('@/lib/integrations/email', () => ({
   triggerWorkflow: jest.fn().mockResolvedValue({ data: { acknowledged: true } }),
   TriggerWorkflowOptions: {},
 }));

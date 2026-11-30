@@ -51,7 +51,7 @@ interface WebhookHealthStatus {
   config: {
     webhookSecretConfigured: boolean;
     stripeKeyConfigured: boolean;
-    novuConfigured: boolean;
+    emailConfigured: boolean;
   };
   alerts: string[];
   recommendations: string[];
@@ -64,7 +64,7 @@ function checkConfiguration() {
   return {
     webhookSecretConfigured: Boolean(process.env.STRIPE_WEBHOOK_SECRET),
     stripeKeyConfigured: Boolean(ENV_CONFIG.STRIPE_SECRET_KEY),
-    novuConfigured: Boolean(ENV_CONFIG.NOVU_SECRET_KEY),
+    emailConfigured: Boolean(ENV_CONFIG.RESEND_API_KEY),
   };
 }
 

@@ -6,7 +6,7 @@ jest.mock('@/lib/utils/server/private-booking-token', () => ({
 }));
 jest.mock('@/drizzle/db', () => ({ db: {} }));
 jest.mock('@/lib/utils/server/audit', () => ({ logAuditEvent: jest.fn() }));
-jest.mock('@/lib/integrations/novu', () => ({ triggerWorkflow: jest.fn() }));
+jest.mock('@/lib/integrations/email', () => ({ triggerWorkflow: jest.fn() }));
 jest.mock('@/server/googleCalendar', () => ({
   __esModule: true,
   default: { getInstance: jest.fn() },

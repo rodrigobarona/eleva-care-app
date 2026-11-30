@@ -1,7 +1,7 @@
 import { db } from '@/drizzle/db';
 import { MeetingTable } from '@/drizzle/schema';
 import { DEFAULT_BOOKING_WINDOW_DAYS, DEFAULT_MINIMUM_NOTICE } from '@/lib/constants/scheduling';
-import { triggerWorkflow } from '@/lib/integrations/novu';
+import { triggerWorkflow } from '@/lib/integrations/email';
 import { findBlockedDateConflict } from '@/lib/utils/blocked-dates';
 import { logAuditEvent } from '@/lib/utils/server/audit';
 import { hasTimedCalendarConflict } from '@/lib/utils/server/calendar-conflicts';

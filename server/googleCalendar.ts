@@ -9,7 +9,7 @@
  * @module GoogleCalendarService
  */
 import { createShortMeetLink } from '@/lib/integrations/dub/client';
-import { triggerWorkflow } from '@/lib/integrations/novu/utils';
+import { triggerWorkflow } from '@/lib/integrations/email/trigger';
 import { getGoogleAccessToken } from '@/server/utils/tokenUtils';
 import { createClerkClient } from '@clerk/nextjs/server';
 // Calendar-only client: the full `googleapis` package loads every Google API

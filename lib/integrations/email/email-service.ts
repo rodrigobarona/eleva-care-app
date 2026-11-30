@@ -1,7 +1,6 @@
 // Email templates are now imported through the email service functions
 // Import email templates
 import * as Sentry from '@sentry/nextjs';
-import { ENV_CONFIG } from '@/config/env';
 import AppointmentConfirmationTemplate from '@/emails/appointments/appointment-confirmation';
 import { AppointmentReminderEmail } from '@/emails/appointments/appointment-reminder';
 import ExpertNewAppointmentTemplate from '@/emails/experts/expert-new-appointment';
@@ -16,8 +15,6 @@ import ReservationExpiredEmail from '@/emails/payments/reservation-expired';
 import SystemHealthAlertEmail from '@/emails/system/system-health-alert';
 import WelcomeEmailTemplate from '@/emails/users/welcome-email';
 import { normalizeLocale, type SupportedLocale } from '@/emails/utils/i18n';
-import { generateAppointmentEmail, sendEmail } from '@/lib/integrations/novu/email';
-import { Novu } from '@novu/api';
 import { render } from '@react-email/render';
 import React from 'react';
 
@@ -140,37 +137,9 @@ export type { SupportedLocale };
  * - Scalable: Easy to add new templates and variants
  */
 
-// Initialize Novu client with proper error handling
-let novu: Novu | null = null;
-let initializationError: string | null = null;
-
-try {
-  console.log('[Novu Email Service] Initializing client...');
-
-  if (ENV_CONFIG.NOVU_SECRET_KEY) {
-    novu = new Novu({
-      secretKey: ENV_CONFIG.NOVU_SECRET_KEY,
-      ...(ENV_CONFIG.NOVU_BASE_URL && { serverURL: ENV_CONFIG.NOVU_BASE_URL }),
-    });
-    console.log('[Novu Email Service] ✅ Client initialized successfully');
-  } else if (ENV_CONFIG.NOVU_API_KEY) {
-    novu = new Novu({
-      secretKey: ENV_CONFIG.NOVU_API_KEY,
-      ...(ENV_CONFIG.NOVU_BASE_URL && { serverURL: ENV_CONFIG.NOVU_BASE_URL }),
-    });
-    console.log('[Novu Email Service] ✅ Client initialized with legacy API key');
-  } else {
-    initializationError = 'Missing NOVU_SECRET_KEY or NOVU_API_KEY environment variable';
-    console.error(`[Novu Email Service] ❌ ${initializationError}`);
-  }
-} catch (error) {
-  initializationError = `Initialization failed: ${error}`;
-  console.error('[Novu Email Service] ❌ Failed to initialize:', error);
-}
-
 /**
- * Enhanced email service that integrates Novu workflows with Resend templates
- * This allows you to use your existing beautiful email templates with Novu's workflow orchestration
+ * Renders the React Email templates for the email workflows
+ * (config/email-workflows.ts), which are sent with Resend.
  */
 
 // ELEVA-31: Template Selector Interface for dynamic template selection
@@ -180,52 +149,6 @@ interface TemplateSelector {
   userSegment: 'patient' | 'expert' | 'admin';
   locale: string;
   templateVariant: 'default' | 'urgent' | 'reminder' | 'minimal' | 'branded';
-}
-
-interface NovuEmailOptions {
-  workflowId: string;
-  subscriberId: string;
-  templateType:
-    | 'appointment-confirmation'
-    | 'payment-success'
-    | 'expert-welcome'
-    | 'expert-payout-notification'
-    | 'custom';
-  templateData: Record<string, unknown>;
-  overrides?: {
-    from?: string;
-    replyTo?: string;
-    cc?: string[];
-    bcc?: string[];
-    email?: {
-      to?: string;
-      subject?: string;
-    };
-  };
-}
-
-// ELEVA-31: Enhanced email rendering with template selection logic
-interface EnhancedEmailOptions extends NovuEmailOptions {
-  userSegment?: 'patient' | 'expert' | 'admin';
-  templateVariant?: 'default' | 'urgent' | 'reminder' | 'minimal' | 'branded';
-  locale?: string;
-}
-
-interface ResendEmailOptions {
-  to: string;
-  templateType:
-    | 'appointment-confirmation'
-    | 'payment-success'
-    | 'expert-welcome'
-    | 'expert-payout-notification';
-  templateData: Record<string, unknown>;
-  locale?: string;
-}
-
-interface EmailGenerationResult {
-  html: string;
-  text: string;
-  subject: string;
 }
 
 /**
@@ -743,7 +666,7 @@ const propAdapters: Record<string, Record<string, Record<string, PropAdapter>>> 
     // rows would silently disappear.
     //
     // `success` and `confirmed` map to the same shape because
-    // `config/novu.ts` (L190) treats them as a single branch when picking
+    // `config/email-workflows.ts` (L190) treats them as a single branch when picking
     // the email template — keep both entries in sync.
     success: {
       patient: (data) => {
@@ -1102,253 +1025,8 @@ function recordRenderBreadcrumb(params: {
 }
 
 /**
- * Send an email using Novu workflow + Resend service with enhanced template selection
- */
-export async function sendNovuEmailEnhanced(options: EnhancedEmailOptions) {
-  try {
-    const {
-      workflowId,
-      subscriberId,
-      templateData,
-      overrides,
-      userSegment = 'patient',
-      templateVariant = 'default',
-      locale = 'en',
-    } = options;
-
-    if (!novu) {
-      throw new Error('Novu client not initialized. Cannot send email.');
-    }
-
-    const result = await novu.trigger({
-      workflowId,
-      to: { subscriberId },
-      payload: {
-        ...templateData,
-        // Add template selection context to payload
-        _templateContext: {
-          userSegment,
-          templateVariant,
-          locale,
-        },
-      },
-      overrides: overrides ? { email: overrides } : undefined,
-    });
-
-    console.log('Enhanced Novu email triggered successfully for workflow:', workflowId, {
-      userSegment,
-      templateVariant,
-      locale,
-    });
-
-    return result;
-  } catch (error) {
-    console.error('Failed to send enhanced Novu email:', error);
-    throw error;
-  }
-}
-
-/**
- * Send an email using Novu workflow + Resend service
- * This combines Novu's workflow management with your existing Resend email templates
- */
-export async function sendNovuEmail(options: NovuEmailOptions) {
-  try {
-    const { workflowId, subscriberId, templateData, overrides } = options;
-
-    if (!novu) {
-      throw new Error('Novu client not initialized. Cannot send email.');
-    }
-
-    const result = await novu.trigger({
-      workflowId,
-      to: { subscriberId },
-      payload: templateData,
-      overrides: overrides ? { email: overrides } : undefined,
-    });
-
-    console.log('Novu email triggered successfully for workflow:', workflowId);
-
-    return result;
-  } catch (error) {
-    console.error('Failed to send Novu email:', error);
-    throw error;
-  }
-}
-
-export async function sendNovuEmailWithCustomTemplate(
-  workflowId: string,
-  subscriberId: string,
-  templateData: Record<string, unknown>,
-  customTemplate: () => string,
-) {
-  try {
-    const emailContent = customTemplate();
-
-    if (!novu) {
-      throw new Error('Novu client not initialized. Cannot send email.');
-    }
-
-    const result = await novu.trigger({
-      workflowId,
-      to: { subscriberId },
-      payload: {
-        ...templateData,
-        customEmailContent: emailContent,
-      },
-    });
-
-    console.log('Custom template email sent via Novu for workflow:', workflowId);
-    return result;
-  } catch (error) {
-    console.error('Failed to send custom template email:', error);
-    throw error;
-  }
-}
-
-/**
- * Direct email sending using Resend (bypassing Novu for immediate emails)
- * Use this for critical emails that need to be sent immediately
- */
-export async function sendDirectResendEmail(options: ResendEmailOptions) {
-  const { to, templateType, templateData } = options;
-
-  try {
-    let emailContent: EmailGenerationResult;
-
-    switch (templateType) {
-      case 'appointment-confirmation':
-        emailContent = await generateAppointmentConfirmationEmail(templateData);
-        break;
-      case 'payment-success':
-        emailContent = await generatePaymentSuccessEmail(templateData);
-        break;
-      case 'expert-welcome':
-        emailContent = await generateExpertWelcomeEmail(templateData);
-        break;
-      case 'expert-payout-notification':
-        emailContent = await generateExpertPayoutNotificationEmail(templateData);
-        break;
-      default:
-        throw new Error(`Unknown template type: ${templateType}`);
-    }
-
-    const result = await sendEmail({
-      to,
-      subject: emailContent.subject,
-      html: emailContent.html,
-      text: emailContent.text,
-    });
-
-    console.log('Email sent successfully via Resend:', result);
-    return result;
-  } catch (error) {
-    console.error('Failed to send email via Resend:', error);
-    throw error;
-  }
-}
-
-async function generateAppointmentConfirmationEmail(
-  data: Record<string, unknown>,
-): Promise<EmailGenerationResult> {
-  const { html: appointmentHtml } = await generateAppointmentEmail(
-    data as Parameters<typeof generateAppointmentEmail>[0],
-  );
-  const subject = 'Appointment Confirmation - Eleva.care';
-  const htmlTagRegex = /<[^>]*>/g;
-  const text = appointmentHtml.replace(htmlTagRegex, '');
-
-  return { html: appointmentHtml, text, subject };
-}
-
-async function generatePaymentSuccessEmail(
-  data: Record<string, unknown>,
-): Promise<EmailGenerationResult> {
-  const subject = 'Payment Successful - Eleva.care';
-  const html = `
-    <h1>Payment Confirmation</h1>
-    <p>Dear ${data.customerName || 'Customer'},</p>
-    <p>Your payment of ${data.amount || 'N/A'} has been successfully processed.</p>
-    <p>Thank you for choosing Eleva.care!</p>
-    <p>Best regards,<br>The Eleva.care Team</p>
-  `;
-  const htmlTagRegex = /<[^>]*>/g;
-  const text = html.replace(htmlTagRegex, '');
-
-  return { html, text, subject };
-}
-
-async function generateExpertWelcomeEmail(
-  data: Record<string, unknown>,
-): Promise<EmailGenerationResult> {
-  const subject = 'Welcome to Eleva.care - Expert Onboarding';
-  const html = `
-    <h1>Welcome to Eleva.care!</h1>
-    <p>Dear ${data.expertName || 'Expert'},</p>
-    <p>Welcome to the Eleva.care platform. We're excited to have you join our community of experts.</p>
-    <p>Your next steps:</p>
-    <ul>
-      <li>Complete your profile setup</li>
-      <li>Set your availability</li>
-      <li>Start helping clients</li>
-    </ul>
-    <p>Best regards,<br>The Eleva.care Team</p>
-  `;
-  const htmlTagRegex = /<[^>]*>/g;
-  const text = html.replace(htmlTagRegex, '');
-
-  return { html, text, subject };
-}
-
-async function generateExpertPayoutNotificationEmail(
-  data: Record<string, unknown>,
-): Promise<EmailGenerationResult> {
-  const html = await render(
-    React.createElement(
-      ExpertPayoutNotificationTemplate,
-      data as Parameters<typeof ExpertPayoutNotificationTemplate>[0],
-    ),
-  );
-
-  const expertName = (data.expertName as string) || 'Expert';
-  const amount = (data.payoutAmount as string) || '0.00';
-  const currency = (data.currency as string) || 'EUR';
-  const clientName = (data.clientName as string) || 'Client';
-
-  return {
-    subject: `💰 Payout sent: ${currency} ${amount} for your appointment with ${clientName}`,
-    html,
-    text: `Hello ${expertName}! Your earnings of ${currency} ${amount} from your appointment with ${clientName} have been sent to your bank account. Expected arrival: 1-2 business days.`,
-  };
-}
-
-/**
- * Utility function to get subscriber info for emails
- */
-export async function getSubscriberForEmail(clerkUserId: string) {
-  try {
-    // You can enhance this to get subscriber data from your database
-    return {
-      subscriberId: clerkUserId,
-      // Add other subscriber fields as needed
-    };
-  } catch (error) {
-    console.error('Failed to get subscriber for email:', error);
-    return null;
-  }
-}
-
-// `triggerNovuWorkflow` was previously exported here with a `to: string`
-// signature that conflicted with the canonical version in
-// `lib/integrations/novu/utils.ts` (`to: subscriber`). The package barrel
-// re-exports the utils version so this duplicate had zero production
-// callers but lived as a footgun for anyone importing from this file
-// directly. Removed in the 2026-04 audit. Use `triggerNovuWorkflow` from
-// `@/lib/integrations/novu` (or `@/lib/integrations/novu/utils`) instead.
-
-/**
  * Enhanced email rendering service for existing React Email templates
- * Integrates with Novu workflows while preserving existing beautiful templates
+ * Used by the email workflows (config/email-workflows.ts)
  * ELEVA-31: Now supports dynamic template selection based on user segment and variants
  */
 export class ElevaEmailService {
@@ -2133,7 +1811,7 @@ export class ElevaEmailService {
   /**
    * Render the system-health-alert email used by the `system-health` Novu
    * workflow (admin-facing). Replaces the inline HTML body in
-   * `config/novu.ts`.
+   * `config/email-workflows.ts`.
    */
   async renderSystemHealthAlert(data: {
     status: 'healthy' | 'unhealthy';

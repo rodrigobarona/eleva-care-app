@@ -8,7 +8,7 @@ import {
   generateNotificationEmail,
   generateWelcomeEmail,
   sendEmail,
-} from '@/lib/integrations/novu/email';
+} from '@/lib/integrations/email/email';
 import { NextRequest, NextResponse } from 'next/server';
 
 /**

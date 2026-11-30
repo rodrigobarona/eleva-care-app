@@ -6,7 +6,7 @@ import {
   sendHeartbeatFailure,
   sendHeartbeatSuccess,
 } from '@/lib/integrations/betterstack/heartbeat';
-import { triggerWorkflow } from '@/lib/integrations/novu';
+import { triggerWorkflow } from '@/lib/integrations/email';
 import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
 import { extractLocaleFromPaymentIntent } from '@/lib/utils/locale';
 import { format } from 'date-fns';

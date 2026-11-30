@@ -1,15 +1,23 @@
-import { ENV_CONFIG } from '@/config/env';
-import { Novu } from '@novu/api';
-import { SubscriberPayloadDto } from '@novu/api/models/components/subscriberpayloaddto';
-
-// Initialize Novu client with proper error handling
-let novu: Novu | null = null;
-let initializationError: string | null = null;
+import { ADMIN_SUBSCRIBER_ID, sendWorkflowEmail } from './send';
 
 /**
- * Options for triggering a Novu workflow
- * Modern interface following latest documentation patterns
+ * Notification triggers. These used to go through Novu Cloud; they now run the
+ * workflow locally and send the email with Resend (see ./send.ts). The
+ * function names and options are kept so callers didn't have to change.
  */
+
+/** A recipient: an email, or an id we can resolve to one (see resolveRecipientEmail). */
+export type SubscriberPayloadDto = {
+  subscriberId: string;
+  email?: string;
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
+  avatar?: string;
+  locale?: string;
+  data?: Record<string, unknown>;
+};
+
 export interface TriggerWorkflowOptions {
   workflowId: string;
   to: {
@@ -35,434 +43,59 @@ export interface TriggerWorkflowOptions {
     data?: Record<string, string | number | boolean>;
   };
   /**
-   * Unique transaction ID for idempotency
-   * If provided, Novu will deduplicate triggers with the same transactionId
-   * Use this to prevent duplicate emails from webhook retries
+   * Idempotency key: the same id for the same workflow is sent at most once
+   * within 24 hours (webhook retries, overlapping cron runs).
    */
   transactionId?: string;
 }
 
-try {
-  console.log('[Novu Utils] Initializing client...');
-  console.log('[Novu Utils] Environment check:', {
-    hasSecretKey: !!ENV_CONFIG.NOVU_SECRET_KEY,
-    hasAppId: !!ENV_CONFIG.NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER,
-    baseUrl: ENV_CONFIG.NOVU_BASE_URL || 'default',
-    keyPrefix: ENV_CONFIG.NOVU_SECRET_KEY
-      ? ENV_CONFIG.NOVU_SECRET_KEY.substring(0, 8) + '...'
-      : 'none',
-  });
-
-  if (ENV_CONFIG.NOVU_SECRET_KEY) {
-    novu = new Novu({
-      secretKey: ENV_CONFIG.NOVU_SECRET_KEY,
-      ...(ENV_CONFIG.NOVU_BASE_URL && { serverURL: ENV_CONFIG.NOVU_BASE_URL }),
-    });
-    console.log('[Novu Utils] ✅ Client initialized successfully');
-  } else if (ENV_CONFIG.NOVU_API_KEY) {
-    // Legacy fallback
-    novu = new Novu({
-      secretKey: ENV_CONFIG.NOVU_API_KEY,
-      ...(ENV_CONFIG.NOVU_BASE_URL && { serverURL: ENV_CONFIG.NOVU_BASE_URL }),
-    });
-    console.log('[Novu Utils] ✅ Client initialized with legacy API key');
-  } else {
-    initializationError = 'Missing NOVU_SECRET_KEY or NOVU_API_KEY environment variable';
-    console.error(`[Novu Utils] ❌ ${initializationError}`);
-  }
-} catch (error) {
-  initializationError = `Initialization failed: ${error}`;
-  console.error('[Novu Utils] ❌ Failed to initialize:', error);
-}
+/** The admin alert recipient id (ADMIN_ALERT_EMAIL / SUPPORT_EMAIL). */
+export { ADMIN_SUBSCRIBER_ID };
 
 /**
- * Trigger a Novu workflow with subscriber and payload data
- * @param workflowId - The Novu workflow identifier
- * @param subscriber - Subscriber data for the notification target
- * @param payload - Custom payload data for the workflow
- * @returns Promise with success/error response
- *
- * @example
- * ```typescript
- * const result = await triggerNovuWorkflow(
- *   'welcome-email',
- *   { subscriberId: 'user_123', email: 'user@example.com', firstName: 'John' },
- *   { welcomeMessage: 'Hello!' }
- * );
- * if (result.success) console.log('Workflow triggered');
- * ```
+ * Sends a workflow email. Returns `{ success, error }`.
  */
 export async function triggerNovuWorkflow(
   workflowId: string,
   subscriber: SubscriberPayloadDto,
   payload: object,
+  transactionId?: string,
 ) {
-  if (!novu) {
-    const errorMsg = `[Novu Utils] Cannot trigger workflow ${workflowId}: ${initializationError || 'client not initialized'}`;
-    console.error(errorMsg);
-    console.error(
-      '[Novu Utils] 🔧 Check environment variables: NOVU_SECRET_KEY, NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER',
-    );
-    return { success: false, error: initializationError || 'Client not initialized' };
-  }
-
-  try {
-    console.log('[Novu Utils] 🔔 Triggering workflow:', {
-      workflowId,
-      subscriberId: subscriber.subscriberId,
-      payload: Object.keys(payload),
-    });
-
-    await novu.trigger({
-      workflowId,
-      to: subscriber,
-      payload,
-    });
-
-    console.log('[Novu Utils] ✅ Successfully triggered workflow:', workflowId);
-    return { success: true };
-  } catch (error) {
-    console.error('[Novu Utils] ❌ Failed to trigger workflow:', {
-      workflowId,
-      error: error instanceof Error ? error.message : 'Unknown error',
-      fullError: error,
-    });
-
-    // Provide specific error guidance
-    if (error && typeof error === 'object' && 'statusCode' in error) {
-      const errorWithStatus = error as { statusCode: number };
-      if (errorWithStatus.statusCode === 401) {
-        console.error(
-          '[Novu Utils] 🔑 Authentication error - check NOVU_SECRET_KEY environment variable',
-        );
-      }
-    }
-
-    return { success: false, error };
-  }
+  const result = await sendWorkflowEmail({
+    workflowId,
+    to: subscriber,
+    payload: payload as Record<string, unknown>,
+    idempotencyKey: transactionId,
+  });
+  return result.ok ? { success: true } : { success: false, error: result.error };
 }
 
 /**
- * Trigger a Novu workflow using the latest API
- * This is the primary function for triggering workflows throughout the app.
- * Following @novu/api best practices from documentation
- *
- * @param options - Workflow trigger options including subscriber and payload
- * @returns Result object or null if failed
- *
- * @example
- * ```typescript
- * const result = await triggerWorkflow({
- *   workflowId: 'booking-confirmation',
- *   to: { subscriberId: 'user_123', email: 'user@example.com' },
- *   payload: { appointmentDate: '2024-01-15', expertName: 'Dr. Smith' },
- * });
- * ```
+ * Sends a workflow email. Returns the result, or null when it wasn't sent
+ * (the reason is logged and reported to Sentry).
  */
 export async function triggerWorkflow(options: TriggerWorkflowOptions) {
-  if (!novu) {
-    const errorMsg = `[Novu Utils] Cannot trigger workflow ${options.workflowId}: ${initializationError || 'client not initialized'}`;
-    console.error(errorMsg);
-    console.error(
-      '[Novu Utils] 🔧 Check environment variables: NOVU_SECRET_KEY, NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER',
-    );
-    return null;
-  }
-
-  try {
-    console.log(`[Novu Utils] Triggering workflow: ${options.workflowId}`, {
-      subscriberId: options.to.subscriberId,
-      hasPayload: !!options.payload,
-      payloadKeys: options.payload ? Object.keys(options.payload) : [],
-      transactionId: options.transactionId,
-    });
-
-    const result = await novu.trigger({
-      workflowId: options.workflowId,
-      to: options.to,
-      payload: options.payload || {},
-      overrides: options.overrides,
-      actor: options.actor,
-      // Idempotency: If transactionId is provided, Novu will deduplicate
-      ...(options.transactionId && { transactionId: options.transactionId }),
-    });
-
-    console.log(`[Novu Utils] ✅ Successfully triggered workflow: ${options.workflowId}`);
-    return result;
-  } catch (error) {
-    console.error(`[Novu Utils] ❌ Failed to trigger workflow ${options.workflowId}:`, error);
-
-    // Provide specific error guidance
-    if (error && typeof error === 'object' && 'statusCode' in error) {
-      const errorWithStatus = error as { statusCode: number };
-      if (errorWithStatus.statusCode === 401) {
-        console.error(
-          '[Novu Utils] 🔑 Authentication error - check NOVU_SECRET_KEY environment variable',
-        );
-      }
-    }
-
-    return null;
-  }
-}
-
-/**
- * Create or update a subscriber using modern API
- * Synchronizes user profile data with Novu following best practices
- *
- * @param subscriber - Subscriber data to create or update
- * @returns Result object or null if failed
- *
- * @example
- * ```typescript
- * await updateSubscriber({
- *   subscriberId: 'user_123',
- *   email: 'user@example.com',
- *   firstName: 'John',
- *   lastName: 'Doe',
- * });
- * ```
- */
-export async function updateSubscriber(subscriber: TriggerWorkflowOptions['to']) {
-  // Check for either NOVU_SECRET_KEY or legacy NOVU_API_KEY
-  const hasValidKey = ENV_CONFIG.NOVU_SECRET_KEY || ENV_CONFIG.NOVU_API_KEY;
-  if (!novu || !hasValidKey) {
-    console.warn(
-      '[Novu Utils] Cannot update subscriber: client not initialized or missing NOVU_SECRET_KEY/NOVU_API_KEY',
-    );
-    return null;
-  }
-
-  try {
-    const result = await novu.subscribers.create({
-      subscriberId: subscriber.subscriberId,
-      firstName: subscriber.firstName,
-      lastName: subscriber.lastName,
-      email: subscriber.email,
-      phone: subscriber.phone,
-      avatar: subscriber.avatar,
-      data: subscriber.data,
-    });
-
-    console.log(`[Novu Utils] Subscriber updated: ${subscriber.subscriberId}`);
-    return result;
-  } catch (error) {
-    console.error('[Novu Utils] Error updating subscriber:', error);
-    return null;
-  }
-}
-
-/**
- * Get Novu client status and configuration for diagnostics
- *
- * @returns Object containing initialization status and configuration details
- *
- * @example
- * ```typescript
- * const status = getNovuStatus();
- * if (!status.initialized) {
- *   console.error('Novu not initialized:', status.initializationError);
- * }
- * ```
- */
-export function getNovuStatus() {
-  return {
-    initialized: !!novu,
-    initializationError,
-    config: {
-      hasSecretKey: !!ENV_CONFIG.NOVU_SECRET_KEY,
-      hasApiKey: !!ENV_CONFIG.NOVU_API_KEY,
-      hasAppId: !!ENV_CONFIG.NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER,
-      baseUrl: ENV_CONFIG.NOVU_BASE_URL,
-      socketUrl: ENV_CONFIG.NOVU_SOCKET_URL,
-      adminSubscriberId: ENV_CONFIG.NOVU_ADMIN_SUBSCRIBER_ID,
-      keyPrefix: ENV_CONFIG.NOVU_SECRET_KEY
-        ? ENV_CONFIG.NOVU_SECRET_KEY.substring(0, 8) + '...'
-        : 'none',
-    },
-  };
-}
-
-/**
- * Comprehensive Novu health monitoring and diagnostics
- * Use this function to diagnose Novu configuration issues
- *
- * @returns Diagnostics object with client status, workflows, errors, and recommendations
- *
- * @example
- * ```typescript
- * const diagnostics = await runNovuDiagnostics();
- * if (!diagnostics.summary.healthy) {
- *   console.error('Issues found:', diagnostics.errors);
- * }
- * ```
- */
-export async function runNovuDiagnostics() {
-  console.log('\n🔍 Starting Novu Comprehensive Diagnostics...\n');
-
-  const diagnostics = {
-    client: getNovuStatus(),
-    workflows: [] as Array<{ id: string; status: string; timestamp: string }>,
-    errors: [] as string[],
-    recommendations: [] as string[],
-    summary: {
-      healthy: true,
-      criticalErrors: 0,
-      warnings: 0,
-    },
-  };
-
-  // 1. Test client initialization
-  console.log('1️⃣ Testing Client Initialization');
-  if (!diagnostics.client.initialized) {
-    diagnostics.errors.push(`Client not initialized: ${diagnostics.client.initializationError}`);
-    diagnostics.recommendations.push('Check NOVU_SECRET_KEY environment variable');
-    diagnostics.summary.criticalErrors++;
-  } else {
-    console.log('   ✅ Client initialized successfully');
-  }
-
-  // 2. Test workflow trigger capability
-  console.log('\n2️⃣ Testing Workflow Trigger Capability');
-  const testWorkflowId = 'system-health';
-  const testSubscriber = {
-    subscriberId: ENV_CONFIG.NOVU_ADMIN_SUBSCRIBER_ID || 'test-admin',
-    email: 'admin@eleva.care',
-    firstName: 'System',
-    lastName: 'Admin',
-  };
-
-  try {
-    const testPayload = {
-      eventType: 'health-check-diagnostics',
-      status: 'healthy',
-      timestamp: new Date().toISOString(),
-      environment: ENV_CONFIG.NODE_ENV,
-      memory: {
-        used: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
-        total: Math.round(process.memoryUsage().heapTotal / 1024 / 1024),
-        percentage: Math.round(
-          (process.memoryUsage().heapUsed / process.memoryUsage().heapTotal) * 100,
-        ),
-      },
-    };
-
-    const result = await triggerWorkflow({
-      workflowId: testWorkflowId,
-      to: testSubscriber,
-      payload: testPayload,
-    });
-
-    if (result) {
-      console.log('   ✅ Test workflow trigger succeeded');
-      diagnostics.workflows.push({
-        id: testWorkflowId,
-        status: 'success',
-        timestamp: new Date().toISOString(),
-      });
-    } else {
-      console.log('   ❌ Test workflow trigger failed');
-      diagnostics.errors.push('Test workflow trigger returned null');
-      diagnostics.summary.criticalErrors++;
-    }
-  } catch (error) {
-    console.log('   ❌ Test workflow trigger threw error:', error);
-    diagnostics.errors.push(`Test workflow error: ${error}`);
-    diagnostics.summary.criticalErrors++;
-  }
-
-  // 3. Environment variable validation
-  console.log('\n3️⃣ Environment Variable Validation');
-  const envChecks = [
-    { name: 'NOVU_SECRET_KEY', value: !!ENV_CONFIG.NOVU_SECRET_KEY, critical: true },
-    {
-      name: 'NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER',
-      value: !!ENV_CONFIG.NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER,
-      critical: true,
-    },
-    { name: 'NOVU_BASE_URL', value: !!ENV_CONFIG.NOVU_BASE_URL, critical: false },
-    {
-      name: 'NOVU_ADMIN_SUBSCRIBER_ID',
-      value: !!ENV_CONFIG.NOVU_ADMIN_SUBSCRIBER_ID,
-      critical: false,
-    },
-  ];
-
-  envChecks.forEach((check) => {
-    if (check.value) {
-      console.log(`   ✅ ${check.name} is set`);
-    } else {
-      console.log(`   ${check.critical ? '❌' : '⚠️'} ${check.name} is missing`);
-      if (check.critical) {
-        diagnostics.errors.push(`Missing critical environment variable: ${check.name}`);
-        diagnostics.summary.criticalErrors++;
-      } else {
-        diagnostics.recommendations.push(`Consider setting ${check.name} for better functionality`);
-        diagnostics.summary.warnings++;
-      }
-    }
+  const result = await sendWorkflowEmail({
+    workflowId: options.workflowId,
+    to: options.to,
+    payload: options.payload,
+    idempotencyKey: options.transactionId,
+    subjectOverride: options.overrides?.email?.subject,
   });
-
-  // 4. Bridge endpoint check (opt-in, requires running application)
-  console.log('\n4️⃣ Bridge Endpoint Check');
-  const skipBridgeCheck = process.env.SKIP_NOVU_BRIDGE_CHECK === 'true';
-
-  if (skipBridgeCheck) {
-    console.log('   ⚠️ Bridge check skipped (SKIP_NOVU_BRIDGE_CHECK=true)');
-    diagnostics.recommendations.push(
-      'Bridge endpoint check was skipped. Run with SKIP_NOVU_BRIDGE_CHECK=false to verify the /api/novu endpoint.',
-    );
-    diagnostics.summary.warnings++;
-  } else {
-    try {
-      const baseUrl = ENV_CONFIG.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-      const bridgeUrl = `${baseUrl}/api/novu`;
-
-      const bridgeResponse = await fetch(bridgeUrl, {
-        method: 'GET',
-        signal: AbortSignal.timeout(5000),
-      });
-
-      if (bridgeResponse.ok) {
-        console.log('   ✅ Bridge endpoint is accessible');
-      } else {
-        console.log(`   ⚠️ Bridge endpoint returned ${bridgeResponse.status}`);
-        diagnostics.recommendations.push('Check /api/novu bridge endpoint configuration');
-        diagnostics.summary.warnings++;
-      }
-    } catch (error) {
-      console.log('   ⚠️ Bridge endpoint check failed:', error);
-      diagnostics.recommendations.push(
-        'Bridge endpoint check failed. Ensure the application is running before running diagnostics, or set SKIP_NOVU_BRIDGE_CHECK=true to skip this check.',
-      );
-      diagnostics.summary.warnings++;
-    }
-  }
-
-  // 5. Summary and recommendations
-  console.log('\n📊 Diagnostics Summary');
-  console.log(
-    `   Status: ${diagnostics.summary.criticalErrors === 0 ? '✅ Healthy' : '❌ Issues Found'}`,
-  );
-  console.log(`   Critical Errors: ${diagnostics.summary.criticalErrors}`);
-  console.log(`   Warnings: ${diagnostics.summary.warnings}`);
-
-  if (diagnostics.errors.length > 0) {
-    console.log('\n🚨 Critical Issues:');
-    diagnostics.errors.forEach((err) => console.log(`   • ${err}`));
-  }
-
-  if (diagnostics.recommendations.length > 0) {
-    console.log('\n💡 Recommendations:');
-    diagnostics.recommendations.forEach((rec) => console.log(`   • ${rec}`));
-  }
-
-  diagnostics.summary.healthy = diagnostics.summary.criticalErrors === 0;
-  return diagnostics;
+  return result.ok ? result : null;
 }
 
-// Export client for advanced usage if needed
-export { novu };
+/** Email delivery configuration, for health checks and diagnostics. */
+export function getEmailStatus() {
+  const hasApiKey = Boolean(process.env.RESEND_API_KEY);
+  const hasFromAddress = Boolean(process.env.RESEND_EMAIL_BOOKINGS_FROM);
+  const hasAdminAddress = Boolean(process.env.ADMIN_ALERT_EMAIL || process.env.SUPPORT_EMAIL);
+  return {
+    provider: 'resend' as const,
+    initialized: hasApiKey && hasFromAddress,
+    config: { hasApiKey, hasFromAddress, hasAdminAddress },
+  };
+}
 
 interface ClerkUser {
   id: string;
@@ -480,7 +113,7 @@ interface ClerkUser {
 /**
  * Build subscriber data from Clerk user data
  * @param user - Clerk user object from webhook
- * @returns Formatted subscriber data for Novu
+ * @returns Formatted recipient data
  *
  * @example
  * ```typescript
@@ -523,7 +156,7 @@ interface StripeCustomer {
 /**
  * Build subscriber data from Stripe customer data
  * @param customer - Stripe customer object
- * @returns Formatted subscriber data for Novu
+ * @returns Formatted recipient data
  *
  * @example
  * ```typescript

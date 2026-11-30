@@ -61,13 +61,6 @@ export const ENV_CONFIG = {
   NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL || '',
 
   // Novu Configuration
-  NOVU_API_KEY: process.env.NOVU_API_KEY || '',
-  NOVU_SECRET_KEY: process.env.NOVU_SECRET_KEY || '',
-  NOVU_BASE_URL: process.env.NOVU_BASE_URL || 'https://eu.api.novu.co',
-  NOVU_SOCKET_URL: process.env.NOVU_SOCKET_URL || 'wss://eu.socket.novu.co',
-  NOVU_ADMIN_SUBSCRIBER_ID: process.env.NOVU_ADMIN_SUBSCRIBER_ID || 'admin',
-  NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER:
-    process.env.NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER || '',
 
   // Posthog Configuration
   NEXT_PUBLIC_POSTHOG_KEY: process.env.NEXT_PUBLIC_POSTHOG_KEY || '',
@@ -254,29 +247,6 @@ export const ENV_VALIDATORS = {
   },
 
   /**
-   * Validate Novu environment variables
-   */
-  novu(): EnvValidationResult {
-    const missingVars: string[] = [];
-
-    // Check for either NOVU_API_KEY or NOVU_SECRET_KEY (legacy compatibility)
-    if (!ENV_CONFIG.NOVU_API_KEY && !ENV_CONFIG.NOVU_SECRET_KEY) {
-      missingVars.push('NOVU_API_KEY or NOVU_SECRET_KEY');
-    }
-    if (!ENV_CONFIG.NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER)
-      missingVars.push('NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER');
-
-    return {
-      isValid: missingVars.length === 0,
-      message:
-        missingVars.length > 0
-          ? `Missing Novu environment variables: ${missingVars.join(', ')}`
-          : 'Novu configuration is valid',
-      missingVars,
-    };
-  },
-
-  /**
    * Validate BetterStack Status Page environment variables
    */
   betterstackStatus(): EnvValidationResult {
@@ -426,9 +396,6 @@ export const ENV_HELPERS = {
       redisMode: ENV_CONFIG.UPSTASH_REDIS_REST_URL ? 'unified' : 'in-memory',
       hasQStash: Boolean(ENV_CONFIG.QSTASH_TOKEN),
       hasEmail: Boolean(ENV_CONFIG.RESEND_API_KEY),
-      hasNovu: Boolean(
-        ENV_CONFIG.NOVU_SECRET_KEY || ENV_CONFIG.NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER,
-      ),
       hasPostHog: posthogValidation.isValid,
       hasPostHogAPI: Boolean(ENV_CONFIG.POSTHOG_API_KEY && ENV_CONFIG.POSTHOG_PROJECT_ID),
       baseUrl: this.getBaseUrl(),

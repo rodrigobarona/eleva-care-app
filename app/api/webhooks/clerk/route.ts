@@ -13,7 +13,7 @@ import {
   type ClerkEventData,
   getWorkflowFromClerkEvent,
   triggerNovuWorkflow,
-} from '@/lib/integrations/novu/utils';
+} from '@/lib/integrations/email/trigger';
 import { updateSetupStepForUser } from '@/server/expert-setup-steps';
 import { clerkClient, UserJSON, WebhookEvent } from '@clerk/nextjs/server';
 import { verifyWebhook } from '@clerk/nextjs/webhooks';

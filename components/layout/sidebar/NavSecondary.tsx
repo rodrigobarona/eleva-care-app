@@ -1,7 +1,6 @@
 'use client';
 
 import type * as React from 'react';
-import { EnhancedNotificationBell } from '@/components/integrations/novu/SecureNovuInbox';
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -27,16 +26,12 @@ export function NavSecondary({ items, ...props }: NavSecondaryProps) {
         <SidebarMenu>
           {items.map((item) => (
             <SidebarMenuItem key={item.title}>
-              {item.title === 'Notifications' ? (
-                <EnhancedNotificationBell showDropdown={true} />
-              ) : (
-                <SidebarMenuButton asChild size="sm">
-                  <Link href={item.url} prefetch>
-                    <item.icon className="size-4" />
-                    <span>{item.title}</span>
-                  </Link>
-                </SidebarMenuButton>
-              )}
+              <SidebarMenuButton asChild size="sm">
+                <Link href={item.url} prefetch>
+                  <item.icon className="size-4" />
+                  <span>{item.title}</span>
+                </Link>
+              </SidebarMenuButton>
             </SidebarMenuItem>
           ))}
         </SidebarMenu>

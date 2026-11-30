@@ -20,7 +20,6 @@
  * - upstash-qstash
  * - resend
  * - posthog
- * - novu
  */
 import { getAvailableServices, getServiceHealthCheck } from '@/lib/utils/server/service-health';
 import { NextRequest, NextResponse } from 'next/server';

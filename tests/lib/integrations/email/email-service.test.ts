@@ -2,7 +2,7 @@ import {
   ElevaEmailService,
   getPropAdapter,
   templateSelectionService,
-} from '@/lib/integrations/novu/email-service';
+} from '@/lib/integrations/email/email-service';
 import { beforeAll, beforeEach, describe, expect, test } from '@jest/globals';
 
 /**
@@ -32,11 +32,6 @@ import { beforeAll, beforeEach, describe, expect, test } from '@jest/globals';
 // dynamic imports that need --experimental-vm-modules.
 
 // Mock the Novu client so the module loads without real credentials.
-jest.mock('@novu/api', () => ({
-  Novu: jest.fn().mockImplementation(() => ({
-    trigger: jest.fn().mockResolvedValue({ ok: true }),
-  })),
-}));
 
 // React Email's `render` uses dynamic imports that don't run cleanly under
 // Jest's default config (would require --experimental-vm-modules). For these
@@ -886,8 +881,8 @@ describe('normalizeLocale', () => {
   // `email-service.ts` and `email.ts` so regional tags from Stripe / Clerk
   // / Accept-Language headers don't silently fall back to English on the
   // template's strict `.includes(['en','pt','es'])` check.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { normalizeLocale } =
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     require('@/emails/utils/i18n') as typeof import('@/emails/utils/i18n');
 
   test('collapses regional tags onto the supported template locales', () => {

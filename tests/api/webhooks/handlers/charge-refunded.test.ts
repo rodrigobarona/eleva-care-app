@@ -29,9 +29,9 @@ jest.mock('@/lib/integrations/stripe', () => ({
   },
   withRetry: jest.fn(),
 }));
-jest.mock('@/lib/integrations/novu/email-service');
+jest.mock('@/lib/integrations/email/email-service');
 jest.mock('@/lib/notifications/core', () => ({ createUserNotification: jest.fn() }));
-jest.mock('@/lib/integrations/novu/utils');
+jest.mock('@/lib/integrations/email/trigger');
 
 const findPack = db.query.PackPurchaseTable.findFirst as unknown as jest.Mock;
 const findTransfer = db.query.PaymentTransferTable.findFirst as unknown as jest.Mock;

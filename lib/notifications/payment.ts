@@ -1,5 +1,5 @@
 import { NOTIFICATION_TYPE_ACCOUNT_UPDATE } from '@/lib/constants/notifications';
-import { sendNovuEmailEnhanced } from '@/lib/integrations/novu/email-service';
+import { sendWorkflowEmail } from '@/lib/integrations/email/send';
 import { formatCurrency } from '@/lib/utils/formatters';
 
 import { createUserNotification } from './core';
@@ -120,7 +120,7 @@ export async function createPayoutCompletedNotification({
       },
     });
 
-    // Send beautiful email notification via Novu (NEW!)
+    // Payout email (Resend)
     if (expertEmail) {
       try {
         // Calculate expected arrival date (1-2 business days)
@@ -133,11 +133,12 @@ export async function createPayoutCompletedNotification({
           day: 'numeric',
         });
 
-        await sendNovuEmailEnhanced({
+        const sent = await sendWorkflowEmail({
           workflowId: 'expert-payout-notification',
-          subscriberId: userId,
-          templateType: 'expert-payout-notification',
-          templateData: {
+          to: { subscriberId: userId, email: expertEmail },
+          idempotencyKey: payoutId ? `payout-sent-${payoutId}-${userId}` : undefined,
+          subjectOverride: `💰 Payout sent: ${currency} ${(amount / 100).toFixed(2)} for your appointment with ${clientName || 'client'}`,
+          payload: {
             expertName: expertName || 'Expert',
             payoutAmount: (amount / 100).toFixed(2), // Convert from cents to currency units
             currency,
@@ -152,16 +153,8 @@ export async function createPayoutCompletedNotification({
             supportUrl: `${process.env.NEXT_PUBLIC_APP_URL}/support`,
             locale: 'en',
           },
-          userSegment: 'expert',
-          templateVariant: 'default',
-          locale: 'en',
-          overrides: {
-            email: {
-              to: expertEmail,
-              subject: `💰 Payout sent: ${currency} ${(amount / 100).toFixed(2)} for your appointment with ${clientName || 'client'}`,
-            },
-          },
         });
+        if (!sent.ok) throw new Error(sent.error);
 
         console.log(`✉️ Payout email notification sent to ${expertEmail} for expert ${userId}`);
       } catch (emailError) {

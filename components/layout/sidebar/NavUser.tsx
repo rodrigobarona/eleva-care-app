@@ -156,7 +156,7 @@ export function NavUser({ initialUser }: { initialUser?: SidebarUser }) {
               <DropdownMenuItem asChild>
                 <Link href="/account/notifications">
                   <Bell className="mr-2 h-4 w-4" />
-                  <span>My Notifications</span>
+                  <span>Notification settings</span>
                 </Link>
               </DropdownMenuItem>
               <RequireRole roles={['superadmin']}>

@@ -3,7 +3,7 @@ import {
   handlePaidVoucherWithoutBooking,
 } from '@/app/api/webhooks/stripe/handlers/payment';
 import { db } from '@/drizzle/db';
-import { elevaEmailService } from '@/lib/integrations/novu/email-service';
+import { elevaEmailService } from '@/lib/integrations/email/email-service';
 import { findFullRefund, refundUnfulfilledBooking } from '@/lib/payments/refunds';
 import type Stripe from 'stripe';
 
@@ -23,8 +23,8 @@ jest.mock('@/drizzle/db', () => ({
   },
 }));
 jest.mock('@/lib/integrations/stripe', () => ({ stripe: {}, withRetry: jest.fn() }));
-jest.mock('@/lib/integrations/novu/email-service');
-jest.mock('@/lib/integrations/novu/utils');
+jest.mock('@/lib/integrations/email/email-service');
+jest.mock('@/lib/integrations/email/trigger');
 
 const refund = refundUnfulfilledBooking as unknown as jest.Mock;
 const fullRefund = findFullRefund as unknown as jest.Mock;

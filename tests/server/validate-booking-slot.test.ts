@@ -14,7 +14,7 @@ jest.mock('@/drizzle/db', () => ({
 jest.mock('@/lib/utils/server/scheduling', () => ({ getValidTimesFromSchedule: jest.fn() }));
 jest.mock('@/lib/utils/server/calendar-conflicts', () => ({ hasTimedCalendarConflict: jest.fn() }));
 jest.mock('@/lib/utils/server/audit', () => ({ logAuditEvent: jest.fn() }));
-jest.mock('@/lib/integrations/novu', () => ({ triggerWorkflow: jest.fn() }));
+jest.mock('@/lib/integrations/email', () => ({ triggerWorkflow: jest.fn() }));
 const mockGetCalendarEventTimes = jest.fn();
 jest.mock('@/server/googleCalendar', () => ({
   __esModule: true,

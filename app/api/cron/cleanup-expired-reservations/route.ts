@@ -44,7 +44,7 @@ import {
   sendHeartbeatFailure,
   sendHeartbeatSuccess,
 } from '@/lib/integrations/betterstack/heartbeat';
-import { triggerWorkflow } from '@/lib/integrations/novu';
+import { triggerWorkflow } from '@/lib/integrations/email';
 import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
 import { format, toZonedTime } from 'date-fns-tz';
 import { and, eq, lt, or, sql } from 'drizzle-orm';

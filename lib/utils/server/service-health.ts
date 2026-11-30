@@ -375,68 +375,6 @@ export async function checkPostHog(): Promise<ServiceHealthResult> {
 }
 
 /**
- * Check Novu notification service connectivity
- */
-export async function checkNovu(): Promise<ServiceHealthResult> {
-  const startTime = Date.now();
-  const timestamp = new Date().toISOString();
-
-  if (!ENV_CONFIG.NOVU_SECRET_KEY) {
-    return {
-      service: 'novu',
-      status: 'down',
-      responseTime: 0,
-      message: 'Novu not configured',
-      error: 'Missing NOVU_SECRET_KEY',
-      timestamp,
-    };
-  }
-
-  try {
-    // Check Novu API connectivity
-    const novuBaseUrl = ENV_CONFIG.NOVU_BASE_URL || 'https://eu.api.novu.co';
-    const response = await fetch(`${novuBaseUrl}/v1/subscribers?limit=1`, {
-      headers: {
-        Authorization: `ApiKey ${ENV_CONFIG.NOVU_SECRET_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      signal: AbortSignal.timeout(5000),
-    });
-
-    const responseTime = Date.now() - startTime;
-
-    if (!response.ok) {
-      return {
-        service: 'novu',
-        status: 'down',
-        responseTime,
-        message: 'Novu API returned error',
-        error: `HTTP ${response.status}: ${response.statusText}`,
-        timestamp,
-      };
-    }
-
-    return {
-      service: 'novu',
-      status: 'healthy',
-      responseTime,
-      message: `Novu API connection successful (${responseTime}ms)`,
-      timestamp,
-    };
-  } catch (error) {
-    const responseTime = Date.now() - startTime;
-    return {
-      service: 'novu',
-      status: 'down',
-      responseTime,
-      message: 'Novu API connection failed',
-      error: error instanceof Error ? error.message : 'Unknown Novu error',
-      timestamp,
-    };
-  }
-}
-
-/**
  * Check Vercel deployment health
  */
 export async function checkVercel(): Promise<ServiceHealthResult> {
@@ -493,7 +431,7 @@ export async function checkAllServices(): Promise<{
   const timestamp = new Date().toISOString();
 
   // Run all health checks in parallel
-  const [vercel, neonDb, auditDb, stripe, clerk, redis, qstash, resend, posthog, novu] =
+  const [vercel, neonDb, auditDb, stripe, clerk, redis, qstash, resend, posthog] =
     await Promise.all([
       checkVercel(),
       checkNeonDatabase(),
@@ -504,10 +442,9 @@ export async function checkAllServices(): Promise<{
       checkQStash(),
       checkResend(),
       checkPostHog(),
-      checkNovu(),
     ]);
 
-  const services = [vercel, neonDb, auditDb, stripe, clerk, redis, qstash, resend, posthog, novu];
+  const services = [vercel, neonDb, auditDb, stripe, clerk, redis, qstash, resend, posthog];
 
   // Calculate summary
   const summary = {
@@ -549,7 +486,6 @@ export function getServiceHealthCheck(
     'upstash-qstash': checkQStash,
     resend: checkResend,
     posthog: checkPostHog,
-    novu: checkNovu,
   };
 
   return serviceMap[service] || null;
@@ -569,6 +505,5 @@ export function getAvailableServices(): string[] {
     'upstash-qstash',
     'resend',
     'posthog',
-    'novu',
   ];
 }

@@ -3,7 +3,6 @@
 import { NavMain } from '@/components/layout/sidebar/NavMain';
 import { NavSecondary } from '@/components/layout/sidebar/NavSecondary';
 import { NavUser } from '@/components/layout/sidebar/NavUser';
-import { ElevaMark, ElevaWordmark } from '@/components/shared/brand/ElevaLogo';
 import {
   Sidebar,
   SidebarContent,
@@ -14,18 +13,11 @@ import {
   SidebarMenuItem,
 } from '@/components/layout/sidebar/sidebar';
 import type { SidebarUser } from '@/components/layout/sidebar/types';
+import { ElevaMark, ElevaWordmark } from '@/components/shared/brand/ElevaLogo';
 import { useIsExpert } from '@/components/shared/providers/AuthorizationProvider';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useUser } from '@clerk/nextjs';
-import {
-  Bell,
-  Calendar,
-  ExternalLink,
-  LifeBuoy,
-  type LucideIcon,
-  Package,
-  User,
-} from 'lucide-react';
+import { Calendar, ExternalLink, LifeBuoy, type LucideIcon, Package, User } from 'lucide-react';
 import { Link as LinkIcon } from 'lucide-react';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -89,11 +81,6 @@ export function AppSidebar({ initialUser }: { initialUser?: SidebarUser }) {
 
   // Build secondary items conditionally
   const secondaryItems: SidebarItem[] = [
-    {
-      title: 'Notifications',
-      url: '/account/notifications',
-      icon: Bell,
-    },
     // Only include Public Expert Profile if user has the required role
     ...(isExpert && username
       ? [

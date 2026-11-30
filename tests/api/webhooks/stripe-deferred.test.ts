@@ -39,9 +39,8 @@ jest.mock('@/lib/redis/webhook-monitor', () => ({
 jest.mock('@/app/api/webhooks/stripe/handlers/payment', () => ({
   handleChargeRefunded: jest.fn(),
 }));
-jest.mock('@/app/utils/novu');
-jest.mock('@/lib/integrations/novu/utils');
-jest.mock('@/lib/integrations/novu/email-service');
+jest.mock('@/lib/integrations/email/trigger');
+jest.mock('@/lib/integrations/email/email-service');
 
 const findProcessed = db.query.StripeProcessedEventTable.findFirst as unknown as jest.Mock;
 const refundEvent = {

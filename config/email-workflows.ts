@@ -1,6 +1,6 @@
 import { ExpertPayoutNotificationTemplate } from '@/emails/payments';
-import { elevaEmailService } from '@/lib/integrations/novu/email-service';
-import { workflow } from '@novu/framework';
+import { elevaEmailService } from '@/lib/integrations/email/email-service';
+import { workflow } from '@/lib/integrations/email/workflow';
 import { render } from '@react-email/render';
 import React from 'react';
 import { z } from 'zod';
@@ -12,8 +12,10 @@ import {
   getUserLifecycleLinks,
 } from './notification-links';
 
-// SIMPLIFIED PRODUCTION-READY WORKFLOWS
-// These workflows are designed to be simple and compatible with Novu Bridge
+// EMAIL WORKFLOWS
+// Each workflow validates its payload and builds one email. They run in our
+// own code (lib/integrations/email) and are sent with Resend; in-app steps
+// are kept from the Novu days but do nothing.
 
 // 1. User Lifecycle Workflow
 export const userLifecycleWorkflow = workflow(
@@ -1347,7 +1349,7 @@ export const packPurchaseConfirmationWorkflow = workflow(
   },
 );
 
-// All workflows exported for the Novu framework
+// All email workflows, by id (see lib/integrations/email/send.ts)
 export const workflows = [
   userLifecycleWorkflow,
   securityAuthWorkflow,
@@ -1363,30 +1365,3 @@ export const workflows = [
   reservationExpiredWorkflow,
   packPurchaseConfirmationWorkflow,
 ];
-
-// Add to the existing workflow configuration
-export const NOVU_WORKFLOWS = {
-  // Expert payout notification
-  EXPERT_PAYOUT_NOTIFICATION: {
-    id: 'expert-payout-notification',
-    name: 'Expert Payout Notification',
-    description: 'Notifies experts when their payout has been sent to their bank account',
-    triggers: ['payout.completed'],
-    channels: ['email', 'in_app'],
-    templateData: {
-      expertName: 'string',
-      payoutAmount: 'string',
-      currency: 'string',
-      appointmentDate: 'string',
-      appointmentTime: 'string',
-      clientName: 'string',
-      serviceName: 'string',
-      payoutId: 'string',
-      expectedArrivalDate: 'string',
-      bankLastFour: 'string',
-      dashboardUrl: 'string',
-      supportUrl: 'string',
-      locale: 'string',
-    },
-  },
-} as const;

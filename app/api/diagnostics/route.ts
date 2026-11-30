@@ -2,18 +2,18 @@
  * 🔍 Comprehensive System Diagnostics API
  *
  * This endpoint provides a complete health check of all system integrations:
- * - Novu configuration and workflow status
+ * - Email (Resend) configuration
  * - QStash configuration and scheduled jobs
  * - Webhook endpoints health
  * - Database connectivity
  * - Environment variables validation
  * - Third-party service connectivity
  *
- * Usage: GET /api/diagnostics?component=all|novu|qstash|webhooks
+ * Usage: GET /api/diagnostics?component=all|email|qstash|webhooks
  */
 import { ENV_CONFIG } from '@/config/env';
 import { db } from '@/drizzle/db';
-import { runNovuDiagnostics } from '@/lib/integrations/novu';
+import { getEmailStatus } from '@/lib/integrations/email';
 import { getScheduleStats, isQStashAvailable } from '@/lib/integrations/qstash/client';
 import {
   checkAllWebhooksHealth,
@@ -32,7 +32,7 @@ interface DiagnosticsResult {
   timestamp: string;
   status: 'healthy' | 'warning' | 'critical';
   components: {
-    novu?: ComponentHealth;
+    email?: ComponentHealth;
     qstash?: ComponentHealth;
     webhooks?: ComponentHealth;
     database?: ComponentHealth;
@@ -73,7 +73,7 @@ async function checkEnvironmentVariables() {
     'DATABASE_URL',
     'CLERK_SECRET_KEY',
     'STRIPE_SECRET_KEY',
-    'NOVU_SECRET_KEY',
+    'RESEND_API_KEY',
   ];
 
   const optionalVars = [
@@ -112,20 +112,12 @@ async function checkEnvironmentVariables() {
   };
 }
 
-async function runNovuDiagnosticsWrapper() {
-  try {
-    const diagnostics = await runNovuDiagnostics();
-    return {
-      status: diagnostics.summary.healthy ? 'healthy' : 'critical',
-      ...diagnostics,
-    };
-  } catch (error) {
-    return {
-      status: 'critical',
-      error: error instanceof Error ? error.message : 'Failed to run Novu diagnostics',
-      initialized: false,
-    };
-  }
+function checkEmail() {
+  const status = getEmailStatus();
+  return {
+    status: status.initialized ? ('healthy' as const) : ('critical' as const),
+    ...status,
+  };
 }
 
 async function runQStashDiagnostics() {
@@ -248,9 +240,9 @@ export async function GET(request: NextRequest) {
       result.components.database = await checkDatabaseHealth();
     }
 
-    if (component === 'all' || component === 'novu') {
-      console.log('📧 Checking Novu integration...');
-      result.components.novu = await runNovuDiagnosticsWrapper();
+    if (component === 'all' || component === 'email') {
+      console.log('📧 Checking email configuration...');
+      result.components.email = checkEmail();
     }
 
     if (component === 'all' || component === 'qstash') {

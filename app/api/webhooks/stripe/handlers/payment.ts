@@ -23,9 +23,9 @@ import {
   PAYMENT_TRANSFER_STATUS_REFUNDED,
 } from '@/lib/constants/payment-transfers';
 import { getIntlLocale } from '@/lib/i18n/utils';
-import { triggerWorkflow } from '@/lib/integrations/novu';
-import { sendEmail } from '@/lib/integrations/novu/email';
-import { elevaEmailService } from '@/lib/integrations/novu/email-service';
+import { triggerWorkflow } from '@/lib/integrations/email';
+import { sendEmail } from '@/lib/integrations/email/email';
+import { elevaEmailService } from '@/lib/integrations/email/email-service';
 import { stripe, withRetry } from '@/lib/integrations/stripe';
 import { createUserNotification } from '@/lib/notifications/core';
 import { PAID_BOOKING_RETRY_WINDOW_HOURS } from '@/lib/payments/booking-failure';

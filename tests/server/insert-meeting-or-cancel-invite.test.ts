@@ -9,7 +9,7 @@ jest.mock('@/server/googleCalendar', () => ({
 }));
 jest.mock('@/drizzle/db', () => ({ db: {} }));
 jest.mock('@/lib/utils/server/audit', () => ({ logAuditEvent: jest.fn() }));
-jest.mock('@/lib/integrations/novu', () => ({ triggerWorkflow: jest.fn() }));
+jest.mock('@/lib/integrations/email', () => ({ triggerWorkflow: jest.fn() }));
 
 describe('insertMeetingOrCancelInvite', () => {
   beforeEach(() => {

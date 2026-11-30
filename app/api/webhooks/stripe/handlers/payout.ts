@@ -23,7 +23,7 @@ import {
   PAYMENT_TRANSFER_STATUS_PAID_OUT,
   PAYMENT_TRANSFER_STATUS_REFUNDED,
 } from '@/lib/constants/payment-transfers';
-import { triggerWorkflow } from '@/lib/integrations/novu';
+import { triggerWorkflow } from '@/lib/integrations/email';
 import { stripe } from '@/lib/integrations/stripe';
 import { addDays, format } from 'date-fns';
 import { and, eq, inArray, isNull, notInArray } from 'drizzle-orm';

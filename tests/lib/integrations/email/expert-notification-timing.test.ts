@@ -42,7 +42,7 @@ describe('reservationExpiredWorkflow — expert recipient guard', () => {
     workflow: unknown;
     execute: ExecutableWorkflow['execute'] | null;
   }> {
-    const { reservationExpiredWorkflow } = await import('@/config/novu');
+    const { reservationExpiredWorkflow } = await import('@/config/email-workflows');
     const wf = reservationExpiredWorkflow as unknown as ExecutableWorkflow;
     const execute = wf.execute ?? wf.handler ?? null;
     return { workflow: reservationExpiredWorkflow, execute };

@@ -5,7 +5,7 @@ import {
   NOTIFICATION_TYPE_VERIFICATION_HELP,
   type NotificationType,
 } from '@/lib/constants/notifications';
-import { triggerWorkflow } from '@/lib/integrations/novu';
+import { triggerWorkflow } from '@/lib/integrations/email';
 
 export interface CreateNotificationParams {
   userId: string;

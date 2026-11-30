@@ -1,6 +1,6 @@
 import { handlePayoutFailed, handlePayoutPaid } from '@/app/api/webhooks/stripe/handlers/payout';
 import { db } from '@/drizzle/db';
-import { triggerWorkflow } from '@/lib/integrations/novu';
+import { triggerWorkflow } from '@/lib/integrations/email';
 import type Stripe from 'stripe';
 
 const mockReturning = jest.fn();
@@ -23,7 +23,7 @@ jest.mock('@/drizzle/db', () => {
     },
   };
 });
-jest.mock('@/lib/integrations/novu', () => ({ triggerWorkflow: jest.fn() }));
+jest.mock('@/lib/integrations/email', () => ({ triggerWorkflow: jest.fn() }));
 const mockRetrievePayout = jest.fn();
 jest.mock('@/lib/integrations/stripe', () => ({
   stripe: { payouts: { retrieve: (...args: unknown[]) => mockRetrievePayout(...args) } },

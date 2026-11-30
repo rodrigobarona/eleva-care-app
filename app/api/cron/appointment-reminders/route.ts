@@ -12,8 +12,8 @@ import {
   formatTimeUntilAppointment,
   getUpcomingAppointments,
 } from '@/lib/cron/appointment-utils';
-import { triggerWorkflow } from '@/lib/integrations/novu';
-import { SupportedLocale } from '@/lib/integrations/novu/email-service';
+import { triggerWorkflow } from '@/lib/integrations/email';
+import { SupportedLocale } from '@/lib/integrations/email/email-service';
 import { verifySignatureAppRouter } from '@upstash/qstash/nextjs';
 import { NextResponse } from 'next/server';
 

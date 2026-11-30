@@ -49,15 +49,15 @@ import {
   STRIPE_PAYMENT_STATUS_UNPAID,
 } from '@/lib/constants/payment-statuses';
 import { PAYMENT_TRANSFER_STATUS_PENDING } from '@/lib/constants/payment-transfers';
-import { triggerWorkflow } from '@/lib/integrations/novu';
-import { sendEmail } from '@/lib/integrations/novu/email';
+import { triggerWorkflow } from '@/lib/integrations/email';
+import { sendEmail } from '@/lib/integrations/email/email';
 import {
   buildNovuSubscriberFromStripe,
   getWorkflowFromStripeEvent,
   transformStripePayloadForNovu,
   triggerNovuWorkflow,
-} from '@/lib/integrations/novu/utils';
-import type { StripeWebhookPayload } from '@/lib/integrations/novu/utils';
+} from '@/lib/integrations/email/trigger';
+import type { StripeWebhookPayload } from '@/lib/integrations/email/trigger';
 import { stripe } from '@/lib/integrations/stripe';
 import { decidePaidBookingFailure } from '@/lib/payments/booking-failure';
 import { ensureEventStripeProduct } from '@/lib/payments/event-product';

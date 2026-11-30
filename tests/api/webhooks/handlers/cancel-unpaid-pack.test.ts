@@ -17,8 +17,8 @@ jest.mock('@/lib/integrations/stripe', () => ({
   withRetry: jest.fn((fn: () => unknown) => fn()),
 }));
 
-jest.mock('@/lib/integrations/novu/email-service');
-jest.mock('@/lib/integrations/novu/utils');
+jest.mock('@/lib/integrations/email/email-service');
+jest.mock('@/lib/integrations/email/trigger');
 
 const findPack = db.query.PackPurchaseTable.findFirst as unknown as jest.Mock;
 const updatePromo = stripe.promotionCodes.update as unknown as jest.Mock;

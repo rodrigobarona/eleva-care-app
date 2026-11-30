@@ -21,8 +21,8 @@ jest.mock('@/drizzle/db', () => {
   };
 });
 jest.mock('@/lib/integrations/stripe', () => ({ stripe: {}, withRetry: jest.fn() }));
-jest.mock('@/lib/integrations/novu/email-service');
-jest.mock('@/lib/integrations/novu/utils');
+jest.mock('@/lib/integrations/email/email-service');
+jest.mock('@/lib/integrations/email/trigger');
 
 const findEvent = db.query.EventTable.findFirst as unknown as jest.Mock;
 const findBlocked = db.query.BlockedDatesTable.findMany as unknown as jest.Mock;

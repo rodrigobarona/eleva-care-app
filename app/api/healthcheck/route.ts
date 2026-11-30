@@ -1,5 +1,5 @@
 import { ENV_CONFIG, ENV_HELPERS } from '@/config/env';
-import { getNovuStatus, triggerWorkflow } from '@/lib/integrations/novu';
+import { ADMIN_SUBSCRIBER_ID, getEmailStatus, triggerWorkflow } from '@/lib/integrations/email';
 import { checkAllServices, ServiceHealthResult } from '@/lib/utils/server/service-health';
 import { NextResponse } from 'next/server';
 import { PostHog } from 'posthog-node';
@@ -47,7 +47,6 @@ interface HealthCheckData {
     redisMode: string;
     hasQStash: boolean;
     hasEmail: boolean;
-    hasNovu: boolean;
     baseUrl: string;
   };
   services?: {
@@ -60,19 +59,7 @@ interface HealthCheckData {
     };
     details?: ServiceHealthResult[];
   };
-  novu?: {
-    initialized: boolean;
-    initializationError?: string | null;
-    config: {
-      hasSecretKey: boolean;
-      hasApiKey: boolean;
-      hasAppId: boolean;
-      baseUrl?: string;
-      socketUrl?: string;
-      adminSubscriberId?: string;
-      keyPrefix: string;
-    };
-  };
+  email?: ReturnType<typeof getEmailStatus>;
   error?: string;
   environmentSummary?: ReturnType<typeof ENV_HELPERS.getEnvironmentSummary>;
   method?: string;
@@ -105,14 +92,14 @@ async function trackHealthCheck(data: HealthCheckData, isError = false) {
 }
 
 /**
- * Send notification via Novu for health check failures
+ * Email the admin about health check failures
  */
 async function notifyHealthCheckFailure(data: HealthCheckData) {
   try {
     await triggerWorkflow({
       workflowId: 'system-health',
       to: {
-        subscriberId: ENV_CONFIG.NOVU_ADMIN_SUBSCRIBER_ID,
+        subscriberId: ADMIN_SUBSCRIBER_ID,
       },
       payload: {
         eventType: 'health-check-failure',
@@ -137,7 +124,7 @@ async function notifyHealthCheckFailure(data: HealthCheckData) {
  * 1. CI/CD build verification and monitoring
  * 2. QStash service testing and validation
  * 3. System status monitoring with PostHog analytics
- * 4. Automated alerts via Novu for failures
+ * 4. Automated email alerts for failures
  * 5. Better Stack status page monitoring
  *
  * Used by:
@@ -146,7 +133,7 @@ async function notifyHealthCheckFailure(data: HealthCheckData) {
  * - Monitoring systems for service health
  * - Load balancers for health checks
  * - PostHog for analytics and monitoring
- * - Novu for failure notifications
+ * - Email (Resend) for failure notifications
  * - Better Stack for status page monitoring
  *
  * Query parameters:
@@ -204,11 +191,10 @@ export async function GET(request: Request) {
         redisMode: envSummary.redisMode,
         hasQStash: envSummary.hasQStash,
         hasEmail: envSummary.hasEmail,
-        hasNovu: envSummary.hasNovu,
         baseUrl: envSummary.baseUrl,
       },
-      // Detailed Novu diagnostics
-      novu: getNovuStatus(),
+      // Email delivery configuration (Resend)
+      email: getEmailStatus(),
     };
 
     // Run comprehensive service health checks if requested
@@ -265,7 +251,7 @@ export async function GET(request: Request) {
       environmentSummary: ENV_HELPERS.getEnvironmentSummary(),
     };
 
-    // Track failure in PostHog and notify via Novu
+    // Track failure in PostHog and email the admin
     await trackHealthCheck(errorData, true);
     await notifyHealthCheckFailure(errorData);
 
@@ -352,7 +338,7 @@ export async function POST(request: Request) {
       environmentSummary: ENV_HELPERS.getEnvironmentSummary(),
     };
 
-    // Track failure in PostHog and notify via Novu
+    // Track failure in PostHog and email the admin
     await trackHealthCheck(errorData, true);
     await notifyHealthCheckFailure(errorData);
 

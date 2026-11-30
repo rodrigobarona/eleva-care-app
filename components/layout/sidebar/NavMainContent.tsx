@@ -191,7 +191,7 @@ export function NavMainContent({ items }: NavMainContentProps) {
             <SidebarMenuItem>
               <SidebarMenuButton asChild isActive={pathname === '/account/notifications'}>
                 <Link href="/account/notifications">
-                  <span>My Notifications</span>
+                  <span>Notification settings</span>
                 </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
