@@ -3,6 +3,7 @@
 import { NavMain } from '@/components/layout/sidebar/NavMain';
 import { NavSecondary } from '@/components/layout/sidebar/NavSecondary';
 import { NavUser } from '@/components/layout/sidebar/NavUser';
+import { ElevaMark, ElevaWordmark } from '@/components/shared/brand/ElevaLogo';
 import {
   Sidebar,
   SidebarContent,
@@ -20,7 +21,6 @@ import {
   Bell,
   Calendar,
   ExternalLink,
-  Leaf,
   LifeBuoy,
   type LucideIcon,
   Package,
@@ -117,13 +117,13 @@ export function AppSidebar({ initialUser }: { initialUser?: SidebarUser }) {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
-              <Link href="/">
-                <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-eleva-primary text-white">
-                  <Leaf className="size-4" />
-                </div>
-                <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-semibold">Eleva Care</span>
-                  <span className="truncate text-xs">Professional</span>
+              <Link href="/" aria-label="Eleva Care Professional — home">
+                <ElevaMark title="" className="size-8 text-eleva-primary" />
+                <div className="flex min-w-0 flex-1 flex-col gap-1 text-left leading-none">
+                  <ElevaWordmark title="" className="h-[15px] text-sidebar-foreground" />
+                  <span className="truncate text-[11px] font-medium uppercase tracking-[0.12em] text-eleva-primary">
+                    Professional
+                  </span>
                 </div>
               </Link>
             </SidebarMenuButton>
