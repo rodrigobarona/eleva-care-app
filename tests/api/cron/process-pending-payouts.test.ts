@@ -1,4 +1,6 @@
 import { db } from '@/drizzle/db';
+import { createPayoutCompletedNotification } from '@/lib/notifications/payment';
+import { redisManager } from '@/lib/redis/manager';
 
 process.env.STRIPE_SECRET_KEY = 'sk_test_dummy';
 
@@ -13,17 +15,25 @@ const mockStripe = {
 
 jest.mock('stripe', () => jest.fn().mockImplementation(() => mockStripe));
 
-jest.mock('@/drizzle/db', () => ({
-  db: {
-    query: {
-      PaymentTransferTable: { findMany: jest.fn() },
-      UserTable: { findMany: jest.fn(), findFirst: jest.fn() },
-      EventTable: { findMany: jest.fn(), findFirst: jest.fn() },
-      MeetingTable: { findFirst: jest.fn() },
+const mockSetRows = jest.fn((_values: unknown) => ({ where: jest.fn() }));
+jest.mock('@/drizzle/db', () => {
+  const selectChain = {
+    from: () => selectChain,
+    leftJoin: () => selectChain,
+    where: () => Promise.resolve([]),
+  };
+  return {
+    db: {
+      query: {
+        PaymentTransferTable: { findMany: jest.fn() },
+        UserTable: { findMany: jest.fn() },
+        EventTable: { findMany: jest.fn() },
+      },
+      update: jest.fn(() => ({ set: (values: unknown) => mockSetRows(values) })),
+      select: () => selectChain,
     },
-    update: jest.fn(() => ({ set: jest.fn(() => ({ where: jest.fn() })) })),
-  },
-}));
+  };
+});
 jest.mock('@/lib/integrations/qstash/cron-auth', () => ({
   isAuthorizedCronRequest: jest.fn().mockResolvedValue(true),
 }));
@@ -34,8 +44,6 @@ jest.mock('@/lib/integrations/betterstack/heartbeat', () => ({
 jest.mock('@/lib/notifications/payment', () => ({
   createPayoutCompletedNotification: jest.fn(),
 }));
-jest.mock('@/lib/integrations/novu/email-service');
-jest.mock('@/lib/integrations/novu/utils');
 jest.mock('next/server', () => ({
   NextResponse: { json: (body: unknown, init?: { status?: number }) => ({ body, init }) },
 }));
@@ -47,179 +55,181 @@ const findEvents = db.query.EventTable.findMany as unknown as jest.Mock;
 const HOUR = 60 * 60 * 1000;
 const EVENT_ID = '123e4567-e89b-12d3-a456-426614174000';
 
-function unfinishedTransfer(
-  hoursFromNow: number,
-  paymentIntentId: string,
-  amount = 6800,
-  transferId: string | null = null,
-) {
+/** A row whose session started `hoursAgo` (60-minute event). */
+function sessionRow(id: number, hoursAgo: number, status = 'COMPLETED', amount = 6800) {
   return {
+    id,
     amount,
     currency: 'eur',
+    status,
     eventId: EVENT_ID,
-    paymentIntentId,
-    transferId,
-    sessionStartTime: new Date(Date.now() + hoursFromNow * HOUR),
+    paymentIntentId: `pi_${id}`,
+    transferId: null,
+    sessionStartTime: new Date(Date.now() - hoursAgo * HOUR),
   };
 }
 
-/** PaymentIntent → destination payment whose balance transaction has `status`. */
-function mockPaymentFunds(statusByPaymentIntent: Record<string, 'available' | 'pending' | null>) {
-  mockStripe.paymentIntents.retrieve.mockImplementation(async (...args: unknown[]) => {
-    const id = args[0] as string;
-    const status = statusByPaymentIntent[id];
-    if (status === null) return { id, latest_charge: null };
-    return {
-      id,
-      latest_charge: { id: `ch_${id}`, transfer: { destination_payment: `py_${id}` } },
-    };
-  });
-  mockStripe.charges.retrieve.mockImplementation(async (...args: unknown[]) => {
-    const id = args[0] as string;
-    return {
-      id,
-      balance_transaction: { status: statusByPaymentIntent[id.replace(/^py_/, '')] },
-    };
-  });
+/** Each PaymentIntent's destination payment, with its balance transaction status. */
+function mockFunds(statusById: Record<string, 'available' | 'pending'>) {
+  mockStripe.paymentIntents.retrieve.mockImplementation(async (...args: unknown[]) => ({
+    id: args[0] as string,
+    latest_charge: {
+      id: `ch_${args[0] as string}`,
+      application_fee_amount: 1200,
+      transfer: {
+        amount: 8000,
+        amount_reversed: 0,
+        destination_payment: `py_${args[0] as string}`,
+      },
+    },
+  }));
+  mockStripe.charges.retrieve.mockImplementation(async (...args: unknown[]) => ({
+    id: args[0] as string,
+    balance_transaction: { status: statusById[(args[0] as string).replace(/^py_/, '')] },
+  }));
 }
 
 async function runCron() {
   const { GET } = await import('@/app/api/cron/process-pending-payouts/route');
-  return GET(new Request('https://eleva.care/api/cron/process-pending-payouts'));
+  return GET(new Request('https://eleva.care/api/cron/process-pending-payouts')) as unknown as {
+    body: { summary: { payouts: number; details: Array<{ status: string; reason?: string }> } };
+  };
 }
 
-describe('process-pending-payouts compliance fallback', () => {
+describe('process-pending-payouts: one payout per expert per day', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(console, 'log').mockImplementation(() => {});
     jest.spyOn(console, 'warn').mockImplementation(() => {});
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest.spyOn(redisManager, 'setNxStrict').mockResolvedValue(true);
+    jest.spyOn(redisManager, 'del').mockResolvedValue(undefined);
     findUsers.mockResolvedValue([
       {
         clerkUserId: 'user_expert',
-        stripeConnectAccountId: 'acct_1',
+        stripeConnectAccountId: 'acct_expert',
         firstName: 'Pat',
-        lastName: 'M',
+        lastName: 'Mota',
         email: 'pat@example.com',
       },
     ]);
     findEvents.mockResolvedValue([{ id: EVENT_ID, durationInMinutes: 60 }]);
     mockStripe.accounts.retrieve.mockResolvedValue({
+      payouts_enabled: true,
       settings: { payouts: { schedule: { interval: 'manual' } } },
     });
-    mockStripe.payouts.create.mockResolvedValue({ id: 'po_1' });
+    mockStripe.payouts.create.mockResolvedValue({ id: 'po_daily' });
   });
 
-  it('holds back available money for unfinished sessions, not pending or unpaid money', async () => {
+  it('pays all ready sessions in a single payout and marks them paid', async () => {
+    findTransfers.mockResolvedValue([sessionRow(1, 72), sessionRow(2, 48)]);
+    mockFunds({ pi_1: 'available', pi_2: 'available' });
     mockStripe.balance.retrieve.mockResolvedValue({
-      available: [{ amount: 20000, currency: 'eur' }],
+      available: [{ currency: 'eur', amount: 13600 }],
     });
-    findTransfers
-      .mockResolvedValueOnce([]) // phase 1: no completed transfers
-      .mockResolvedValueOnce([
-        unfinishedTransfer(48, 'pi_avail', 6800), // available → held
-        unfinishedTransfer(72, 'pi_pending', 5000), // still pending → not held
-        unfinishedTransfer(96, 'pi_unpaid', 4000), // unpaid voucher → not held
-      ]);
-    mockPaymentFunds({ pi_avail: 'available', pi_pending: 'pending', pi_unpaid: null });
+
+    const response = await runCron();
+
+    expect(mockStripe.payouts.create).toHaveBeenCalledTimes(1);
+    expect(mockStripe.payouts.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amount: 13600,
+        currency: 'eur',
+        description: 'Eleva Care: 2 sessions',
+        metadata: expect.objectContaining({ paymentTransferIds: '1,2', extraAmount: '0' }),
+      }),
+      expect.objectContaining({
+        stripeAccount: 'acct_expert',
+        idempotencyKey: expect.stringMatching(/^daily-payout:acct_expert:\d{4}-\d{2}-\d{2}:/),
+      }),
+    );
+    expect(mockSetRows).toHaveBeenCalledWith(
+      expect.objectContaining({ payoutId: 'po_daily', status: 'PAID_OUT' }),
+    );
+    expect(createPayoutCompletedNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 13600, payoutId: 'po_daily' }),
+    );
+    // In-app only: the payout.paid webhook sends the email.
+    expect(createPayoutCompletedNotification).toHaveBeenCalledWith(
+      expect.not.objectContaining({ expertEmail: expect.anything() }),
+    );
+    expect(response.body.summary.payouts).toBe(1);
+  });
+
+  it('holds the money of a session still in its complaint window', async () => {
+    findTransfers.mockResolvedValue([sessionRow(1, 72), sessionRow(2, 2)]);
+    mockFunds({ pi_1: 'available', pi_2: 'available' });
+    mockStripe.balance.retrieve.mockResolvedValue({
+      available: [{ currency: 'eur', amount: 13600 }],
+    });
 
     await runCron();
 
     expect(mockStripe.payouts.create).toHaveBeenCalledWith(
-      expect.objectContaining({ amount: 20000 - 6800, currency: 'eur' }),
-      { stripeAccount: 'acct_1' },
+      expect.objectContaining({
+        amount: 6800,
+        metadata: expect.objectContaining({ paymentTransferIds: '1' }),
+      }),
+      expect.anything(),
     );
   });
 
-  it('holds back only what a discounted booking put in the balance before release', async () => {
+  it('never pays part of a session when its money is not all there', async () => {
+    findTransfers.mockResolvedValue([sessionRow(1, 72)]);
+    mockFunds({ pi_1: 'available' });
     mockStripe.balance.retrieve.mockResolvedValue({
-      available: [{ amount: 20000, currency: 'eur' }],
-    });
-    findTransfers
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([unfinishedTransfer(48, 'pi_disc', 6800)]);
-    mockPaymentFunds({ pi_disc: 'available' });
-    // €80 session with a €10 code: €70 charged, €12 fee → €58 in the balance
-    // (Eleva tops it up to €68 only at release).
-    mockStripe.paymentIntents.retrieve.mockResolvedValue({
-      id: 'pi_disc',
-      latest_charge: {
-        id: 'ch_disc',
-        application_fee_amount: 1200,
-        transfer: { amount: 7000, amount_reversed: 0, destination_payment: 'py_pi_disc' },
-      },
+      available: [{ currency: 'eur', amount: 5000 }],
     });
 
-    await runCron();
-
-    expect(mockStripe.payouts.create).toHaveBeenCalledWith(
-      expect.objectContaining({ amount: 20000 - 5800, currency: 'eur' }),
-      { stripeAccount: 'acct_1' },
-    );
-  });
-
-  it('pays nothing when what is left is under EUR 10', async () => {
-    mockStripe.balance.retrieve.mockResolvedValue({
-      available: [{ amount: 7500, currency: 'eur' }],
-    });
-    findTransfers
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([unfinishedTransfer(24, 'pi_avail', 6800)]);
-    mockPaymentFunds({ pi_avail: 'available' });
-
-    await runCron();
+    const response = await runCron();
 
     expect(mockStripe.payouts.create).not.toHaveBeenCalled();
+    expect(response.body.summary.details[0]).toMatchObject({ status: 'skipped' });
   });
 
-  it('skips the payout (no guessing) when the reserve cannot be computed', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {});
+  it('pays other available money (e.g. a fee refund) on its own, labelled as balance', async () => {
+    findTransfers.mockResolvedValue([]);
     mockStripe.balance.retrieve.mockResolvedValue({
-      available: [{ amount: 20000, currency: 'eur' }],
+      available: [{ currency: 'eur', amount: 5850 }],
     });
-    findTransfers.mockResolvedValueOnce([]).mockResolvedValueOnce([unfinishedTransfer(48, 'pi_x')]);
+
+    await runCron();
+
+    expect(mockStripe.payouts.create).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 5850, description: 'Eleva Care: balance' }),
+      expect.anything(),
+    );
+    expect(mockSetRows).not.toHaveBeenCalled();
+  });
+
+  it('makes no payout when a lookup fails (never guesses what to hold)', async () => {
+    findTransfers.mockResolvedValue([sessionRow(1, 72)]);
     mockStripe.paymentIntents.retrieve.mockRejectedValue(new Error('Stripe down'));
+    mockStripe.balance.retrieve.mockResolvedValue({
+      available: [{ currency: 'eur', amount: 6800 }],
+    });
 
-    await runCron();
+    const response = await runCron();
 
     expect(mockStripe.payouts.create).not.toHaveBeenCalled();
+    expect(response.body.summary.details[0]).toMatchObject({ status: 'failed' });
   });
 
-  it('holds an early-approved separate transfer already available to the expert', async () => {
-    mockStripe.balance.retrieve.mockResolvedValue({
-      available: [{ amount: 20000, currency: 'eur' }],
-    });
-    findTransfers
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([unfinishedTransfer(48, 'pi_sep', 6800, 'tr_sep')]);
-    mockStripe.paymentIntents.retrieve.mockResolvedValue({
-      id: 'pi_sep',
-      latest_charge: { id: 'ch_sep', transfer: null },
-    });
-    mockStripe.transfers.retrieve.mockResolvedValue({ destination_payment: 'py_sep' });
-    mockStripe.charges.retrieve.mockResolvedValue({
-      balance_transaction: { status: 'available' },
-    });
+  it('skips accounts with payouts disabled, automatic payouts, or another run in progress', async () => {
+    mockStripe.accounts.retrieve.mockResolvedValueOnce({ payouts_enabled: false });
+    let response = await runCron();
+    expect(response.body.summary.details[0]).toMatchObject({ reason: 'payouts disabled' });
 
-    await runCron();
-
-    expect(mockStripe.transfers.retrieve).toHaveBeenCalledWith('tr_sep');
-    expect(mockStripe.payouts.create).toHaveBeenCalledWith(
-      expect.objectContaining({ amount: 20000 - 6800 }),
-      { stripeAccount: 'acct_1' },
-    );
-  });
-
-  it('makes no compliance payout when Stripe has payouts disabled on the account', async () => {
-    mockStripe.accounts.retrieve.mockResolvedValue({
-      payouts_enabled: false,
-      settings: { payouts: { schedule: { interval: 'manual' } } },
+    mockStripe.accounts.retrieve.mockResolvedValueOnce({
+      payouts_enabled: true,
+      settings: { payouts: { schedule: { interval: 'daily' } } },
     });
-    mockStripe.balance.retrieve.mockResolvedValue({
-      available: [{ amount: 20000, currency: 'eur' }],
-    });
-    findTransfers.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    response = await runCron();
+    expect(response.body.summary.details[0]).toMatchObject({ reason: 'automatic payouts' });
 
-    await runCron();
+    (redisManager.setNxStrict as jest.Mock).mockResolvedValueOnce(false);
+    response = await runCron();
+    expect(response.body.summary.details[0]).toMatchObject({ reason: 'already running' });
 
     expect(mockStripe.payouts.create).not.toHaveBeenCalled();
   });

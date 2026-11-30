@@ -25,7 +25,7 @@ import {
 } from '@/lib/constants/payment-transfers';
 import { triggerWorkflow } from '@/lib/integrations/novu';
 import { addDays, format } from 'date-fns';
-import { and, eq, inArray, notInArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull, notInArray } from 'drizzle-orm';
 import type { Stripe } from 'stripe';
 
 /**
@@ -76,7 +76,7 @@ export async function handlePayoutPaid(payout: Stripe.Payout, connectAccountId: 
     }
 
     // First, try to find the exact meeting by stripePayoutId
-    const meeting = await db
+    const sessions = await db
       .select({
         id: MeetingTable.id,
         guestName: MeetingTable.guestName,
@@ -88,12 +88,12 @@ export async function handlePayoutPaid(payout: Stripe.Payout, connectAccountId: 
       })
       .from(MeetingTable)
       .innerJoin(EventTable, eq(EventTable.id, MeetingTable.eventId))
-      .where(eq(MeetingTable.stripePayoutId, payout.id))
-      .limit(1)
-      .then((rows) => rows[0]);
+      .where(eq(MeetingTable.stripePayoutId, payout.id));
+    // One payout can cover several sessions (one payout per expert per day).
+    const meeting = sessions.length === 1 ? sessions[0] : undefined;
 
-    // No session linked to this payout (e.g. a compliance payout of the whole
-    // balance): the email stays generic rather than naming an unrelated session.
+    // No session linked to this payout (e.g. a balance-only payout of fee
+    // refunds): the email stays generic rather than naming an unrelated session.
 
     // Calculate expected arrival date based on payout arrival_date or estimate
     const arrivalDate = payout.arrival_date
@@ -104,8 +104,16 @@ export async function handlePayoutPaid(payout: Stripe.Payout, connectAccountId: 
     const amount = (payout.amount / 100).toFixed(2); // Convert cents to euros
 
     // Use real meeting data if available, otherwise fall back to defaults
-    const clientName = meeting?.guestName || 'Client';
-    const serviceName = meeting?.eventName || 'Professional consultation';
+    const guestNames = [...new Set(sessions.map((s) => s.guestName).filter(Boolean))];
+    const clientName =
+      meeting?.guestName ||
+      (guestNames.length > 3
+        ? `${guestNames.slice(0, 3).join(', ')} and ${guestNames.length - 3} more`
+        : guestNames.join(', ')) ||
+      'Client';
+    const serviceName =
+      meeting?.eventName ||
+      (sessions.length > 1 ? `${sessions.length} sessions` : 'Professional consultation');
     const appointmentDate = meeting?.startTime
       ? format(meeting.startTime, 'EEEE, MMMM d, yyyy')
       : format(new Date(), 'EEEE, MMMM d, yyyy');
@@ -265,6 +273,21 @@ export async function handlePayoutFailed(payout: Stripe.Payout, connectAccountId
  * this payout paid out, and makes sure those transfers read as paid out.
  */
 async function recordPayoutOnSessions(payout: Stripe.Payout): Promise<void> {
+  // The daily payout job lists the sessions it pays in the payout metadata.
+  // If saving them failed after the payout was created, link them here.
+  const listedIds = (payout.metadata?.paymentTransferIds ?? '')
+    .split(',')
+    .map((id) => Number.parseInt(id, 10))
+    .filter((id) => Number.isInteger(id) && id > 0);
+  if (listedIds.length > 0) {
+    await db
+      .update(PaymentTransferTable)
+      .set({ payoutId: payout.id, updated: new Date() })
+      .where(
+        and(inArray(PaymentTransferTable.id, listedIds), isNull(PaymentTransferTable.payoutId)),
+      );
+  }
+
   const transfers = await db
     .update(PaymentTransferTable)
     .set({ status: PAYMENT_TRANSFER_STATUS_PAID_OUT, updated: new Date() })

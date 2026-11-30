@@ -1,0 +1,101 @@
+import { type PayoutRow, planDailyPayout, sessionWindowEndsAt } from '@/lib/payments/daily-payout';
+
+const NOW = Date.UTC(2026, 11, 10, 6, 0); // payout run
+const HOUR = 60 * 60 * 1000;
+
+function row(overrides: Partial<PayoutRow> & { id: number }): PayoutRow {
+  return {
+    amount: 6800,
+    currency: 'eur',
+    status: 'COMPLETED',
+    windowEndsAt: NOW - HOUR, // complaint window passed
+    fundsAvailable: true,
+    heldAmount: 6800,
+    ...overrides,
+  };
+}
+
+const plan = (available: number, rows: PayoutRow[]) =>
+  planDailyPayout({
+    available: [{ currency: 'eur', amount: available }],
+    rows,
+    now: NOW,
+    minimumExtra: 1000,
+  });
+
+describe('planDailyPayout', () => {
+  it('pays every ready session in one payout', () => {
+    expect(plan(13600, [row({ id: 1 }), row({ id: 2 })])).toEqual({
+      currency: 'eur',
+      rowIds: [1, 2],
+      sessionsAmount: 13600,
+      extraAmount: 0,
+      total: 13600,
+      waitingRowIds: [],
+    });
+  });
+
+  it('keeps the money of sessions that are not ready in the balance', () => {
+    const result = plan(20400, [
+      row({ id: 1 }),
+      row({ id: 2, windowEndsAt: NOW + HOUR }), // complaint window still open
+      row({ id: 3, status: 'PENDING', heldAmount: 5800 }), // not released yet
+    ]);
+    // 20400 − 6800 (window open) − 5800 (what the discounted charge put in)
+    expect(result).toMatchObject({ rowIds: [1], sessionsAmount: 6800, extraAmount: 1000 });
+  });
+
+  it('never pays part of a session: one that does not fit waits, and nothing extra goes', () => {
+    const result = plan(10000, [row({ id: 1 }), row({ id: 2, windowEndsAt: NOW - 2 * HOUR })]);
+    // Oldest first: id 2 (6800) fits, id 1 doesn't (3200 left) and waits.
+    expect(result).toMatchObject({
+      rowIds: [2],
+      sessionsAmount: 6800,
+      extraAmount: 0,
+      total: 6800,
+      waitingRowIds: [1],
+    });
+  });
+
+  it('waits for a session whose money is not available yet', () => {
+    expect(plan(500, [row({ id: 1, fundsAvailable: false })])).toBeNull();
+  });
+
+  it('pays other available money (e.g. a fee refund) only from EUR 10', () => {
+    expect(plan(5850, [])).toMatchObject({ rowIds: [], extraAmount: 5850, total: 5850 });
+    expect(plan(900, [])).toBeNull();
+  });
+
+  it('does not touch money of an unreleased (held) or disputed session', () => {
+    expect(plan(6800, [row({ id: 1, status: 'READY', windowEndsAt: NOW - 48 * HOUR })])).toBeNull();
+    expect(
+      plan(6800, [row({ id: 1, status: 'DISPUTED', windowEndsAt: NOW - 48 * HOUR })]),
+    ).toBeNull();
+  });
+
+  it('pays in one currency: the one with most to pay', () => {
+    const result = planDailyPayout({
+      available: [
+        { currency: 'eur', amount: 6800 },
+        { currency: 'usd', amount: 1200 },
+      ],
+      rows: [row({ id: 1 })],
+      now: NOW,
+      minimumExtra: 1000,
+    });
+    expect(result).toMatchObject({ currency: 'eur', rowIds: [1], total: 6800 });
+  });
+});
+
+describe('sessionWindowEndsAt', () => {
+  it('is session end + complaint window, assuming 3h when the duration is unknown', () => {
+    const start = new Date(NOW);
+    const known = new Map([['evt', 60]]);
+    expect(sessionWindowEndsAt({ sessionStartTime: start, eventId: 'evt' }, known, 24)).toBe(
+      NOW + 25 * HOUR,
+    );
+    expect(sessionWindowEndsAt({ sessionStartTime: start, eventId: 'x' }, known, 24)).toBe(
+      NOW + 27 * HOUR,
+    );
+  });
+});
