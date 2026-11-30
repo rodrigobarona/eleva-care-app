@@ -91,9 +91,7 @@ export const EXPERT_ROUTES = [
   // Expert API endpoints
   '/api/expert(.*)',
   '/api/appointments(.*)',
-  '/api/customers(.*)', // Unified customer API endpoints
   '/api/meetings(.*)',
-  '/api/customers(.*)',
   '/api/stripe(.*)', // Expert stripe connect operations
 ] as const;
 

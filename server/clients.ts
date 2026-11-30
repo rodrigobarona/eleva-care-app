@@ -4,10 +4,12 @@ import { generateCustomerId } from '@/lib/utils/customerUtils';
 import {
   buildCustomerBreakdown,
   type EarningsRecord,
+  type EarningsStatusGroup,
   getLifetimeEarningsRecords,
+  isCountedAsEarnings,
   normalizeClientEmail,
 } from '@/server/earnings';
-import { desc, eq } from 'drizzle-orm';
+import { asc, desc, eq } from 'drizzle-orm';
 import 'server-only';
 
 /**
@@ -22,16 +24,35 @@ export type ClientSessionPayment = 'paid' | 'awaiting_payment' | 'refunded' | 'f
 
 export type ClientSession = {
   id: string;
-  guestName: string;
-  guestEmail: string;
-  guestPhone: string | null;
-  guestNotes: string | null;
-  startTime: string;
-  endTime: string;
-  timezone: string;
+  startTime: Date;
+  endTime: Date;
+  serviceName: string;
   meetingUrl: string | null;
-  eventName: string;
+  guestNotes: string | null;
   payment: ClientSessionPayment;
+  /** What the client paid or owes (cents); null for a free session. */
+  clientPaid: number | null;
+  /** What the expert earns, when it counts as earnings (cents). */
+  youEarn: number | null;
+  /** Where that money is, as on the earnings page. */
+  earningsStatus: EarningsStatusGroup | null;
+  currency: string;
+};
+
+export type ClientPackStatus = 'active' | 'used_up' | 'expired' | 'cancelled';
+
+export type ClientPack = {
+  id: string;
+  name: string;
+  sessionsTotal: number;
+  sessionsUsed: number;
+  /** Sessions the client can still book (0 unless the pack is active). */
+  sessionsLeft: number;
+  status: ClientPackStatus;
+  purchasedAt: Date;
+  expiresAt: Date | null;
+  clientPaid: number;
+  currency: string;
 };
 
 export type ClientSummary = {
@@ -42,19 +63,28 @@ export type ClientSummary = {
   phone: string | null;
   /** Sessions booked, not counting failed or refunded payments. */
   sessionsCount: number;
-  nextSessionAt: string | null;
-  lastSessionAt: string | null;
+  upcomingCount: number;
+  nextSessionAt: Date | null;
+  lastSessionAt: Date | null;
   /** First booking or pack purchase. */
-  firstSeenAt: string;
+  firstSeenAt: Date;
   /** What the client paid, by the earnings page's rules (cents). */
   clientPaid: number;
   /** What the expert earns from it (cents). */
   youEarned: number;
+  /** Part of `youEarned` already in the bank. */
+  paidOutAmount: number;
   currency: string;
+  /** Sessions still to book across active packs. */
+  packSessionsLeft: number;
+  activePacksCount: number;
 };
 
 export type ClientDetail = ClientSummary & {
+  /** Newest first. */
   sessions: ClientSession[];
+  /** Newest first. */
+  packs: ClientPack[];
 };
 
 type MeetingRow = {
@@ -65,20 +95,31 @@ type MeetingRow = {
   guestNotes: string | null;
   startTime: Date;
   endTime: Date;
-  timezone: string;
   createdAt: Date;
   meetingUrl: string | null;
   stripePaymentIntentId: string | null;
   stripePaymentStatus: 'pending' | 'processing' | 'succeeded' | 'failed' | 'refunded' | null;
+  stripeAmount: number | null;
   eventName: string;
   eventPrice: number;
   eventCurrency: string;
 };
 
 type PackRow = {
+  id: string;
   buyerEmail: string;
   buyerName: string | null;
   buyerPhone: string | null;
+  packNameSnapshot: string | null;
+  packName: string;
+  maxRedemptions: number;
+  redemptionsUsed: number;
+  expiresAt: Date | null;
+  status: 'active' | 'fully_redeemed' | 'expired' | 'cancelled';
+  grossAmount: number | null;
+  packPrice: number;
+  currency: string | null;
+  packCurrency: string;
   createdAt: Date;
 };
 
@@ -111,6 +152,31 @@ function isBookedSession(meeting: MeetingRow) {
   return payment !== 'failed' && payment !== 'refunded';
 }
 
+function packStatus(pack: PackRow, now: Date): ClientPackStatus {
+  if (pack.status === 'cancelled') return 'cancelled';
+  if (pack.status === 'fully_redeemed' || pack.redemptionsUsed >= pack.maxRedemptions) {
+    return 'used_up';
+  }
+  if (pack.status === 'expired' || (pack.expiresAt && pack.expiresAt <= now)) return 'expired';
+  return 'active';
+}
+
+function toClientPack(pack: PackRow, now: Date): ClientPack {
+  const status = packStatus(pack, now);
+  return {
+    id: pack.id,
+    name: pack.packNameSnapshot ?? pack.packName,
+    sessionsTotal: pack.maxRedemptions,
+    sessionsUsed: Math.min(pack.redemptionsUsed, pack.maxRedemptions),
+    sessionsLeft: status === 'active' ? pack.maxRedemptions - pack.redemptionsUsed : 0,
+    status,
+    purchasedAt: pack.createdAt,
+    expiresAt: pack.expiresAt,
+    clientPaid: pack.grossAmount ?? pack.packPrice,
+    currency: (pack.currency ?? pack.packCurrency).toUpperCase(),
+  };
+}
+
 async function loadMeetings(clerkUserId: string): Promise<MeetingRow[]> {
   return db
     .select({
@@ -121,11 +187,11 @@ async function loadMeetings(clerkUserId: string): Promise<MeetingRow[]> {
       guestNotes: MeetingTable.guestNotes,
       startTime: MeetingTable.startTime,
       endTime: MeetingTable.endTime,
-      timezone: MeetingTable.timezone,
       createdAt: MeetingTable.createdAt,
       meetingUrl: MeetingTable.meetingUrl,
       stripePaymentIntentId: MeetingTable.stripePaymentIntentId,
       stripePaymentStatus: MeetingTable.stripePaymentStatus,
+      stripeAmount: MeetingTable.stripeAmount,
       eventName: EventTable.name,
       eventPrice: EventTable.price,
       eventCurrency: EventTable.currency,
@@ -139,9 +205,20 @@ async function loadMeetings(clerkUserId: string): Promise<MeetingRow[]> {
 async function loadPacks(clerkUserId: string): Promise<PackRow[]> {
   return db
     .select({
+      id: PackPurchaseTable.id,
       buyerEmail: PackPurchaseTable.buyerEmail,
       buyerName: PackPurchaseTable.buyerName,
       buyerPhone: PackPurchaseTable.buyerPhone,
+      packNameSnapshot: PackPurchaseTable.packNameSnapshot,
+      packName: SessionPackTable.name,
+      maxRedemptions: PackPurchaseTable.maxRedemptions,
+      redemptionsUsed: PackPurchaseTable.redemptionsUsed,
+      expiresAt: PackPurchaseTable.expiresAt,
+      status: PackPurchaseTable.status,
+      grossAmount: PackPurchaseTable.grossAmount,
+      packPrice: SessionPackTable.price,
+      currency: PackPurchaseTable.currency,
+      packCurrency: SessionPackTable.currency,
       createdAt: PackPurchaseTable.createdAt,
     })
     .from(PackPurchaseTable)
@@ -198,6 +275,9 @@ function summarize(clerkUserId: string, group: ClientGroup, now: Date): ClientSu
     ...group.packs.map((pack) => pack.createdAt.getTime()),
   );
   const [money] = buildCustomerBreakdown(group.records);
+  const activePacks = group.packs
+    .map((pack) => toClientPack(pack, now))
+    .filter((pack) => pack.status === 'active');
 
   return {
     id: generateCustomerId(clerkUserId, group.key),
@@ -205,13 +285,17 @@ function summarize(clerkUserId: string, group: ClientGroup, now: Date): ClientSu
     email,
     phone,
     sessionsCount: booked.length,
+    upcomingCount: upcoming.length,
     // Meetings are newest first: the soonest upcoming one is last.
-    nextSessionAt: upcoming.at(-1)?.startTime.toISOString() ?? null,
-    lastSessionAt: past[0]?.startTime.toISOString() ?? null,
-    firstSeenAt: new Date(firstSeen).toISOString(),
+    nextSessionAt: upcoming.at(-1)?.startTime ?? null,
+    lastSessionAt: past[0]?.startTime ?? null,
+    firstSeenAt: new Date(firstSeen),
     clientPaid: money?.grossAmount ?? 0,
     youEarned: money?.netAmount ?? 0,
+    paidOutAmount: money?.paidOutAmount ?? 0,
     currency: group.records[0]?.currency ?? latestMeeting?.eventCurrency.toUpperCase() ?? 'EUR',
+    packSessionsLeft: activePacks.reduce((sum, pack) => sum + pack.sessionsLeft, 0),
+    activePacksCount: activePacks.length,
   };
 }
 
@@ -224,20 +308,6 @@ async function loadClientGroups(clerkUserId: string, now: Date) {
   return { groups: groupByClient(meetings, packs, records), timezone };
 }
 
-const timeOf = (value: string | null) => (value ? new Date(value).getTime() : null);
-
-/** Soonest next session first; clients with none by their latest session. */
-function byNextThenRecent(left: ClientSummary, right: ClientSummary) {
-  const leftNext = timeOf(left.nextSessionAt);
-  const rightNext = timeOf(right.nextSessionAt);
-  if (leftNext !== null && rightNext !== null) return leftNext - rightNext;
-  if (leftNext !== null) return -1;
-  if (rightNext !== null) return 1;
-  const lastActivity = (client: ClientSummary) =>
-    timeOf(client.lastSessionAt) ?? timeOf(client.firstSeenAt) ?? 0;
-  return lastActivity(right) - lastActivity(left);
-}
-
 /** Every client of the expert, plus the expert's timezone for showing dates. */
 export async function getClients({
   clerkUserId,
@@ -247,11 +317,13 @@ export async function getClients({
   now?: Date;
 }): Promise<{ clients: ClientSummary[]; timezone: string }> {
   const { groups, timezone } = await loadClientGroups(clerkUserId, now);
-  const clients = [...groups.values()].map((group) => summarize(clerkUserId, group, now));
-  return { clients: clients.toSorted(byNextThenRecent), timezone };
+  return {
+    clients: [...groups.values()].map((group) => summarize(clerkUserId, group, now)),
+    timezone,
+  };
 }
 
-/** One client with their sessions, or null when the id isn't one of the expert's clients. */
+/** One client with sessions and packs, or null when the id isn't one of the expert's clients. */
 export async function getClientDetail({
   clerkUserId,
   clientId,
@@ -267,21 +339,50 @@ export async function getClientDetail({
   );
   if (!group) return null;
 
-  const sessions = group.meetings.map(
-    (meeting): ClientSession => ({
-      id: meeting.id,
-      guestName: meeting.guestName,
-      guestEmail: meeting.guestEmail,
-      guestPhone: meeting.guestPhone,
-      guestNotes: meeting.guestNotes,
-      startTime: meeting.startTime.toISOString(),
-      endTime: meeting.endTime.toISOString(),
-      timezone: meeting.timezone,
-      meetingUrl: meeting.meetingUrl,
-      eventName: meeting.eventName,
-      payment: sessionPayment(meeting),
-    }),
+  const recordsByPaymentIntent = new Map(
+    group.records
+      .filter((record) => record.sourceType === 'session' && record.paymentIntentId)
+      .map((record) => [record.paymentIntentId!, record]),
   );
 
-  return { client: { ...summarize(clerkUserId, group, now), sessions }, timezone };
+  const sessions = group.meetings.map((meeting): ClientSession => {
+    const record = meeting.stripePaymentIntentId
+      ? recordsByPaymentIntent.get(meeting.stripePaymentIntentId)
+      : undefined;
+    const payment = sessionPayment(meeting);
+    return {
+      id: meeting.id,
+      startTime: meeting.startTime,
+      endTime: meeting.endTime,
+      serviceName: record?.serviceName ?? meeting.eventName,
+      meetingUrl: meeting.meetingUrl,
+      guestNotes: meeting.guestNotes,
+      payment,
+      clientPaid:
+        payment === 'free'
+          ? null
+          : (record?.grossAmount ?? meeting.stripeAmount ?? meeting.eventPrice),
+      youEarn: record && isCountedAsEarnings(record) ? record.netAmount : null,
+      earningsStatus: record?.statusGroup ?? null,
+      currency: record?.currency ?? meeting.eventCurrency.toUpperCase(),
+    };
+  });
+
+  return {
+    client: {
+      ...summarize(clerkUserId, group, now),
+      sessions,
+      packs: group.packs.map((pack) => toClientPack(pack, now)),
+    },
+    timezone,
+  };
+}
+
+/** The expert's events, for choosing one when sending a private booking link. */
+export async function getBookableEvents(clerkUserId: string) {
+  return db
+    .select({ id: EventTable.id, name: EventTable.name, isActive: EventTable.isActive })
+    .from(EventTable)
+    .where(eq(EventTable.clerkUserId, clerkUserId))
+    .orderBy(desc(EventTable.isActive), asc(EventTable.order));
 }

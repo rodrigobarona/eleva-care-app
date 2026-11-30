@@ -20,6 +20,13 @@ import {
 } from '@/components/ui/input-group';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { generatePrivateBookingLink } from '@/server/actions/events';
@@ -28,11 +35,19 @@ import { CalendarDays, Clock, Copy, CopyCheck, Loader2, LockOpen } from 'lucide-
 import React from 'react';
 import { toast } from 'sonner';
 
-interface PrivateBookingLinkDialogProps {
-  eventId: string;
-  eventName: string;
+type BookableEvent = { id: string; name: string; isActive?: boolean };
+
+type PrivateBookingLinkDialogProps = {
   username: string;
-}
+  /** Prefills "Lock to email" (e.g. from a client's page). */
+  defaultGuestEmail?: string;
+  /** Replaces the default icon button that opens the dialog. */
+  trigger?: React.ReactNode;
+} & (
+  | { eventId: string; eventName: string; events?: never }
+  /** Lets the expert choose the event inside the dialog. */
+  | { events: BookableEvent[]; eventId?: never; eventName?: never }
+);
 
 /**
  * Lets an expert generate a private booking link for a specific date/time of
@@ -40,15 +55,24 @@ interface PrivateBookingLinkDialogProps {
  * availability; the customer who opens the link can book exactly that slot.
  */
 export function PrivateBookingLinkDialog({
-  eventId,
-  eventName,
   username,
+  defaultGuestEmail = '',
+  trigger,
+  ...eventProps
 }: PrivateBookingLinkDialogProps) {
+  const events = eventProps.events;
+  const [selectedEventId, setSelectedEventId] = React.useState(
+    events ? (events[0]?.id ?? '') : eventProps.eventId,
+  );
+  const eventId = events ? selectedEventId : eventProps.eventId;
+  const eventName = events
+    ? (events.find((event) => event.id === selectedEventId)?.name ?? '')
+    : eventProps.eventName;
   const [open, setOpen] = React.useState(false);
   const [date, setDate] = React.useState<Date | undefined>(undefined);
   const [time, setTime] = React.useState('10:00');
   const [expiryDays, setExpiryDays] = React.useState('7');
-  const [guestEmail, setGuestEmail] = React.useState('');
+  const [guestEmail, setGuestEmail] = React.useState(defaultGuestEmail);
   const [isGenerating, setIsGenerating] = React.useState(false);
   const [generatedUrl, setGeneratedUrl] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
@@ -60,11 +84,11 @@ export function PrivateBookingLinkDialog({
     setDate(undefined);
     setTime('10:00');
     setExpiryDays('7');
-    setGuestEmail('');
+    setGuestEmail(defaultGuestEmail);
     setGeneratedUrl(null);
     setCopied(false);
     setIsGenerating(false);
-  }, []);
+  }, [defaultGuestEmail]);
 
   const handleOpenChange = React.useCallback(
     (next: boolean) => {
@@ -132,18 +156,22 @@ export function PrivateBookingLinkDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DialogTrigger asChild>
-            <Button size="icon" variant="ghost" className="rounded-none border-r">
-              <LockOpen className="h-4 w-4" />
-            </Button>
-          </DialogTrigger>
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>Private booking link</p>
-        </TooltipContent>
-      </Tooltip>
+      {trigger ? (
+        <DialogTrigger asChild>{trigger}</DialogTrigger>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DialogTrigger asChild>
+              <Button size="icon" variant="ghost" className="rounded-none border-r">
+                <LockOpen className="h-4 w-4" />
+              </Button>
+            </DialogTrigger>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>Private booking link</p>
+          </TooltipContent>
+        </Tooltip>
+      )}
 
       <DialogContent>
         <DialogHeader>
@@ -156,6 +184,30 @@ export function PrivateBookingLinkDialog({
         </DialogHeader>
 
         <div className="space-y-4">
+          {events && events.length > 1 && (
+            <div className="space-y-2">
+              <Label htmlFor="private-link-event">Service</Label>
+              <Select
+                value={selectedEventId}
+                onValueChange={(value) => {
+                  setSelectedEventId(value);
+                  setGeneratedUrl(null);
+                }}
+              >
+                <SelectTrigger id="private-link-event">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {events.map((event) => (
+                    <SelectItem key={event.id} value={event.id}>
+                      {event.name}
+                      {event.isActive === false ? ' (not public)' : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="space-y-2">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -269,7 +321,11 @@ export function PrivateBookingLinkDialog({
         </div>
 
         <DialogFooter>
-          <Button type="button" onClick={handleGenerate} disabled={isGenerating || !date || !time}>
+          <Button
+            type="button"
+            onClick={handleGenerate}
+            disabled={isGenerating || !eventId || !date || !time}
+          >
             {isGenerating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {generatedUrl ? 'Regenerate link' : 'Generate link'}
           </Button>

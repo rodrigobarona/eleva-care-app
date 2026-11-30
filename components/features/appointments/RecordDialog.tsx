@@ -1,3 +1,5 @@
+'use client';
+
 import RecordEditor from '@/components/features/appointments/RecordEditor';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,6 +31,8 @@ interface RecordDialogProps {
   guestName: string;
   guestEmail: string;
   appointmentDate: Date;
+  /** Text of the button that opens the dialog. */
+  triggerLabel?: string;
 }
 
 export function RecordDialog({
@@ -36,6 +40,7 @@ export function RecordDialog({
   guestName,
   guestEmail,
   appointmentDate,
+  triggerLabel = 'Client Record',
 }: RecordDialogProps) {
   const [isOpen, setIsOpen] = React.useState(false);
   const [records, setRecords] = React.useState<PatientRecord[]>([]);
@@ -123,7 +128,7 @@ export function RecordDialog({
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           <FileEdit className="mr-2 h-4 w-4" />
-          Client Record
+          {triggerLabel}
         </Button>
       </DialogTrigger>
       <DialogContent

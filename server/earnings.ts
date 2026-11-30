@@ -605,7 +605,7 @@ function isPackPurchaseSuccessfulForEarnings(rawStatus: string): boolean {
   }
 }
 
-function isCountedAsEarnings(record: EarningsRecord) {
+export function isCountedAsEarnings(record: EarningsRecord) {
   if (record.sourceType === 'pack') {
     return record.statusGroup === 'sale' && isPackPurchaseSuccessfulForEarnings(record.rawStatus);
   }

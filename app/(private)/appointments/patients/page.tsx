@@ -1,315 +1,78 @@
-'use client';
-
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import { createClientFormatter, initialsOf } from '@/components/features/clients/client-format';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { getIntlLocale } from '@/lib/i18n/utils';
-import { isValidCustomerId } from '@/lib/utils/customerUtils';
-import { formatCurrency, formatDayInZone } from '@/lib/utils/formatters';
-import { useUser } from '@clerk/nextjs';
-import { AlertCircle, Calendar, CalendarClock, PlusCircle, Search, Users } from 'lucide-react';
-import { useLocale } from 'next-intl';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import React from 'react';
+  type ClientRow,
+  parseClientFilter,
+  parseClientSort,
+} from '@/components/features/clients/client-list-state';
+import { ClientsList } from '@/components/features/clients/ClientsList';
+import { getPrivateLocale } from '@/lib/i18n/private-locale';
+import { getClients } from '@/server/clients';
+import { auth } from '@clerk/nextjs/server';
+import { redirect } from 'next/navigation';
 
-/** One client, as returned by /api/customers (amounts in cents). */
-interface Customer {
-  id: string;
-  name: string;
-  email: string;
-  phone: string | null;
-  sessionsCount: number;
-  nextSessionAt: string | null;
-  lastSessionAt: string | null;
-  firstSeenAt: string;
-  clientPaid: number;
-  youEarned: number;
-  currency: string;
-}
+export const dynamic = 'force-dynamic';
 
-const NoCustomersEmptyState = () => (
-  <div className="flex flex-col items-center justify-center rounded-lg border border-dashed p-10 text-center">
-    <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-primary/10">
-      <Users className="h-10 w-10 text-primary" />
-    </div>
-    <h3 className="mb-3 text-xl font-medium">No customers yet</h3>
-    <p className="mb-6 max-w-sm text-muted-foreground">
-      When clients book appointments with you, they&apos;ll appear here. Create an event and share
-      it to start getting bookings.
-    </p>
-    <div className="flex flex-col gap-3 sm:flex-row">
-      <Button asChild>
-        <Link href="/booking/events/new">
-          <PlusCircle className="mr-2 h-4 w-4" />
-          Create an event
-        </Link>
-      </Button>
-      <Button variant="outline" asChild>
-        <Link href="/booking/schedule">
-          <CalendarClock className="mr-2 h-4 w-4" />
-          Setup your schedule
-        </Link>
-      </Button>
-    </div>
-  </div>
-);
+const firstValue = (value: string | string[] | undefined) =>
+  Array.isArray(value) ? value[0] : value;
 
-const NoSearchResultsEmptyState = ({ query, onClear }: { query: string; onClear: () => void }) => (
-  <div className="flex flex-col items-center justify-center rounded-lg border border-dashed p-10 text-center">
-    <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-muted">
-      <Search className="h-8 w-8 text-muted-foreground" />
-    </div>
-    <h3 className="mb-2 text-lg font-medium">No results found</h3>
-    <p className="mb-4 text-muted-foreground">
-      No customers matching &quot;{query}&quot; were found.
-    </p>
-    <Button variant="outline" onClick={onClear}>
-      Clear search
-    </Button>
-  </div>
-);
-
-export default function CustomersPage() {
-  const { user, isLoaded } = useUser();
-  const router = useRouter();
-  const locale = getIntlLocale(useLocale());
-  const [timezone, setTimezone] = React.useState<string | undefined>(undefined);
-  const [customers, setCustomers] = React.useState<Customer[]>([]);
-  const [filteredCustomers, setFilteredCustomers] = React.useState<Customer[]>([]);
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [searchQuery, setSearchQuery] = React.useState('');
-  const [error, setError] = React.useState<string | null>(null);
-
-  const loadCustomers = React.useCallback(async () => {
-    if (!user) return;
-
-    try {
-      setIsLoading(true);
-      setError(null);
-
-      const response = await fetch('/api/customers').catch((err) => {
-        console.error('Network error when fetching customers:', err);
-        throw new Error('Network error: Could not connect to the server');
-      });
-
-      if (!response.ok) {
-        console.error(`API error: ${response.status} ${response.statusText}`);
-        const errorText = await response.text().catch(() => 'Unknown error');
-        throw new Error(`Server responded with error: ${response.status} - ${errorText}`);
-      }
-
-      const data = await response.json();
-
-      if (data.error) {
-        throw new Error(data.error);
-      }
-
-      const customersData = data.customers || [];
-      setCustomers(customersData);
-      setFilteredCustomers(customersData);
-      setTimezone(data.timezone);
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
-      console.error('Error loading customers:', errorMessage);
-      setError(`Failed to load customers. ${errorMessage}`);
-      setCustomers([]);
-      setFilteredCustomers([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [user]);
-
-  React.useEffect(() => {
-    if (isLoaded && user) {
-      loadCustomers();
-    }
-  }, [isLoaded, user, loadCustomers]);
-
-  const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newQuery = e.target.value;
-    setSearchQuery(newQuery);
-
-    if (newQuery.trim() === '') {
-      setFilteredCustomers(customers);
-      return;
-    }
-
-    const query = newQuery.toLowerCase();
-    const filtered = customers.filter(
-      (customer) =>
-        customer.name?.toLowerCase().includes(query) ||
-        customer.email.toLowerCase().includes(query) ||
-        customer.phone?.toLowerCase().includes(query),
-    );
-
-    setFilteredCustomers(filtered);
-  };
-
-  const clearSearch = () => {
-    setSearchQuery('');
-    setFilteredCustomers(customers);
-  };
-
-  const handleViewCustomer = (customer: Customer) => {
-    // Validate customer ID format before navigation
-    if (!isValidCustomerId(customer.id)) {
-      console.error(`Invalid customer ID format: ${customer.id}`);
-      setError('Invalid customer ID format');
-      return;
-    }
-
-    router.push(`/appointments/patients/${customer.id}`);
-  };
-
-  if (!isLoaded || isLoading) {
-    return (
-      <div className="container py-10">
-        <div className="mb-6 flex items-center justify-between">
-          <h1 className="text-3xl font-bold">Customers</h1>
-        </div>
-        <Card>
-          <CardHeader>
-            <CardTitle>Loading...</CardTitle>
-            <CardDescription>Please wait while we load your customer data.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex justify-center py-6">
-            <div className="h-6 w-6 animate-spin rounded-full border-b-2 border-t-2 border-primary" />
-          </CardContent>
-        </Card>
-      </div>
-    );
+export default async function ClientsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const { userId } = await auth();
+  if (!userId) {
+    redirect(`${process.env.NEXT_PUBLIC_CLERK_UNAUTHORIZED_URL}`);
   }
 
-  if (error) {
-    return (
-      <div className="container py-10">
-        <div className="mb-6 flex items-center justify-between">
-          <h1 className="text-3xl font-bold">Customers</h1>
-        </div>
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <AlertCircle className="h-5 w-5 text-destructive" />
-              <CardTitle className="text-destructive">Error</CardTitle>
-            </div>
-            <CardDescription className="mt-2">{error}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className="mb-4 text-sm text-muted-foreground">
-              The server may be temporarily unavailable or the API endpoint might not be set up yet.
-            </p>
-            <div className="flex gap-3">
-              <Button onClick={loadCustomers}>Try Again</Button>
-              <Button variant="outline" asChild>
-                <Link href="/appointments/events">Go to Events</Link>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
+  const now = new Date();
+  const [params, locale, { clients, timezone }] = await Promise.all([
+    searchParams,
+    getPrivateLocale(),
+    getClients({ clerkUserId: userId, now }),
+  ]);
+  const format = createClientFormatter({ locale, timeZone: timezone, now });
+
+  const rows: ClientRow[] = clients.map((client) => ({
+    id: client.id,
+    name: client.name,
+    email: client.email,
+    phone: client.phone,
+    initials: initialsOf(client.name),
+    sessionsCount: client.sessionsCount,
+    upcomingCount: client.upcomingCount,
+    packSessionsLeft: client.packSessionsLeft,
+    next: client.nextSessionAt
+      ? {
+          label: format.dateTime(client.nextSessionAt),
+          relative: format.relativeDay(client.nextSessionAt),
+        }
+      : null,
+    lastLabel: client.lastSessionAt ? format.day(client.lastSessionAt) : null,
+    clientPaid: client.clientPaid,
+    clientPaidLabel: format.money(client.clientPaid, client.currency),
+    nextAt: client.nextSessionAt?.getTime() ?? null,
+    lastActivityAt: (client.lastSessionAt ?? client.firstSeenAt).getTime(),
+  }));
+  const upcoming = rows.filter((row) => row.upcomingCount > 0).length;
 
   return (
-    <div className="container py-10">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-3xl font-bold">Customers</h1>
+    <div className="container max-w-5xl space-y-6 py-8">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">Clients</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {rows.length === 0
+            ? 'Everyone who books a session or buys a pack with you.'
+            : `${rows.length} ${rows.length === 1 ? 'client' : 'clients'} · ${upcoming} with a session coming up`}
+        </p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Your Customers</CardTitle>
-          <CardDescription>
-            Manage and view details about clients who have booked with you.
-          </CardDescription>
-          {customers.length > 0 && (
-            <div className="mt-4 flex w-full max-w-sm items-center space-x-2">
-              <Input
-                type="text"
-                placeholder="Search by name, email or phone"
-                value={searchQuery}
-                onChange={handleSearch}
-                className="w-full"
-              />
-              {searchQuery ? (
-                <Button type="button" size="icon" variant="outline" onClick={clearSearch}>
-                  <span className="sr-only">Clear search</span>
-                  <span aria-hidden="true">×</span>
-                </Button>
-              ) : null}
-              <Button type="submit" size="icon">
-                <Search className="h-4 w-4" />
-              </Button>
-            </div>
-          )}
-        </CardHeader>
-        <CardContent>
-          {customers.length === 0 ? (
-            <NoCustomersEmptyState />
-          ) : filteredCustomers.length === 0 && searchQuery.trim() !== '' ? (
-            <NoSearchResultsEmptyState query={searchQuery} onClear={clearSearch} />
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Sessions</TableHead>
-                  <TableHead>Client paid</TableHead>
-                  <TableHead>Next session</TableHead>
-                  <TableHead>Last session</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredCustomers.map((customer) => (
-                  <TableRow key={customer.id}>
-                    <TableCell className="font-medium">{customer.name || 'N/A'}</TableCell>
-                    <TableCell>{customer.email}</TableCell>
-                    <TableCell>{customer.sessionsCount}</TableCell>
-                    <TableCell>
-                      {formatCurrency(customer.clientPaid, customer.currency, locale)}
-                    </TableCell>
-                    <TableCell>
-                      {customer.nextSessionAt
-                        ? formatDayInZone(customer.nextSessionAt, {
-                            locale,
-                            timeZone: timezone,
-                            withTime: true,
-                          })
-                        : '—'}
-                    </TableCell>
-                    <TableCell>
-                      {customer.lastSessionAt
-                        ? formatDayInZone(customer.lastSessionAt, { locale, timeZone: timezone })
-                        : '—'}
-                    </TableCell>
-                    <TableCell>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleViewCustomer(customer)}
-                      >
-                        <Calendar className="mr-2 h-4 w-4" />
-                        View Details
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+      <ClientsList
+        rows={rows}
+        initialQuery={firstValue(params.q) ?? ''}
+        initialFilter={parseClientFilter(firstValue(params.show))}
+        initialSort={parseClientSort(firstValue(params.sort))}
+      />
     </div>
   );
 }

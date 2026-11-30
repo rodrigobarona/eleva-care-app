@@ -26,12 +26,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { DEFAULT_COUNTRY, getMinimumPayoutDelay, STRIPE_CONFIG } from '@/config/stripe';
 import { isExpert } from '@/lib/auth/roles.server';
-import { defaultLocale, type Locale, locales } from '@/lib/i18n/routing';
+import { getPrivateLocale } from '@/lib/i18n/private-locale';
 import { generateCustomerId } from '@/lib/utils/customerUtils';
 import { getExpertEarningsDashboardData } from '@/server/earnings';
 import { auth } from '@clerk/nextjs/server';
 import { getTranslations } from 'next-intl/server';
-import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
@@ -75,12 +74,6 @@ function buildAvailableYears(selectedYear: number) {
   return [...years].filter((year) => year >= 2024).toSorted((left, right) => right - left);
 }
 
-/** Same locale the private layout uses (ELEVA_LOCALE cookie). */
-async function getDashboardLocale(): Promise<Locale> {
-  const cookieLocale = (await cookies()).get('ELEVA_LOCALE')?.value;
-  return locales.includes(cookieLocale as Locale) ? (cookieLocale as Locale) : defaultLocale;
-}
-
 export default async function EarningsPage({
   searchParams,
 }: {
@@ -100,7 +93,7 @@ export default async function EarningsPage({
   const year = parseYear(resolvedSearchParams.year);
   const month = parseMonth(resolvedSearchParams.month);
   const [locale, data] = await Promise.all([
-    getDashboardLocale(),
+    getPrivateLocale(),
     getExpertEarningsDashboardData({ clerkUserId: userId, year, month }),
   ]);
   const t = await getTranslations({ locale, namespace: 'earnings' });
