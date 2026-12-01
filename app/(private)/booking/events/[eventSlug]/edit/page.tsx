@@ -1,11 +1,17 @@
+import { PageContainer, PageHeader, SettingsSkeleton } from '@/components/shared/page';
 import { db } from '@/drizzle/db';
+import { MeetingTable } from '@/drizzle/schema';
+import { getPrivateLocale } from '@/lib/i18n/private-locale';
 import { auth } from '@clerk/nextjs/server';
+import { and, count, eq } from 'drizzle-orm';
+import { getTranslations } from 'next-intl/server';
 import dynamic from 'next/dynamic';
 import { notFound } from 'next/navigation';
 
-// Create a client-side only wrapper component
-const ClientEventFormWrapper = dynamic(() =>
-  import('@/components/features/forms/EventFormWrapper').then((mod) => mod.EventFormWrapper),
+// Client-side form, loaded separately; shows the form's shape meanwhile.
+const ClientEventFormWrapper = dynamic(
+  () => import('@/components/features/forms/EventFormWrapper').then((mod) => mod.EventFormWrapper),
+  { loading: () => <SettingsSkeleton sections={4} /> },
 );
 
 export default async function EditEventPage(props: { params: Promise<{ eventSlug: string }> }) {
@@ -16,24 +22,28 @@ export default async function EditEventPage(props: { params: Promise<{ eventSlug
   if (userId == null) return redirectToSignIn();
 
   // Fetch data without try/catch around JSX, let error boundaries handle errors
-  const event = await db.query.EventTable.findFirst({
-    where: ({ slug, clerkUserId }, { and, eq }) =>
-      and(eq(clerkUserId, userId), eq(slug, eventSlug)),
-  });
+  const [event, t] = await Promise.all([
+    db.query.EventTable.findFirst({
+      where: ({ slug, clerkUserId }, { and, eq }) =>
+        and(eq(clerkUserId, userId), eq(slug, eventSlug)),
+    }),
+    getPrivateLocale().then((locale) => getTranslations({ locale, namespace: 'app.events' })),
+  ]);
 
   if (event == null) {
     return notFound();
   }
 
+  // Bookings decide whether "Delete" deletes or turns the event off.
+  const [meetings] = await db
+    .select({ total: count() })
+    .from(MeetingTable)
+    .where(and(eq(MeetingTable.eventId, event.id), eq(MeetingTable.clerkUserId, userId)));
+
   return (
-    <div className="container max-w-3xl space-y-6 py-8">
-      <div className="space-y-0.5">
-        <h2 className="text-2xl font-bold tracking-tight">Edit Event</h2>
-        <p className="text-muted-foreground">
-          Make changes to your event settings and information.
-        </p>
-      </div>
-      <ClientEventFormWrapper event={event} />
-    </div>
+    <PageContainer>
+      <PageHeader title={t('edit.title')} description={t('edit.description')} />
+      <ClientEventFormWrapper event={event} meetingsCount={meetings?.total ?? 0} />
+    </PageContainer>
   );
 }

@@ -2,8 +2,8 @@ import { db } from '@/drizzle/db';
 import { createEvent } from '@/server/actions/events';
 
 const mockStripe = {
-  products: { retrieve: jest.fn() },
-  prices: { retrieve: jest.fn() },
+  products: { create: jest.fn(), update: jest.fn(), retrieve: jest.fn() },
+  prices: { create: jest.fn(), retrieve: jest.fn() },
 };
 jest.mock('@/lib/integrations/stripe', () => ({ getServerStripe: async () => mockStripe }));
 jest.mock('botid/server', () => ({ checkBotId: jest.fn().mockResolvedValue({ isBot: false }) }));
@@ -18,7 +18,10 @@ const mockGetAuthorizedExpertId = jest.fn<Promise<string | null>, []>();
 jest.mock('@/lib/auth/roles.server', () => ({
   getAuthorizedExpertId: () => mockGetAuthorizedExpertId(),
 }));
-jest.mock('@/drizzle/db', () => ({ db: { insert: jest.fn() } }));
+const mockValues = jest.fn(() => ({
+  returning: jest.fn().mockResolvedValue([{ id: 'evt_new', userId: 'user_123' }]),
+}));
+jest.mock('@/drizzle/db', () => ({ db: { insert: jest.fn(() => ({ values: mockValues })) } }));
 
 const eventInput = {
   name: 'Physio',
@@ -29,11 +32,17 @@ const eventInput = {
   currency: 'eur',
 };
 
+/**
+ * Stripe product and price ids are created on the server; ids sent from the
+ * browser are ignored, so an expert can't attach another expert's product.
+ */
 describe('createEvent Stripe product ownership', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(console, 'error').mockImplementation(() => {});
     mockGetAuthorizedExpertId.mockResolvedValue('user_123');
+    mockStripe.products.create.mockResolvedValue({ id: 'prod_mine' });
+    mockStripe.prices.create.mockResolvedValue({ id: 'price_mine' });
   });
 
   it('refuses a signed-in user who is not an expert', async () => {
@@ -46,35 +55,35 @@ describe('createEvent Stripe product ownership', () => {
     } as Parameters<typeof createEvent>[0]);
 
     expect(result).toMatchObject({ error: true });
-    expect(mockStripe.products.retrieve).not.toHaveBeenCalled();
+    expect(mockStripe.products.create).not.toHaveBeenCalled();
     expect(db.insert).not.toHaveBeenCalled();
   });
 
-  it("refuses to attach another expert's Stripe product", async () => {
-    // tests/setup.ts signs the caller in as user_123
-    mockStripe.products.retrieve.mockResolvedValue({ metadata: { clerkUserId: 'user_victim' } });
-
+  it("never stores another expert's Stripe product sent from the browser", async () => {
     const result = await createEvent({
       ...eventInput,
       stripeProductId: 'prod_victim',
       stripePriceId: 'price_victim',
     } as Parameters<typeof createEvent>[0]);
 
-    expect(result).toMatchObject({ error: true });
-    expect(db.insert).not.toHaveBeenCalled();
+    expect(result).toEqual({ error: false, eventId: 'evt_new' });
+    expect(mockValues).toHaveBeenCalledWith(
+      expect.objectContaining({ stripeProductId: 'prod_mine', stripePriceId: 'price_mine' }),
+    );
+    expect(mockStripe.products.update).not.toHaveBeenCalled();
   });
 
-  it("refuses a price that doesn't belong to the product", async () => {
-    mockStripe.products.retrieve.mockResolvedValue({ metadata: { clerkUserId: 'user_123' } });
-    mockStripe.prices.retrieve.mockResolvedValue({ product: 'prod_other' });
-
-    const result = await createEvent({
+  it('ignores browser-sent ids on a free event', async () => {
+    await createEvent({
       ...eventInput,
-      stripeProductId: 'prod_mine',
+      price: 0,
+      stripeProductId: 'prod_victim',
       stripePriceId: 'price_victim',
     } as Parameters<typeof createEvent>[0]);
 
-    expect(result).toMatchObject({ error: true });
-    expect(db.insert).not.toHaveBeenCalled();
+    expect(mockStripe.products.create).not.toHaveBeenCalled();
+    expect(mockValues).toHaveBeenCalledWith(
+      expect.objectContaining({ stripeProductId: undefined, stripePriceId: undefined }),
+    );
   });
 });

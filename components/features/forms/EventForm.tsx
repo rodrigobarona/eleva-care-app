@@ -1,6 +1,13 @@
 'use client';
 
 import {
+  Callout,
+  FloatingSaveButton,
+  Panel,
+  SettingsSection,
+  SettingsStack,
+} from '@/components/shared/page';
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -29,36 +36,58 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
+import { getIntlLocale } from '@/lib/i18n/utils';
 import { slugify } from '@/lib/validations/slug';
 import { eventFormSchema } from '@/schema/events';
-import {
-  createEvent,
-  deleteEvent,
-  getEventMeetingsCount,
-  updateEvent,
-} from '@/server/actions/events';
-import { createStripeProduct, updateStripeProduct } from '@/server/actions/stripe';
+import { createEvent, deleteEvent, updateEvent } from '@/server/actions/events';
 import { useUser } from '@clerk/nextjs';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useLocale, useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useTransition } from 'react';
-import { useForm } from 'react-hook-form';
+import { type FieldErrors, type Resolver, useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import type { z } from 'zod';
 
 // Dynamic import of RichTextEditor with SSR disabled
 const RichTextEditor = dynamic(() => import('@/components/shared/rich-text/RichTextEditor'), {
   ssr: false,
-  loading: () => (
-    <div className="min-h-[100px] animate-pulse rounded-md border bg-muted/50 px-3 py-2" />
-  ),
+  loading: () => <Skeleton className="h-36 w-full" aria-hidden />,
 });
+
+type EventFormValues = z.infer<typeof eventFormSchema>;
+
+const DURATION_OPTIONS = [10, 30, 45, 60];
+
+type Translate = ReturnType<typeof useTranslations<'app.events'>>;
+
+/**
+ * The shared schema keeps its English messages (it also runs on the server);
+ * the form shows translated ones per field instead.
+ */
+function validationMessage(t: Translate, field: string, type: string | undefined): string {
+  switch (field) {
+    case 'name':
+      return t('form.validation.nameRequired');
+    case 'slug':
+      return type === 'too_small'
+        ? t('form.validation.slugRequired')
+        : t('form.validation.slugInvalid');
+    case 'durationInMinutes':
+      return t('form.validation.durationInvalid');
+    case 'price':
+      return t('form.validation.priceInvalid');
+    default:
+      return t('form.validation.invalid');
+  }
+}
 
 export function EventForm({
   event,
+  meetingsCount = 0,
 }: {
   event?: {
     id: string;
@@ -71,15 +100,31 @@ export function EventForm({
     stripeProductId?: string;
     stripePriceId?: string;
   };
+  /** Bookings of this event: with any, "Delete" turns the event off instead. */
+  meetingsCount?: number;
 }) {
+  const t = useTranslations('app.events');
+  const tCommon = useTranslations('app.common');
+  const locale = useLocale();
   const { user } = useUser();
   const router = useRouter();
   const [isDeletePending, startDeleteTransition] = useTransition();
-  const [isStripeProcessing, setIsStripeProcessing] = React.useState(false);
-  const [meetingsCount, setMeetingsCount] = React.useState<number>(0);
 
-  const form = useForm<z.infer<typeof eventFormSchema>>({
-    resolver: zodResolver(eventFormSchema),
+  const resolver = React.useMemo<Resolver<EventFormValues>>(() => {
+    const base: Resolver<EventFormValues> = zodResolver(eventFormSchema);
+    return async (values, context, options) => {
+      const result = await base(values, context, options);
+      const errors = result.errors as FieldErrors<EventFormValues>;
+      for (const key of Object.keys(errors) as (keyof EventFormValues)[]) {
+        const error = errors[key];
+        if (error) errors[key] = { ...error, message: validationMessage(t, key, error.type) };
+      }
+      return result;
+    };
+  }, [t]);
+
+  const form = useForm<EventFormValues>({
+    resolver,
     defaultValues: event ?? {
       isActive: true,
       durationInMinutes: 30,
@@ -91,6 +136,20 @@ export function EventForm({
   });
 
   const [description, setDescription] = React.useState(event?.description || '');
+  const { isDirty, isSubmitting } = form.formState;
+  const price = useWatch({ control: form.control, name: 'price' });
+  const syncingStripe = isSubmitting && price > 0;
+  const hasBookings = meetingsCount > 0;
+
+  const minutesFormat = React.useMemo(
+    () =>
+      new Intl.NumberFormat(getIntlLocale(locale), {
+        style: 'unit',
+        unit: 'minute',
+        unitDisplay: 'long',
+      }),
+    [locale],
+  );
 
   React.useEffect(() => {
     const subscription = form.watch((value, { name }) => {
@@ -103,12 +162,6 @@ export function EventForm({
     });
     return () => subscription.unsubscribe();
   }, [form]);
-
-  React.useEffect(() => {
-    if (event?.id) {
-      getEventMeetingsCount(event.id).then(setMeetingsCount);
-    }
-  }, [event?.id]);
 
   const onSlugChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const currentValue = e.target.value
@@ -139,326 +192,304 @@ export function EventForm({
     }
   };
 
-  const handleSubmit = async (values: z.infer<typeof eventFormSchema>) => {
+  // One server action per save: it syncs the Stripe product and price and
+  // saves the event, undoing the Stripe part if the event can't be saved.
+  const handleSubmit = async (values: EventFormValues) => {
     try {
-      setIsStripeProcessing(true);
+      const result =
+        event == null ? await createEvent(values) : await updateEvent(event.id, values);
 
-      // First handle Stripe if price > 0
-      let stripeData = null;
-      if (values.price > 0) {
-        if (!event?.stripeProductId) {
-          stripeData = await createStripeProduct({
-            name: values.name,
-            description: values.description || undefined,
-            price: values.price,
-            currency: values.currency,
-          });
-        } else if (event.stripeProductId) {
-          // Keep the existing product (session-pack coupons are pinned to it);
-          // a missing price is simply created.
-          stripeData = await updateStripeProduct({
-            stripeProductId: event.stripeProductId,
-            name: values.name,
-            description: values.description || undefined,
-            price: values.price,
-            currency: values.currency,
-          });
-        }
-
-        if (stripeData?.error) {
-          form.setError('root', {
-            message: `Failed to sync with Stripe: ${stripeData.error}`,
-          });
-          return;
-        }
-      }
-
-      // Then create/update the event
-      const action = event == null ? createEvent : updateEvent.bind(null, event.id);
-      const eventData = await action({
-        ...values,
-        stripeProductId: stripeData?.productId || event?.stripeProductId,
-        stripePriceId: stripeData?.priceId || event?.stripePriceId,
-      });
-
-      if (eventData?.error) {
-        const message =
-          'message' in eventData && typeof eventData.message === 'string' && eventData.message
-            ? eventData.message
-            : 'Failed to save event';
+      if (result.error) {
+        const message = t(`form.errors.${result.code}`);
         form.setError('root', { message });
+        toast.error(message);
         return;
       }
 
-      // Use router.push for navigation
+      form.reset(values);
+      toast.success(event == null ? t('form.created') : t('form.saved'));
       router.push('/booking/events');
     } catch (error) {
       console.error('Form submission error:', error);
-      form.setError('root', {
-        message: 'An unexpected error occurred',
-      });
-    } finally {
-      setIsStripeProcessing(false);
+      const message = t('form.errors.unexpected');
+      form.setError('root', { message });
+      toast.error(message);
     }
   };
 
-  // Update the price field to show loading state when processing Stripe
-  const PriceField = () => (
-    <FormField
-      control={form.control}
-      name="price"
-      render={({ field }) => (
-        <FormItem>
-          <FormLabel>Price</FormLabel>
-          <div className="flex items-center gap-2">
-            <FormControl>
-              <Input
-                type="number"
-                min="0"
-                step="0.50"
-                {...field}
-                disabled={isStripeProcessing}
-                onChange={(e) => {
-                  const value = Number.parseFloat(e.target.value || '0');
-                  // Round to nearest 0.50
-                  const roundedValue = Math.round(value * 2) / 2;
-                  field.onChange(Math.round(roundedValue * 100));
-                }}
-                value={field.value ? field.value / 100 : 0}
-                className="w-32"
-              />
-            </FormControl>
-            <span className="text-muted-foreground">EUR</span>
-            {isStripeProcessing && (
-              <span className="text-sm text-muted-foreground">Syncing with Stripe...</span>
-            )}
-          </div>
-          <FormDescription>
-            {event?.stripeProductId ? (
-              <span>Connected to Stripe Product: {event.stripeProductId.slice(0, 8)}...</span>
-            ) : (
-              'Set to 0 for free events. Price in euros.'
-            )}
-          </FormDescription>
-          <FormMessage />
-        </FormItem>
-      )}
-    />
-  );
+  const handleDelete = () => {
+    if (!event) return;
+    startDeleteTransition(async () => {
+      try {
+        const data = await deleteEvent(event.id);
+        if (!data || data.error) {
+          toast.error(t('delete.failed'));
+          return;
+        }
+        toast.success(data.deactivated ? t('delete.turnedOff') : t('delete.deleted'));
+        router.push('/booking/events');
+      } catch (error) {
+        console.error('Delete event error:', error);
+        toast.error(t('delete.failed'));
+      }
+    });
+  };
+
+  const durationOptions = Array.from(
+    new Set([...DURATION_OPTIONS, form.getValues('durationInMinutes')]),
+  ).sort((a, b) => a - b);
 
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-8">
-        {form.formState.errors.root && (
-          <div className="text-sm text-destructive">{form.formState.errors.root.message}</div>
-        )}
+        {form.formState.errors.root?.message ? (
+          <Callout tone="danger">{form.formState.errors.root.message}</Callout>
+        ) : null}
 
-        <div className="space-y-6">
-          <div className="space-y-4 rounded-lg border p-4">
-            <FormField
-              control={form.control}
-              name="name"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Title</FormLabel>
-                  <FormControl>
-                    <Input {...field} />
-                  </FormControl>
-                  <FormDescription>The name users will see when booking</FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="description"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Description</FormLabel>
-                  <FormControl>
-                    <RichTextEditor
-                      variant="simple"
-                      value={description}
-                      onChange={(value) => {
-                        setDescription(value);
-                        field.onChange(value);
-                      }}
-                      placeholder="Describe your event. You can use formatting to make it more readable."
-                      features={{
-                        images: false,
-                        tables: false,
-                        colors: false,
-                        alignment: true,
-                        typography: true,
-                        links: true,
-                      }}
-                    />
-                  </FormControl>
-                  <FormDescription>
-                    Describe your event. You can use formatting to make it more readable.
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="slug"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>URL</FormLabel>
-                  <div className="flex w-full items-center overflow-hidden rounded-md border">
-                    <div className="flex h-full items-center bg-muted px-3 py-2 text-sm text-muted-foreground">
-                      eleva.care/{user?.username || 'username'}/
-                    </div>
-                    <div className="w-px self-stretch bg-border" />
+        <SettingsStack>
+          <SettingsSection
+            id="details"
+            title={t('form.details.title')}
+            description={t('form.details.description')}
+          >
+            <Panel className="space-y-6">
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('form.name.label')}</FormLabel>
                     <FormControl>
-                      <Input
-                        {...field}
-                        onChange={onSlugChange}
-                        onKeyDown={onSlugKeyDown}
-                        className="flex-1 border-0 bg-background focus-visible:ring-0 focus-visible:ring-offset-0"
-                        placeholder="event-name"
+                      <Input {...field} />
+                    </FormControl>
+                    <FormDescription>{t('form.name.description')}</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('form.descriptionField.label')}</FormLabel>
+                    <FormControl>
+                      <RichTextEditor
+                        variant="simple"
+                        value={description}
+                        onChange={(value) => {
+                          setDescription(value);
+                          field.onChange(value);
+                        }}
+                        placeholder={t('form.descriptionField.placeholder')}
+                        features={{
+                          images: false,
+                          tables: false,
+                          colors: false,
+                          alignment: true,
+                          typography: true,
+                          links: true,
+                        }}
                       />
                     </FormControl>
-                  </div>
-                  <FormDescription>URL-friendly version of the event name</FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </div>
+                    <FormDescription>{t('form.descriptionField.description')}</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </Panel>
+          </SettingsSection>
 
-          <div className="space-y-4 rounded-lg border p-4">
-            <FormField
-              control={form.control}
-              name="durationInMinutes"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Duration</FormLabel>
-                  <Select
-                    onValueChange={(value) => field.onChange(Number(value))}
-                    defaultValue={field.value.toString()}
-                  >
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select duration" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="10">10 minutes session</SelectItem>
-                      <SelectItem value="30">30 minutes session</SelectItem>
-                      <SelectItem value="45">45 minutes session</SelectItem>
-                      <SelectItem value="60">60 minutes session</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <FormDescription>Choose the appropriate session duration</FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </div>
+          <SettingsSection
+            id="booking-page"
+            title={t('form.booking.title')}
+            description={t('form.booking.description')}
+          >
+            <Panel className="space-y-6">
+              <FormField
+                control={form.control}
+                name="slug"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('form.slug.label')}</FormLabel>
+                    <div className="flex w-full items-center overflow-hidden rounded-md border border-eleva-neutral-200">
+                      <div className="flex h-full max-w-[60%] items-center truncate bg-eleva-neutral-900/5 px-3 py-2 text-sm text-eleva-neutral-900/60">
+                        eleva.care/{user?.username || 'username'}/
+                      </div>
+                      <div className="w-px self-stretch bg-eleva-neutral-200" />
+                      <FormControl>
+                        <Input
+                          {...field}
+                          onChange={onSlugChange}
+                          onKeyDown={onSlugKeyDown}
+                          className="min-w-0 flex-1 border-0 bg-background shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                          placeholder={t('form.slug.placeholder')}
+                        />
+                      </FormControl>
+                    </div>
+                    <FormDescription>{t('form.slug.description')}</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
-          <div className="space-y-4 rounded-lg border p-4">
-            <FormField
-              control={form.control}
-              name="isActive"
-              render={({ field }) => (
-                <FormItem>
-                  <div className="flex items-center gap-2">
+              <FormField
+                control={form.control}
+                name="isActive"
+                render={({ field }) => (
+                  <FormItem className="flex items-start justify-between gap-4 space-y-0">
+                    <div className="space-y-1">
+                      <FormLabel>{t('form.active.label')}</FormLabel>
+                      <FormDescription>{t('form.active.description')}</FormDescription>
+                    </div>
                     <FormControl>
                       <Switch checked={field.value} onCheckedChange={field.onChange} />
                     </FormControl>
-                    <FormLabel className="!mt-0">Active</FormLabel>
-                  </div>
-                  <FormDescription>
-                    Inactive events will not be visible for users to book
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </div>
+                  </FormItem>
+                )}
+              />
+            </Panel>
+          </SettingsSection>
 
-          <div className="space-y-4 rounded-lg border p-4">
-            <PriceField />
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-2">
-          {event && (
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button
-                  variant="destructiveGhost"
-                  disabled={isDeletePending || form.formState.isSubmitting}
-                >
-                  Delete
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>
-                    {meetingsCount > 0 ? 'Turn off this event?' : 'Delete this event?'}
-                  </AlertDialogTitle>
-                  <AlertDialogDescription>
-                    {meetingsCount > 0
-                      ? `It has ${meetingsCount} booking${meetingsCount === 1 ? '' : 's'}, so it can't be deleted. It will be turned off and hidden from your booking page; its bookings and session notes are kept. You can turn it on again later.`
-                      : 'This permanently deletes the event. It has no bookings. (If it has pending reservations or session packs, it is turned off instead.)'}
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction
-                    disabled={isDeletePending || form.formState.isSubmitting}
-                    variant="destructive"
-                    onClick={() => {
-                      const promise = new Promise((resolve, reject) => {
-                        startDeleteTransition(async () => {
-                          try {
-                            const data = await deleteEvent(event.id);
-                            if (!data || data.error) {
-                              reject(new Error('Failed to delete event'));
-                            } else {
-                              resolve(Boolean(data.deactivated));
-                              router.push('/booking/events');
-                            }
-                          } catch (error) {
-                            reject(error);
-                          }
-                        });
-                      });
-
-                      toast.promise(promise, {
-                        loading: meetingsCount > 0 ? 'Turning off event...' : 'Deleting event...',
-                        success: (deactivated) =>
-                          deactivated
-                            ? 'Event turned off. Its bookings are kept.'
-                            : 'Event deleted',
-                        error: 'Failed to delete event',
-                      });
-                    }}
-                  >
-                    {meetingsCount > 0 ? 'Turn off' : 'Delete'}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          )}
-          <Button
-            type="button"
-            asChild
-            variant="outline"
-            disabled={isStripeProcessing || form.formState.isSubmitting}
+          <SettingsSection
+            id="duration-price"
+            title={t('form.durationPrice.title')}
+            description={t('form.durationPrice.description')}
           >
-            <Link href="/booking/events">Cancel</Link>
-          </Button>
-          <Button type="submit" disabled={isStripeProcessing || form.formState.isSubmitting}>
-            {isStripeProcessing ? 'Processing...' : 'Save'}
-          </Button>
-        </div>
+            <Panel className="space-y-6">
+              <FormField
+                control={form.control}
+                name="durationInMinutes"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('form.duration.label')}</FormLabel>
+                    <Select
+                      onValueChange={(value) => field.onChange(Number(value))}
+                      value={field.value?.toString()}
+                    >
+                      <FormControl>
+                        <SelectTrigger className="sm:w-64">
+                          <SelectValue placeholder={t('form.duration.placeholder')} />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {durationOptions.map((minutes) => (
+                          <SelectItem key={minutes} value={minutes.toString()}>
+                            {minutesFormat.format(minutes)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>{t('form.duration.description')}</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="price"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('form.price.label')}</FormLabel>
+                    <div className="flex items-center gap-2">
+                      <FormControl>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.50"
+                          {...field}
+                          disabled={isSubmitting}
+                          onChange={(e) => {
+                            const value = Number.parseFloat(e.target.value || '0');
+                            // Round to nearest 0.50
+                            const roundedValue = Math.round(value * 2) / 2;
+                            field.onChange(Math.round(roundedValue * 100));
+                          }}
+                          value={field.value ? field.value / 100 : 0}
+                          className="w-32"
+                        />
+                      </FormControl>
+                      <span className="text-sm text-eleva-neutral-900/60">EUR</span>
+                      {syncingStripe ? (
+                        <span className="text-sm text-eleva-neutral-900/60" aria-live="polite">
+                          {t('form.syncingStripe')}
+                        </span>
+                      ) : null}
+                    </div>
+                    <FormDescription>
+                      {event?.stripeProductId
+                        ? t('form.price.stripeProduct', { id: event.stripeProductId.slice(0, 8) })
+                        : t('form.price.description')}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </Panel>
+          </SettingsSection>
+
+          {event ? (
+            <SettingsSection
+              id="delete-event"
+              title={t('delete.title')}
+              description={t('delete.description')}
+            >
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    loading={isDeletePending}
+                    disabled={isSubmitting}
+                  >
+                    {isDeletePending
+                      ? hasBookings
+                        ? t('delete.turningOff')
+                        : tCommon('deleting')
+                      : hasBookings
+                        ? t('delete.turnOffButton')
+                        : t('delete.button')}
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>
+                      {hasBookings
+                        ? t('delete.confirmTurnOffTitle')
+                        : t('delete.confirmDeleteTitle')}
+                    </AlertDialogTitle>
+                    <AlertDialogDescription>
+                      {hasBookings
+                        ? t('delete.confirmTurnOffDescription', { count: meetingsCount })
+                        : t('delete.confirmDeleteDescription')}
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>{tCommon('cancel')}</AlertDialogCancel>
+                    <AlertDialogAction variant="destructive" onClick={handleDelete}>
+                      {hasBookings ? t('delete.confirmTurnOff') : t('delete.confirmDelete')}
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </SettingsSection>
+          ) : null}
+        </SettingsStack>
+
+        <FloatingSaveButton
+          visible={isDirty && !isDeletePending}
+          saving={isSubmitting}
+          label={event == null ? t('form.create') : undefined}
+          savingLabel={
+            syncingStripe
+              ? t('form.syncingStripe')
+              : event == null
+                ? tCommon('creating')
+                : undefined
+          }
+        />
       </form>
     </Form>
   );

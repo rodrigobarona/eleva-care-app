@@ -1,15 +1,16 @@
 import { EventForm } from '@/components/features/forms/EventForm';
+import { PageContainer, PageHeader } from '@/components/shared/page';
+import { getPrivateLocale } from '@/lib/i18n/private-locale';
+import { getTranslations } from 'next-intl/server';
 
-export default function NewEventPage() {
+export default async function NewEventPage() {
+  const locale = await getPrivateLocale();
+  const t = await getTranslations({ locale, namespace: 'app.events' });
+
   return (
-    <div className="container max-w-3xl space-y-6 py-8">
-      <div className="space-y-0.5">
-        <h2 className="text-2xl font-bold tracking-tight">New Event</h2>
-        <p className="text-muted-foreground">
-          Create a new event that users can book appointments for.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader title={t('new.title')} description={t('new.description')} />
       <EventForm />
-    </div>
+    </PageContainer>
   );
 }

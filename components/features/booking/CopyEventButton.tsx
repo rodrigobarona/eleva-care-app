@@ -3,6 +3,7 @@
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { CopyCheck, CopyX, Link2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
 type CopyState = 'idle' | 'copied' | 'error';
@@ -17,12 +18,22 @@ export function CopyEventButton({
   username: string;
   wrapped?: boolean;
 }) {
+  const t = useTranslations('app.events');
   const [copyState, setCopyState] = useState<CopyState>('idle');
+
+  const label =
+    copyState === 'copied'
+      ? t('copyLink.copied')
+      : copyState === 'error'
+        ? t('copyLink.failed')
+        : t('copyLink.copy');
 
   const tooltipContent = (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
+          type="button"
+          aria-label={label}
           {...buttonProps}
           onClick={() => {
             navigator.clipboard
@@ -38,22 +49,16 @@ export function CopyEventButton({
           }}
         >
           {copyState === 'copied' ? (
-            <CopyCheck className="h-4 w-4" />
+            <CopyCheck aria-hidden />
           ) : copyState === 'error' ? (
-            <CopyX className="h-4 w-4" />
+            <CopyX aria-hidden />
           ) : (
-            <Link2 className="h-4 w-4" />
+            <Link2 aria-hidden />
           )}
         </Button>
       </TooltipTrigger>
       <TooltipContent>
-        <p>
-          {copyState === 'copied'
-            ? 'Link copied!'
-            : copyState === 'error'
-              ? 'Failed to copy'
-              : 'Copy event link'}
-        </p>
+        <p aria-live="polite">{label}</p>
       </TooltipContent>
     </Tooltip>
   );

@@ -1,1 +1,149 @@
-{}
+{
+  "title": "Eventos",
+  "description": "As sessões que os clientes podem agendar com você. Arraste para mudar a ordem na sua página de agendamento.",
+  "newEvent": "Novo evento",
+  "empty": {
+    "title": "Você ainda não tem eventos",
+    "description": "Crie seu primeiro evento para começar a receber agendamentos."
+  },
+  "list": {
+    "dragToReorder": "Arraste para reordenar",
+    "reorderLabel": "Reordenar {name}",
+    "inactive": "Desativado",
+    "free": "Gratuito",
+    "turnOn": "Ativar evento",
+    "turnOff": "Desativar evento",
+    "toggleLabel": "Mostrar {name} na sua página de agendamento",
+    "openPage": "Abrir página do evento",
+    "edit": "Editar evento",
+    "turnedOn": "Evento ativado",
+    "turnedOff": "Evento desativado",
+    "toggleFailed": "Não foi possível atualizar o evento. Tente de novo.",
+    "orderSaved": "Ordem salva",
+    "orderFailed": "Não foi possível salvar a nova ordem. Tente de novo."
+  },
+  "copyLink": {
+    "copy": "Copiar link do evento",
+    "copied": "Link copiado",
+    "failed": "Não foi possível copiar o link"
+  },
+  "privateLink": {
+    "trigger": "Link de agendamento privado",
+    "title": "Link de agendamento privado",
+    "description": "Escolha uma data e um horário exatos para {name}. Quem tiver o link pode agendar esse horário, mesmo fora da sua disponibilidade normal.",
+    "event": "Evento",
+    "notPublic": "(não público)",
+    "date": "Data",
+    "pickDate": "Escolha uma data",
+    "startTime": "Horário de início",
+    "timeZone": "Os horários estão no seu fuso horário: {timeZone}",
+    "expiry": "O link expira em (dias)",
+    "email": "Limitar a um e-mail (opcional)",
+    "emailPlaceholder": "cliente@exemplo.com",
+    "url": "Link para compartilhar",
+    "copy": "Copiar link",
+    "copied": "Link copiado",
+    "copyFailed": "Não foi possível copiar o link",
+    "generate": "Gerar link",
+    "regenerate": "Gerar um novo link",
+    "generating": "Gerando…",
+    "errors": {
+      "chooseDate": "Escolha uma data.",
+      "chooseTime": "Escolha um horário.",
+      "invalidDateTime": "Essa data e horário não são válidos.",
+      "pastTime": "Escolha um horário no futuro.",
+      "notAuthenticated": "Sua sessão terminou. Entre novamente.",
+      "invalidInput": "Confira os dados e tente de novo.",
+      "notFound": "Este evento não existe mais.",
+      "notConfigured": "Os links privados não estão disponíveis agora. Escreva para support@eleva.care.",
+      "failed": "Não foi possível criar o link. Tente de novo."
+    }
+  },
+  "new": {
+    "title": "Novo evento",
+    "description": "Crie uma sessão que os clientes possam agendar com você."
+  },
+  "edit": {
+    "title": "Editar evento",
+    "description": "Altere os detalhes, o preço e a visibilidade deste evento."
+  },
+  "form": {
+    "details": {
+      "title": "Detalhes",
+      "description": "O que os clientes veem ao escolher esta sessão."
+    },
+    "name": {
+      "label": "Título",
+      "description": "O nome que os clientes veem ao agendar."
+    },
+    "descriptionField": {
+      "label": "Descrição",
+      "placeholder": "Descreva a sessão: para quem é e o que acontece nela.",
+      "description": "Você pode usar formatação para facilitar a leitura."
+    },
+    "booking": {
+      "title": "Página de agendamento",
+      "description": "O link para este evento e se os clientes podem encontrá-lo."
+    },
+    "slug": {
+      "label": "URL",
+      "placeholder": "nome-do-evento",
+      "description": "Letras minúsculas, números e hífens."
+    },
+    "active": {
+      "label": "Mostrar na minha página de agendamento",
+      "description": "Quando desativado, os clientes não podem ver nem agendar este evento."
+    },
+    "durationPrice": {
+      "title": "Duração e preço",
+      "description": "Quanto tempo dura a sessão e quanto os clientes pagam."
+    },
+    "duration": {
+      "label": "Duração",
+      "placeholder": "Escolha uma duração",
+      "description": "Quanto tempo dura cada sessão."
+    },
+    "price": {
+      "label": "Preço",
+      "description": "Em euros. Use 0 para um evento gratuito.",
+      "stripeProduct": "Vinculado ao produto do Stripe {id}…"
+    },
+    "create": "Criar evento",
+    "syncingStripe": "Sincronizando com o Stripe…",
+    "created": "Evento criado",
+    "saved": "Evento salvo",
+    "errors": {
+      "botDetected": "Não conseguimos verificar esta solicitação. Recarregue a página e tente de novo.",
+      "notAuthorized": "Apenas especialistas podem gerenciar eventos.",
+      "invalidData": "Alguns campos não são válidos. Confira o formulário e tente de novo.",
+      "notFound": "Este evento não existe mais.",
+      "stripeFailed": "Não foi possível sincronizar o preço com o Stripe, então nada foi salvo. Tente de novo.",
+      "saveFailed": "Não foi possível salvar o evento. Tente de novo.",
+      "unexpected": "Algo deu errado. Tente de novo."
+    },
+    "validation": {
+      "nameRequired": "Digite um título.",
+      "slugRequired": "Digite uma URL.",
+      "slugInvalid": "Use apenas letras minúsculas, números e hífens, sem hífen no início ou no fim.",
+      "durationInvalid": "Escolha uma duração.",
+      "priceInvalid": "O preço precisa ser 0 ou mais.",
+      "invalid": "Este valor não é válido."
+    }
+  },
+  "delete": {
+    "title": "Excluir evento",
+    "description": "Remove este evento. Um evento com agendamentos é desativado em vez disso, para manter os agendamentos e as anotações.",
+    "button": "Excluir evento",
+    "turnOffButton": "Desativar evento",
+    "turningOff": "Desativando…",
+    "confirmDeleteTitle": "Excluir este evento?",
+    "confirmDeleteDescription": "Isso exclui o evento permanentemente. Ele não tem agendamentos. Se tiver reservas pendentes ou pacotes de sessões, ele é desativado em vez disso.",
+    "confirmTurnOffTitle": "Desativar este evento?",
+    "confirmTurnOffDescription": "Ele tem {count, plural, one {# agendamento} other {# agendamentos}}, então não pode ser excluído. Ele será desativado e ocultado da sua página de agendamento; os agendamentos e as anotações das sessões são mantidos. Você pode ativá-lo de novo depois.",
+    "confirmDelete": "Excluir",
+    "confirmTurnOff": "Desativar",
+    "deleted": "Evento excluído",
+    "turnedOff": "Evento desativado. Os agendamentos são mantidos.",
+    "failed": "Não foi possível excluir o evento. Tente de novo."
+  }
+}

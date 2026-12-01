@@ -1,1 +1,149 @@
-{}
+{
+  "title": "Eventos",
+  "description": "As sessões que os clientes podem marcar consigo. Arraste-as para mudar a ordem na sua página de marcações.",
+  "newEvent": "Novo evento",
+  "empty": {
+    "title": "Ainda não tem eventos",
+    "description": "Crie o seu primeiro evento para começar a receber marcações."
+  },
+  "list": {
+    "dragToReorder": "Arraste para reordenar",
+    "reorderLabel": "Reordenar {name}",
+    "inactive": "Desativado",
+    "free": "Gratuito",
+    "turnOn": "Ativar evento",
+    "turnOff": "Desativar evento",
+    "toggleLabel": "Mostrar {name} na sua página de marcações",
+    "openPage": "Abrir página do evento",
+    "edit": "Editar evento",
+    "turnedOn": "Evento ativado",
+    "turnedOff": "Evento desativado",
+    "toggleFailed": "Não foi possível atualizar o evento. Tente novamente.",
+    "orderSaved": "Ordem guardada",
+    "orderFailed": "Não foi possível guardar a nova ordem. Tente novamente."
+  },
+  "copyLink": {
+    "copy": "Copiar link do evento",
+    "copied": "Link copiado",
+    "failed": "Não foi possível copiar o link"
+  },
+  "privateLink": {
+    "trigger": "Link de marcação privado",
+    "title": "Link de marcação privado",
+    "description": "Escolha uma data e hora exatas para {name}. Quem tiver o link pode marcar esse horário, mesmo fora da sua disponibilidade habitual.",
+    "event": "Evento",
+    "notPublic": "(não público)",
+    "date": "Data",
+    "pickDate": "Escolha uma data",
+    "startTime": "Hora de início",
+    "timeZone": "As horas estão no seu fuso horário: {timeZone}",
+    "expiry": "O link expira em (dias)",
+    "email": "Limitar a um email (opcional)",
+    "emailPlaceholder": "cliente@exemplo.com",
+    "url": "Link para partilhar",
+    "copy": "Copiar link",
+    "copied": "Link copiado",
+    "copyFailed": "Não foi possível copiar o link",
+    "generate": "Gerar link",
+    "regenerate": "Gerar um novo link",
+    "generating": "A gerar…",
+    "errors": {
+      "chooseDate": "Escolha uma data.",
+      "chooseTime": "Escolha uma hora.",
+      "invalidDateTime": "Essa data e hora não são válidas.",
+      "pastTime": "Escolha uma hora no futuro.",
+      "notAuthenticated": "A sua sessão terminou. Inicie sessão novamente.",
+      "invalidInput": "Verifique os dados e tente novamente.",
+      "notFound": "Este evento já não existe.",
+      "notConfigured": "Os links privados não estão disponíveis de momento. Escreva para support@eleva.care.",
+      "failed": "Não foi possível criar o link. Tente novamente."
+    }
+  },
+  "new": {
+    "title": "Novo evento",
+    "description": "Crie uma sessão que os clientes possam marcar consigo."
+  },
+  "edit": {
+    "title": "Editar evento",
+    "description": "Altere os detalhes, o preço e a visibilidade deste evento."
+  },
+  "form": {
+    "details": {
+      "title": "Detalhes",
+      "description": "O que os clientes veem quando escolhem esta sessão."
+    },
+    "name": {
+      "label": "Título",
+      "description": "O nome que os clientes veem ao marcar."
+    },
+    "descriptionField": {
+      "label": "Descrição",
+      "placeholder": "Descreva a sessão: para quem é e o que acontece nela.",
+      "description": "Pode usar formatação para facilitar a leitura."
+    },
+    "booking": {
+      "title": "Página de marcações",
+      "description": "O link para este evento e se os clientes o podem encontrar."
+    },
+    "slug": {
+      "label": "URL",
+      "placeholder": "nome-do-evento",
+      "description": "Letras minúsculas, números e hífenes."
+    },
+    "active": {
+      "label": "Mostrar na minha página de marcações",
+      "description": "Quando desativado, os clientes não podem ver nem marcar este evento."
+    },
+    "durationPrice": {
+      "title": "Duração e preço",
+      "description": "Quanto tempo dura a sessão e quanto pagam os clientes."
+    },
+    "duration": {
+      "label": "Duração",
+      "placeholder": "Escolha uma duração",
+      "description": "Quanto tempo dura cada sessão."
+    },
+    "price": {
+      "label": "Preço",
+      "description": "Em euros. Defina 0 para um evento gratuito.",
+      "stripeProduct": "Associado ao produto Stripe {id}…"
+    },
+    "create": "Criar evento",
+    "syncingStripe": "A sincronizar com o Stripe…",
+    "created": "Evento criado",
+    "saved": "Evento guardado",
+    "errors": {
+      "botDetected": "Não foi possível verificar este pedido. Recarregue a página e tente novamente.",
+      "notAuthorized": "Apenas especialistas podem gerir eventos.",
+      "invalidData": "Alguns campos não são válidos. Verifique o formulário e tente novamente.",
+      "notFound": "Este evento já não existe.",
+      "stripeFailed": "Não foi possível sincronizar o preço com o Stripe, por isso nada foi guardado. Tente novamente.",
+      "saveFailed": "Não foi possível guardar o evento. Tente novamente.",
+      "unexpected": "Algo correu mal. Tente novamente."
+    },
+    "validation": {
+      "nameRequired": "Introduza um título.",
+      "slugRequired": "Introduza um URL.",
+      "slugInvalid": "Use apenas letras minúsculas, números e hífenes, sem hífen no início ou no fim.",
+      "durationInvalid": "Escolha uma duração.",
+      "priceInvalid": "O preço tem de ser 0 ou mais.",
+      "invalid": "Este valor não é válido."
+    }
+  },
+  "delete": {
+    "title": "Eliminar evento",
+    "description": "Remove este evento. Um evento com marcações é desativado em vez disso, para manter as marcações e notas.",
+    "button": "Eliminar evento",
+    "turnOffButton": "Desativar evento",
+    "turningOff": "A desativar…",
+    "confirmDeleteTitle": "Eliminar este evento?",
+    "confirmDeleteDescription": "Isto elimina o evento de forma permanente. Não tem marcações. Se tiver reservas pendentes ou pacotes de sessões, é desativado em vez disso.",
+    "confirmTurnOffTitle": "Desativar este evento?",
+    "confirmTurnOffDescription": "Tem {count, plural, one {# marcação} other {# marcações}}, por isso não pode ser eliminado. Vai ser desativado e ocultado da sua página de marcações; as marcações e notas das sessões são mantidas. Pode voltar a ativá-lo mais tarde.",
+    "confirmDelete": "Eliminar",
+    "confirmTurnOff": "Desativar",
+    "deleted": "Evento eliminado",
+    "turnedOff": "Evento desativado. As marcações são mantidas.",
+    "failed": "Não foi possível eliminar o evento. Tente novamente."
+  }
+}

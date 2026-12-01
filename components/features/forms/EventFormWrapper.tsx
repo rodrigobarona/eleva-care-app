@@ -8,10 +8,17 @@ import { EventForm } from './EventForm';
 // Create Event type from the EventTable schema
 type Event = InferSelectModel<typeof EventTable>;
 
-export function EventFormWrapper({ event }: { event: Event }) {
+export function EventFormWrapper({
+  event,
+  meetingsCount,
+}: {
+  event: Event;
+  meetingsCount: number;
+}) {
   return (
     <EventForm
       key={event.id}
+      meetingsCount={meetingsCount}
       event={{
         ...event,
         description: event.description ?? undefined,

@@ -28,10 +28,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { getIntlLocale } from '@/lib/i18n/utils';
 import { cn } from '@/lib/utils';
 import { generatePrivateBookingLink } from '@/server/actions/events';
-import { format } from 'date-fns';
-import { CalendarDays, Clock, Copy, CopyCheck, Loader2, LockOpen } from 'lucide-react';
+import { CalendarDays, Clock, Copy, CopyCheck, LockOpen } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
 import React from 'react';
 import { toast } from 'sonner';
 
@@ -60,6 +61,8 @@ export function PrivateBookingLinkDialog({
   trigger,
   ...eventProps
 }: PrivateBookingLinkDialogProps) {
+  const t = useTranslations('app.events.privateLink');
+  const locale = useLocale();
   const events = eventProps.events;
   const [selectedEventId, setSelectedEventId] = React.useState(
     events ? (events[0]?.id ?? '') : eventProps.eventId,
@@ -79,6 +82,10 @@ export function PrivateBookingLinkDialog({
   const [calendarOpen, setCalendarOpen] = React.useState(false);
 
   const timeZone = React.useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
+  const dateFormat = React.useMemo(
+    () => new Intl.DateTimeFormat(getIntlLocale(locale), { dateStyle: 'long' }),
+    [locale],
+  );
 
   const resetState = React.useCallback(() => {
     setDate(undefined);
@@ -100,11 +107,11 @@ export function PrivateBookingLinkDialog({
 
   const handleGenerate = React.useCallback(async () => {
     if (!date) {
-      toast.error('Please choose a date');
+      toast.error(t('errors.chooseDate'));
       return;
     }
     if (!time) {
-      toast.error('Please choose a time');
+      toast.error(t('errors.chooseTime'));
       return;
     }
 
@@ -114,7 +121,7 @@ export function PrivateBookingLinkDialog({
     const start = new Date(date);
     start.setHours(hours ?? 0, minutes ?? 0, 0, 0);
     if (Number.isNaN(start.getTime())) {
-      toast.error('Invalid date and time');
+      toast.error(t('errors.invalidDateTime'));
       return;
     }
 
@@ -129,18 +136,18 @@ export function PrivateBookingLinkDialog({
       });
 
       if (result.error || !result.url) {
-        toast.error(result.message || 'Failed to generate link');
+        toast.error(result.code ? t(`errors.${result.code}`) : t('errors.failed'));
         return;
       }
 
       setGeneratedUrl(result.url);
     } catch (error) {
       console.error('Failed to generate private booking link:', error);
-      toast.error('Failed to generate link');
+      toast.error(t('errors.failed'));
     } finally {
       setIsGenerating(false);
     }
-  }, [date, time, eventId, expiryDays, guestEmail, username]);
+  }, [date, time, eventId, expiryDays, guestEmail, username, t]);
 
   const handleCopy = React.useCallback(() => {
     if (!generatedUrl) return;
@@ -148,11 +155,11 @@ export function PrivateBookingLinkDialog({
       .writeText(generatedUrl)
       .then(() => {
         setCopied(true);
-        toast.success('Link copied');
+        toast.success(t('copied'));
         setTimeout(() => setCopied(false), 2000);
       })
-      .catch(() => toast.error('Failed to copy'));
-  }, [generatedUrl]);
+      .catch(() => toast.error(t('copyFailed')));
+  }, [generatedUrl, t]);
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -162,31 +169,32 @@ export function PrivateBookingLinkDialog({
         <Tooltip>
           <TooltipTrigger asChild>
             <DialogTrigger asChild>
-              <Button size="icon" variant="ghost" className="rounded-none border-r">
-                <LockOpen className="h-4 w-4" />
+              <Button
+                size="icon"
+                variant="ghost"
+                className="rounded-none border-r border-eleva-neutral-200"
+                aria-label={t('trigger')}
+              >
+                <LockOpen aria-hidden />
               </Button>
             </DialogTrigger>
           </TooltipTrigger>
           <TooltipContent>
-            <p>Private booking link</p>
+            <p>{t('trigger')}</p>
           </TooltipContent>
         </Tooltip>
       )}
 
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Private booking link</DialogTitle>
-          <DialogDescription>
-            Pick an exact date and time for <span className="font-medium">{eventName}</span>. Anyone
-            with the link can book that specific slot, even if it&apos;s outside your normal
-            availability.
-          </DialogDescription>
+          <DialogTitle>{t('title')}</DialogTitle>
+          <DialogDescription>{t('description', { name: eventName })}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           {events && events.length > 1 && (
             <div className="space-y-2">
-              <Label htmlFor="private-link-event">Service</Label>
+              <Label htmlFor="private-link-event">{t('event')}</Label>
               <Select
                 value={selectedEventId}
                 onValueChange={(value) => {
@@ -201,7 +209,7 @@ export function PrivateBookingLinkDialog({
                   {events.map((event) => (
                     <SelectItem key={event.id} value={event.id}>
                       {event.name}
-                      {event.isActive === false ? ' (not public)' : ''}
+                      {event.isActive === false ? ` ${t('notPublic')}` : ''}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -211,7 +219,7 @@ export function PrivateBookingLinkDialog({
           <div className="space-y-2">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Date</Label>
+                <Label>{t('date')}</Label>
                 <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
                   <PopoverTrigger asChild>
                     <Button
@@ -219,11 +227,11 @@ export function PrivateBookingLinkDialog({
                       variant="outline"
                       className={cn(
                         'w-full justify-start text-left font-normal',
-                        !date && 'text-muted-foreground',
+                        !date && 'text-eleva-neutral-900/60',
                       )}
                     >
-                      <CalendarDays className="mr-2 h-4 w-4" />
-                      {date ? format(date, 'PPP') : 'Pick a date'}
+                      <CalendarDays aria-hidden />
+                      {date ? dateFormat.format(date) : t('pickDate')}
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-0" align="start">
@@ -242,10 +250,10 @@ export function PrivateBookingLinkDialog({
                 </Popover>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="private-link-time">Start time</Label>
+                <Label htmlFor="private-link-time">{t('startTime')}</Label>
                 <InputGroup>
                   <InputGroupAddon>
-                    <Clock className="h-4 w-4" />
+                    <Clock className="size-4" aria-hidden />
                   </InputGroupAddon>
                   <InputGroupInput
                     id="private-link-time"
@@ -265,14 +273,12 @@ export function PrivateBookingLinkDialog({
                 </InputGroup>
               </div>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Times are in your timezone: <span className="font-medium">{timeZone}</span>
-            </p>
+            <p className="text-xs text-eleva-neutral-900/60">{t('timeZone', { timeZone })}</p>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="private-link-expiry">Link expires in (days)</Label>
+              <Label htmlFor="private-link-expiry">{t('expiry')}</Label>
               <Input
                 id="private-link-expiry"
                 type="number"
@@ -286,11 +292,11 @@ export function PrivateBookingLinkDialog({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="private-link-email">Lock to email (optional)</Label>
+              <Label htmlFor="private-link-email">{t('email')}</Label>
               <Input
                 id="private-link-email"
                 type="email"
-                placeholder="guest@example.com"
+                placeholder={t('emailPlaceholder')}
                 value={guestEmail}
                 onChange={(e) => {
                   setGuestEmail(e.target.value);
@@ -302,7 +308,7 @@ export function PrivateBookingLinkDialog({
 
           {generatedUrl && (
             <div className="space-y-2">
-              <Label htmlFor="private-link-url">Shareable link</Label>
+              <Label htmlFor="private-link-url">{t('url')}</Label>
               <InputGroup>
                 <InputGroupInput
                   id="private-link-url"
@@ -311,8 +317,8 @@ export function PrivateBookingLinkDialog({
                   className="font-mono text-xs"
                 />
                 <InputGroupAddon align="inline-end">
-                  <InputGroupButton size="icon-xs" aria-label="Copy link" onClick={handleCopy}>
-                    {copied ? <CopyCheck className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  <InputGroupButton size="icon-xs" aria-label={t('copy')} onClick={handleCopy}>
+                    {copied ? <CopyCheck className="size-4" /> : <Copy className="size-4" />}
                   </InputGroupButton>
                 </InputGroupAddon>
               </InputGroup>
@@ -324,10 +330,10 @@ export function PrivateBookingLinkDialog({
           <Button
             type="button"
             onClick={handleGenerate}
-            disabled={isGenerating || !eventId || !date || !time}
+            loading={isGenerating}
+            disabled={!eventId || !date || !time}
           >
-            {isGenerating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {generatedUrl ? 'Regenerate link' : 'Generate link'}
+            {isGenerating ? t('generating') : generatedUrl ? t('regenerate') : t('generate')}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,1 +1,149 @@
-{}
+{
+  "title": "Events",
+  "description": "The sessions clients can book with you. Drag them to change the order on your booking page.",
+  "newEvent": "New event",
+  "empty": {
+    "title": "No events yet",
+    "description": "Create your first event to start taking bookings."
+  },
+  "list": {
+    "dragToReorder": "Drag to reorder",
+    "reorderLabel": "Reorder {name}",
+    "inactive": "Off",
+    "free": "Free",
+    "turnOn": "Turn on event",
+    "turnOff": "Turn off event",
+    "toggleLabel": "Show {name} on your booking page",
+    "openPage": "Open event page",
+    "edit": "Edit event",
+    "turnedOn": "Event turned on",
+    "turnedOff": "Event turned off",
+    "toggleFailed": "Couldn't update the event. Try again.",
+    "orderSaved": "Order saved",
+    "orderFailed": "Couldn't save the new order. Try again."
+  },
+  "copyLink": {
+    "copy": "Copy event link",
+    "copied": "Link copied",
+    "failed": "Couldn't copy the link"
+  },
+  "privateLink": {
+    "trigger": "Private booking link",
+    "title": "Private booking link",
+    "description": "Pick an exact date and time for {name}. Anyone with the link can book that slot, even outside your normal availability.",
+    "event": "Event",
+    "notPublic": "(not public)",
+    "date": "Date",
+    "pickDate": "Pick a date",
+    "startTime": "Start time",
+    "timeZone": "Times are in your time zone: {timeZone}",
+    "expiry": "Link expires in (days)",
+    "email": "Lock to email (optional)",
+    "emailPlaceholder": "guest@example.com",
+    "url": "Shareable link",
+    "copy": "Copy link",
+    "copied": "Link copied",
+    "copyFailed": "Couldn't copy the link",
+    "generate": "Generate link",
+    "regenerate": "Generate a new link",
+    "generating": "Generating…",
+    "errors": {
+      "chooseDate": "Choose a date.",
+      "chooseTime": "Choose a time.",
+      "invalidDateTime": "That date and time isn't valid.",
+      "pastTime": "Pick a time in the future.",
+      "notAuthenticated": "Your session has ended. Sign in again.",
+      "invalidInput": "Check the details and try again.",
+      "notFound": "This event no longer exists.",
+      "notConfigured": "Private links aren't available right now. Write to support@eleva.care.",
+      "failed": "Couldn't create the link. Try again."
+    }
+  },
+  "new": {
+    "title": "New event",
+    "description": "Create a session clients can book with you."
+  },
+  "edit": {
+    "title": "Edit event",
+    "description": "Change this event's details, price and visibility."
+  },
+  "form": {
+    "details": {
+      "title": "Details",
+      "description": "What clients see when they choose this session."
+    },
+    "name": {
+      "label": "Title",
+      "description": "The name clients see when booking."
+    },
+    "descriptionField": {
+      "label": "Description",
+      "placeholder": "Describe the session: who it's for and what happens in it.",
+      "description": "You can use formatting to make it easier to read."
+    },
+    "booking": {
+      "title": "Booking page",
+      "description": "The link to this event and whether clients can find it."
+    },
+    "slug": {
+      "label": "URL",
+      "placeholder": "event-name",
+      "description": "Lowercase letters, numbers and hyphens."
+    },
+    "active": {
+      "label": "Show on my booking page",
+      "description": "When off, clients can't see or book this event."
+    },
+    "durationPrice": {
+      "title": "Duration & price",
+      "description": "How long the session lasts and what clients pay."
+    },
+    "duration": {
+      "label": "Duration",
+      "placeholder": "Choose a duration",
+      "description": "How long each session lasts."
+    },
+    "price": {
+      "label": "Price",
+      "description": "In euros. Set to 0 for a free event.",
+      "stripeProduct": "Linked to Stripe product {id}…"
+    },
+    "create": "Create event",
+    "syncingStripe": "Syncing with Stripe…",
+    "created": "Event created",
+    "saved": "Event saved",
+    "errors": {
+      "botDetected": "We couldn't verify this request. Reload the page and try again.",
+      "notAuthorized": "Only experts can manage events.",
+      "invalidData": "Some fields aren't valid. Check the form and try again.",
+      "notFound": "This event no longer exists.",
+      "stripeFailed": "Couldn't sync the price with Stripe, so nothing was saved. Try again.",
+      "saveFailed": "Couldn't save the event. Try again.",
+      "unexpected": "Something went wrong. Try again."
+    },
+    "validation": {
+      "nameRequired": "Enter a title.",
+      "slugRequired": "Enter a URL.",
+      "slugInvalid": "Use only lowercase letters, numbers and hyphens, without a hyphen at the start or end.",
+      "durationInvalid": "Choose a duration.",
+      "priceInvalid": "The price must be 0 or more.",
+      "invalid": "This value isn't valid."
+    }
+  },
+  "delete": {
+    "title": "Delete event",
+    "description": "Removes this event. An event with bookings is turned off instead, so its bookings and notes are kept.",
+    "button": "Delete event",
+    "turnOffButton": "Turn off event",
+    "turningOff": "Turning off…",
+    "confirmDeleteTitle": "Delete this event?",
+    "confirmDeleteDescription": "This permanently deletes the event. It has no bookings. If it has pending reservations or session packs, it's turned off instead.",
+    "confirmTurnOffTitle": "Turn off this event?",
+    "confirmTurnOffDescription": "It has {count, plural, one {# booking} other {# bookings}}, so it can't be deleted. It will be turned off and hidden from your booking page; its bookings and session notes are kept. You can turn it on again later.",
+    "confirmDelete": "Delete",
+    "confirmTurnOff": "Turn off",
+    "deleted": "Event deleted",
+    "turnedOff": "Event turned off. Its bookings are kept.",
+    "failed": "Couldn't delete the event. Try again."
+  }
+}

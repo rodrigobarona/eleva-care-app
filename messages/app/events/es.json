@@ -1,1 +1,149 @@
-{}
+{
+  "title": "Eventos",
+  "description": "Las sesiones que los clientes pueden reservar contigo. Arrástralas para cambiar el orden en tu página de reservas.",
+  "newEvent": "Nuevo evento",
+  "empty": {
+    "title": "Aún no tienes eventos",
+    "description": "Crea tu primer evento para empezar a recibir reservas."
+  },
+  "list": {
+    "dragToReorder": "Arrastra para reordenar",
+    "reorderLabel": "Reordenar {name}",
+    "inactive": "Desactivado",
+    "free": "Gratis",
+    "turnOn": "Activar evento",
+    "turnOff": "Desactivar evento",
+    "toggleLabel": "Mostrar {name} en tu página de reservas",
+    "openPage": "Abrir página del evento",
+    "edit": "Editar evento",
+    "turnedOn": "Evento activado",
+    "turnedOff": "Evento desactivado",
+    "toggleFailed": "No se pudo actualizar el evento. Inténtalo de nuevo.",
+    "orderSaved": "Orden guardado",
+    "orderFailed": "No se pudo guardar el nuevo orden. Inténtalo de nuevo."
+  },
+  "copyLink": {
+    "copy": "Copiar enlace del evento",
+    "copied": "Enlace copiado",
+    "failed": "No se pudo copiar el enlace"
+  },
+  "privateLink": {
+    "trigger": "Enlace de reserva privado",
+    "title": "Enlace de reserva privado",
+    "description": "Elige una fecha y hora exactas para {name}. Cualquiera con el enlace puede reservar ese horario, incluso fuera de tu disponibilidad habitual.",
+    "event": "Evento",
+    "notPublic": "(no público)",
+    "date": "Fecha",
+    "pickDate": "Elige una fecha",
+    "startTime": "Hora de inicio",
+    "timeZone": "Las horas están en tu zona horaria: {timeZone}",
+    "expiry": "El enlace caduca en (días)",
+    "email": "Limitar a un correo (opcional)",
+    "emailPlaceholder": "cliente@ejemplo.com",
+    "url": "Enlace para compartir",
+    "copy": "Copiar enlace",
+    "copied": "Enlace copiado",
+    "copyFailed": "No se pudo copiar el enlace",
+    "generate": "Generar enlace",
+    "regenerate": "Generar un enlace nuevo",
+    "generating": "Generando…",
+    "errors": {
+      "chooseDate": "Elige una fecha.",
+      "chooseTime": "Elige una hora.",
+      "invalidDateTime": "Esa fecha y hora no son válidas.",
+      "pastTime": "Elige una hora en el futuro.",
+      "notAuthenticated": "Tu sesión ha terminado. Vuelve a iniciar sesión.",
+      "invalidInput": "Revisa los datos e inténtalo de nuevo.",
+      "notFound": "Este evento ya no existe.",
+      "notConfigured": "Los enlaces privados no están disponibles ahora. Escribe a support@eleva.care.",
+      "failed": "No se pudo crear el enlace. Inténtalo de nuevo."
+    }
+  },
+  "new": {
+    "title": "Nuevo evento",
+    "description": "Crea una sesión que los clientes puedan reservar contigo."
+  },
+  "edit": {
+    "title": "Editar evento",
+    "description": "Cambia los datos, el precio y la visibilidad de este evento."
+  },
+  "form": {
+    "details": {
+      "title": "Detalles",
+      "description": "Lo que ven los clientes cuando eligen esta sesión."
+    },
+    "name": {
+      "label": "Título",
+      "description": "El nombre que ven los clientes al reservar."
+    },
+    "descriptionField": {
+      "label": "Descripción",
+      "placeholder": "Describe la sesión: para quién es y qué se hace en ella.",
+      "description": "Puedes usar formato para que sea más fácil de leer."
+    },
+    "booking": {
+      "title": "Página de reservas",
+      "description": "El enlace a este evento y si los clientes pueden encontrarlo."
+    },
+    "slug": {
+      "label": "URL",
+      "placeholder": "nombre-del-evento",
+      "description": "Letras minúsculas, números y guiones."
+    },
+    "active": {
+      "label": "Mostrar en mi página de reservas",
+      "description": "Si está desactivado, los clientes no pueden ver ni reservar este evento."
+    },
+    "durationPrice": {
+      "title": "Duración y precio",
+      "description": "Cuánto dura la sesión y cuánto pagan los clientes."
+    },
+    "duration": {
+      "label": "Duración",
+      "placeholder": "Elige una duración",
+      "description": "Cuánto dura cada sesión."
+    },
+    "price": {
+      "label": "Precio",
+      "description": "En euros. Pon 0 para un evento gratuito.",
+      "stripeProduct": "Vinculado al producto de Stripe {id}…"
+    },
+    "create": "Crear evento",
+    "syncingStripe": "Sincronizando con Stripe…",
+    "created": "Evento creado",
+    "saved": "Evento guardado",
+    "errors": {
+      "botDetected": "No pudimos verificar esta solicitud. Recarga la página e inténtalo de nuevo.",
+      "notAuthorized": "Solo los expertos pueden gestionar eventos.",
+      "invalidData": "Algunos campos no son válidos. Revisa el formulario e inténtalo de nuevo.",
+      "notFound": "Este evento ya no existe.",
+      "stripeFailed": "No se pudo sincronizar el precio con Stripe, así que no se guardó nada. Inténtalo de nuevo.",
+      "saveFailed": "No se pudo guardar el evento. Inténtalo de nuevo.",
+      "unexpected": "Algo salió mal. Inténtalo de nuevo."
+    },
+    "validation": {
+      "nameRequired": "Escribe un título.",
+      "slugRequired": "Escribe una URL.",
+      "slugInvalid": "Usa solo letras minúsculas, números y guiones, sin guion al principio ni al final.",
+      "durationInvalid": "Elige una duración.",
+      "priceInvalid": "El precio debe ser 0 o más.",
+      "invalid": "Este valor no es válido."
+    }
+  },
+  "delete": {
+    "title": "Eliminar evento",
+    "description": "Elimina este evento. Un evento con reservas se desactiva en su lugar, para conservar sus reservas y notas.",
+    "button": "Eliminar evento",
+    "turnOffButton": "Desactivar evento",
+    "turningOff": "Desactivando…",
+    "confirmDeleteTitle": "¿Eliminar este evento?",
+    "confirmDeleteDescription": "Esto elimina el evento de forma permanente. No tiene reservas. Si tiene reservas pendientes o packs de sesiones, se desactiva en su lugar.",
+    "confirmTurnOffTitle": "¿Desactivar este evento?",
+    "confirmTurnOffDescription": "Tiene {count, plural, one {# reserva} other {# reservas}}, así que no se puede eliminar. Se desactivará y se ocultará de tu página de reservas; sus reservas y notas de sesión se conservan. Puedes volver a activarlo más tarde.",
+    "confirmDelete": "Eliminar",
+    "confirmTurnOff": "Desactivar",
+    "deleted": "Evento eliminado",
+    "turnedOff": "Evento desactivado. Sus reservas se conservan.",
+    "failed": "No se pudo eliminar el evento. Inténtalo de nuevo."
+  }
+}
