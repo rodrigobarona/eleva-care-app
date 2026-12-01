@@ -321,22 +321,11 @@ function resolveSecurityPreferences(
  * Get user's security preferences from Clerk's publicMetadata
  */
 export async function getUserSecurityPreferences(userId: string): Promise<UserSecurityPreferences> {
-  try {
-    const client = await clerkClient();
-    const user = await client.users.getUser(userId);
-    return resolveSecurityPreferences(user.publicMetadata);
-  } catch (error) {
-    console.error('Error fetching user security preferences:', error);
-    // Return safe defaults
-    return {
-      securityAlerts: true,
-      newDeviceAlerts: true,
-      locationChangeAlerts: true,
-      unusualTimingAlerts: true,
-      emailNotifications: true,
-      inAppNotifications: true,
-    };
-  }
+  // No default on failure: a settings page showing defaults would save them
+  // over the user's real choices on the next toggle. Callers handle errors.
+  const client = await clerkClient();
+  const user = await client.users.getUser(userId);
+  return resolveSecurityPreferences(user.publicMetadata);
 }
 
 /**
@@ -375,7 +364,11 @@ export async function updateUserSecurityPreferences(
 /**
  * Check if the client_id represents a new device for the user
  */
-function checkNewDevice(privateMetadata: PrivateMetadata, userId: string, clientId: string): boolean {
+function checkNewDevice(
+  privateMetadata: PrivateMetadata,
+  userId: string,
+  clientId: string,
+): boolean {
   try {
     const deviceHistory = (privateMetadata.deviceHistory as DeviceInfo[]) || [];
 

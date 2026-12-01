@@ -1,27 +1,21 @@
-'use client';
-
 import { AccountForm } from '@/components/features/forms/AccountForm';
-import { useUser } from '@clerk/nextjs';
-import { redirect } from 'next/navigation';
+import { PageContainer, PageHeader } from '@/components/shared/page';
+import { getPrivateLocale } from '@/lib/i18n/private-locale';
+import { auth } from '@clerk/nextjs/server';
+import { getTranslations } from 'next-intl/server';
 
-export default function ProfilePage() {
-  const { user, isLoaded } = useUser();
+export default async function PersonalInformationPage() {
+  const { userId, redirectToSignIn } = await auth();
+  if (!userId) return redirectToSignIn();
 
-  if (!isLoaded) return null;
-  if (!user) return redirect(`${process.env.NEXT_PUBLIC_CLERK_UNAUTHORIZED_URL}`);
+  const locale = await getPrivateLocale();
+  const t = await getTranslations({ locale, namespace: 'app.account.personal' });
 
   return (
-    <div className="space-y-8 pb-10">
-      <div>
-        <h1 className="font-regular font-serif text-3xl tracking-tight text-eleva-primary">
-          Profile Settings
-        </h1>
-        <p className="mt-2 text-sm leading-6 text-eleva-neutral-900/70">
-          Manage your account information and preferences to personalize your experience.
-        </p>
-      </div>
-
+    <PageContainer>
+      <PageHeader title={t('title')} description={t('description')} />
+      {/* Client form: Clerk's user object drives the avatar and name updates. */}
       <AccountForm />
-    </div>
+    </PageContainer>
   );
 }

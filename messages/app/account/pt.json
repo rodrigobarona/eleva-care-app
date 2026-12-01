@@ -1,1 +1,173 @@
-{}
+{
+  "personal": {
+    "title": "Informações pessoais",
+    "description": "A sua fotografia, nome e nome de utilizador, e o email com que inicia sessão.",
+    "avatar": {
+      "title": "Fotografia de perfil",
+      "description": "Aparece no seu perfil e nos emails enviados aos clientes.",
+      "change": "Alterar fotografia",
+      "uploading": "A carregar…",
+      "hint": "JPG, PNG ou GIF. Máx. 4,5 MB.",
+      "tooLarge": "Escolha uma imagem com menos de 4,5 MB.",
+      "updated": "Fotografia de perfil atualizada",
+      "updateError": "Não foi possível atualizar a sua fotografia de perfil"
+    },
+    "details": {
+      "title": "Nome e nome de utilizador",
+      "description": "Como os clientes e outras pessoas o veem na Eleva.",
+      "username": "Nome de utilizador",
+      "usernameHint": "O seu nome único na plataforma.",
+      "firstName": "Nome próprio",
+      "lastName": "Apelido"
+    },
+    "email": {
+      "title": "Email",
+      "description": "O endereço com que inicia sessão.",
+      "label": "Endereço de email",
+      "hint": "Não pode alterar o seu email aqui. Escreva para support@eleva.care se precisar."
+    },
+    "validation": {
+      "min": "Use pelo menos {min} caracteres.",
+      "max": "Use no máximo {max} caracteres."
+    },
+    "saved": "Alterações guardadas",
+    "saveError": "Não foi possível guardar as alterações"
+  },
+  "security": {
+    "title": "Segurança",
+    "description": "A sua palavra-passe, dispositivos com sessão iniciada, contas ligadas e eliminação da conta.",
+    "password": {
+      "title": "Palavra-passe",
+      "description": "Altere a sua palavra-passe, ou crie uma se inicia sessão com o Google.",
+      "active": "Palavra-passe definida",
+      "activeDescription": "A sua conta está protegida com palavra-passe.",
+      "lastUpdated": "Atualizada {days, plural, =0 {hoje} one {há # dia} other {há # dias}}.",
+      "tip": "Recomendamos alterar a palavra-passe a cada 90 dias e não a usar noutros sítios.",
+      "tipLabel": "Dica sobre a palavra-passe",
+      "badgeEncrypted": "Encriptada",
+      "badgeSecure": "Segura",
+      "badgeRequirements": "Cumpre os requisitos",
+      "change": "Alterar palavra-passe",
+      "set": "Definir palavra-passe",
+      "noPassword": "Ainda não tem palavra-passe. Inicia sessão com uma conta ligada.",
+      "current": "Palavra-passe atual",
+      "currentPlaceholder": "A sua palavra-passe atual",
+      "new": "Nova palavra-passe",
+      "newPlaceholder": "A sua nova palavra-passe",
+      "show": "Mostrar palavra-passe",
+      "hide": "Ocultar palavra-passe",
+      "requirements": "Pelo menos 8 caracteres. Combine letras, números e símbolos.",
+      "strength": "Força: {label}",
+      "strengthVeryWeak": "Muito fraca",
+      "strengthWeak": "Fraca",
+      "strengthMedium": "Média",
+      "strengthStrong": "Forte",
+      "strengthVeryStrong": "Muito forte",
+      "update": "Atualizar palavra-passe",
+      "updating": "A atualizar a palavra-passe…",
+      "setting": "A definir a palavra-passe…",
+      "enterNew": "Introduza uma nova palavra-passe",
+      "enterBoth": "Introduza a palavra-passe atual e a nova",
+      "updated": "Palavra-passe atualizada",
+      "setDone": "Palavra-passe definida",
+      "updateError": "Não foi possível atualizar a sua palavra-passe",
+      "setError": "Não foi possível definir a sua palavra-passe"
+    },
+    "devices": {
+      "title": "Dispositivos com sessão iniciada",
+      "description": "Dispositivos com sessão iniciada na sua conta neste momento.",
+      "empty": "Não há dispositivos com sessão iniciada.",
+      "unknownBrowser": "Navegador desconhecido",
+      "unknownLocation": "Localização desconhecida",
+      "unknownIp": "IP desconhecido",
+      "current": "Este dispositivo",
+      "ip": "Endereço IP: {ip}",
+      "today": "Hoje às {time}",
+      "yesterday": "Ontem às {time}",
+      "onDate": "{date} às {time}",
+      "loadError": "Não foi possível carregar os seus dispositivos"
+    },
+    "connected": {
+      "title": "Contas ligadas",
+      "description": "Contas com que pode iniciar sessão. O Google também liga o seu calendário.",
+      "empty": "Não há contas ligadas.",
+      "google": "Conta Google",
+      "connect": "Ligar conta Google",
+      "connecting": "A ligar…",
+      "connectingToast": "A ligar ao Google…",
+      "disconnect": "Desligar",
+      "disconnecting": "A desligar…",
+      "connectedToast": "Conta Google ligada",
+      "disconnectedToast": "Conta Google desligada",
+      "disconnectedToastWithEmail": "Conta Google {email} desligada",
+      "disconnectError": "Não foi possível desligar a conta. Tente novamente.",
+      "connectError": "Não foi possível ligar a sua conta Google",
+      "redirectError": "O redirecionamento de início de sessão não está bem configurado. Escreva para support@eleva.care.",
+      "verificationError": "A verificação do Google falhou. Tente novamente.",
+      "alreadyConnected": "Esta conta Google já está ligada a outro utilizador.",
+      "dialog": {
+        "title": "Desligar a conta Google?",
+        "description": "Vai desligar {email}.",
+        "warningTitle": "Isto afeta a sua disponibilidade no calendário",
+        "warningSlots": "Os clientes deixam de ver os seus horários disponíveis para marcação",
+        "warningMeetings": "Os eventos existentes mantêm-se, mas não é possível criar novos",
+        "warningProfile": "O seu perfil de especialista pode deixar de aceitar marcações",
+        "reconnect": "Pode voltar a ligar a sua conta Google a qualquer momento para recuperar o calendário.",
+        "confirm": "Desligar conta"
+      }
+    },
+    "userId": {
+      "title": "ID de utilizador",
+      "description": "O seu ID único, para pedidos de suporte.",
+      "copy": "Copiar ID de utilizador",
+      "copied": "ID de utilizador copiado",
+      "copyError": "Não foi possível copiar o ID de utilizador"
+    },
+    "delete": {
+      "title": "Eliminar conta",
+      "description": "Elimine permanentemente a sua conta de acesso.",
+      "warning": "A sua sessão será terminada e não poderá voltar a iniciar sessão com esta conta. Não é possível anular.",
+      "button": "Eliminar conta",
+      "dialogTitle": "Eliminar conta",
+      "dialogDescription": "Isto elimina permanentemente a sua conta de acesso:",
+      "itemSignIn": "O seu email, palavra-passe e início de sessão com o Google",
+      "itemAccess": "O acesso às suas marcações, clientes e ganhos",
+      "recordsKept": "Os registos de sessões e pagamentos anteriores são mantidos. Para os remover, escreva para support@eleva.care.",
+      "confirmLabel": "Para confirmar, escreva \"{phrase}\" abaixo:",
+      "confirmPhrase": "eliminar a minha conta",
+      "confirm": "Eliminar conta definitivamente",
+      "deleted": "Conta eliminada",
+      "error": "Não foi possível eliminar a sua conta"
+    }
+  },
+  "notifications": {
+    "metaTitle": "Definições de notificações | Eleva Care",
+    "title": "Definições de notificações",
+    "description": "Escolha que alertas de segurança recebe e como. As alterações são guardadas automaticamente.",
+    "general": {
+      "title": "Alertas de segurança",
+      "description": "Desative para deixar de receber todos os alertas de segurança.",
+      "label": "Alertas de segurança",
+      "hint": "Receba alertas sobre eventos de segurança na sua conta."
+    },
+    "types": {
+      "title": "Tipos de alerta",
+      "description": "Sobre o que o avisamos.",
+      "newDevice": "Novo dispositivo",
+      "newDeviceHint": "Quando inicia sessão num dispositivo ou navegador novo.",
+      "location": "Nova localização",
+      "locationHint": "Quando inicia sessão a partir de uma localização nova.",
+      "timing": "Hora invulgar",
+      "timingHint": "Quando inicia sessão a uma hora invulgar."
+    },
+    "methods": {
+      "title": "Como é avisado",
+      "description": "Onde chegam os alertas.",
+      "email": "Email",
+      "emailHint": "Receba os alertas de segurança por email.",
+      "inApp": "Na aplicação",
+      "inAppHint": "Receba os alertas de segurança na Eleva."
+    },
+    "saveError": "Não foi possível guardar as suas definições de notificações"
+  }
+}

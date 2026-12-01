@@ -1,1 +1,173 @@
-{}
+{
+  "personal": {
+    "title": "Informações pessoais",
+    "description": "Sua foto, nome e nome de usuário, e o e-mail que você usa para entrar.",
+    "avatar": {
+      "title": "Foto de perfil",
+      "description": "Aparece no seu perfil e nos e-mails enviados aos clientes.",
+      "change": "Alterar foto",
+      "uploading": "Enviando…",
+      "hint": "JPG, PNG ou GIF. Máx. 4,5 MB.",
+      "tooLarge": "Escolha uma imagem com menos de 4,5 MB.",
+      "updated": "Foto de perfil atualizada",
+      "updateError": "Não foi possível atualizar sua foto de perfil"
+    },
+    "details": {
+      "title": "Nome e nome de usuário",
+      "description": "Como clientes e outras pessoas veem você na Eleva.",
+      "username": "Nome de usuário",
+      "usernameHint": "Seu nome único na plataforma.",
+      "firstName": "Nome",
+      "lastName": "Sobrenome"
+    },
+    "email": {
+      "title": "E-mail",
+      "description": "O endereço que você usa para entrar.",
+      "label": "Endereço de e-mail",
+      "hint": "Você não pode alterar seu e-mail aqui. Escreva para support@eleva.care se precisar."
+    },
+    "validation": {
+      "min": "Use pelo menos {min} caracteres.",
+      "max": "Use no máximo {max} caracteres."
+    },
+    "saved": "Alterações salvas",
+    "saveError": "Não foi possível salvar as alterações"
+  },
+  "security": {
+    "title": "Segurança",
+    "description": "Sua senha, dispositivos conectados, contas vinculadas e exclusão da conta.",
+    "password": {
+      "title": "Senha",
+      "description": "Altere sua senha, ou crie uma se você entra com o Google.",
+      "active": "Senha definida",
+      "activeDescription": "Sua conta está protegida por senha.",
+      "lastUpdated": "Atualizada {days, plural, =0 {hoje} one {há # dia} other {há # dias}}.",
+      "tip": "Recomendamos trocar a senha a cada 90 dias e não usá-la em nenhum outro lugar.",
+      "tipLabel": "Dica sobre a senha",
+      "badgeEncrypted": "Criptografada",
+      "badgeSecure": "Segura",
+      "badgeRequirements": "Atende aos requisitos",
+      "change": "Alterar senha",
+      "set": "Definir senha",
+      "noPassword": "Você ainda não tem senha. Você entra com uma conta vinculada.",
+      "current": "Senha atual",
+      "currentPlaceholder": "Sua senha atual",
+      "new": "Nova senha",
+      "newPlaceholder": "Sua nova senha",
+      "show": "Mostrar senha",
+      "hide": "Ocultar senha",
+      "requirements": "Pelo menos 8 caracteres. Combine letras, números e símbolos.",
+      "strength": "Força: {label}",
+      "strengthVeryWeak": "Muito fraca",
+      "strengthWeak": "Fraca",
+      "strengthMedium": "Média",
+      "strengthStrong": "Forte",
+      "strengthVeryStrong": "Muito forte",
+      "update": "Atualizar senha",
+      "updating": "Atualizando senha…",
+      "setting": "Definindo senha…",
+      "enterNew": "Digite uma nova senha",
+      "enterBoth": "Digite sua senha atual e a nova",
+      "updated": "Senha atualizada",
+      "setDone": "Senha definida",
+      "updateError": "Não foi possível atualizar sua senha",
+      "setError": "Não foi possível definir sua senha"
+    },
+    "devices": {
+      "title": "Dispositivos conectados",
+      "description": "Dispositivos conectados à sua conta neste momento.",
+      "empty": "Nenhum dispositivo conectado.",
+      "unknownBrowser": "Navegador desconhecido",
+      "unknownLocation": "Local desconhecido",
+      "unknownIp": "IP desconhecido",
+      "current": "Este dispositivo",
+      "ip": "Endereço IP: {ip}",
+      "today": "Hoje às {time}",
+      "yesterday": "Ontem às {time}",
+      "onDate": "{date} às {time}",
+      "loadError": "Não foi possível carregar seus dispositivos"
+    },
+    "connected": {
+      "title": "Contas vinculadas",
+      "description": "Contas que você pode usar para entrar. O Google também conecta sua agenda.",
+      "empty": "Nenhuma conta vinculada.",
+      "google": "Conta Google",
+      "connect": "Vincular conta Google",
+      "connecting": "Vinculando…",
+      "connectingToast": "Conectando ao Google…",
+      "disconnect": "Desvincular",
+      "disconnecting": "Desvinculando…",
+      "connectedToast": "Conta Google vinculada",
+      "disconnectedToast": "Conta Google desvinculada",
+      "disconnectedToastWithEmail": "Conta Google {email} desvinculada",
+      "disconnectError": "Não foi possível desvincular a conta. Tente novamente.",
+      "connectError": "Não foi possível vincular sua conta Google",
+      "redirectError": "O redirecionamento de login não está configurado corretamente. Escreva para support@eleva.care.",
+      "verificationError": "A verificação do Google falhou. Tente novamente.",
+      "alreadyConnected": "Esta conta Google já está vinculada a outro usuário.",
+      "dialog": {
+        "title": "Desvincular a conta Google?",
+        "description": "Você vai desvincular {email}.",
+        "warningTitle": "Isso afeta sua disponibilidade na agenda",
+        "warningSlots": "Os clientes não vão ver seus horários disponíveis para agendamento",
+        "warningMeetings": "Os eventos existentes continuam, mas não será possível criar novos",
+        "warningProfile": "Seu perfil de especialista pode parar de receber agendamentos",
+        "reconnect": "Você pode vincular sua conta Google de novo a qualquer momento para recuperar sua agenda.",
+        "confirm": "Desvincular conta"
+      }
+    },
+    "userId": {
+      "title": "ID de usuário",
+      "description": "Seu ID único, para pedidos de suporte.",
+      "copy": "Copiar ID de usuário",
+      "copied": "ID de usuário copiado",
+      "copyError": "Não foi possível copiar o ID de usuário"
+    },
+    "delete": {
+      "title": "Excluir conta",
+      "description": "Exclua permanentemente sua conta de acesso.",
+      "warning": "Você será desconectado e não poderá entrar com esta conta de novo. Não dá para desfazer.",
+      "button": "Excluir conta",
+      "dialogTitle": "Excluir conta",
+      "dialogDescription": "Isso exclui permanentemente sua conta de acesso:",
+      "itemSignIn": "Seu e-mail, senha e login com o Google",
+      "itemAccess": "O acesso aos seus agendamentos, clientes e ganhos",
+      "recordsKept": "Os registros de sessões e pagamentos anteriores são mantidos. Para removê-los, escreva para support@eleva.care.",
+      "confirmLabel": "Para confirmar, digite \"{phrase}\" abaixo:",
+      "confirmPhrase": "excluir minha conta",
+      "confirm": "Excluir conta definitivamente",
+      "deleted": "Conta excluída",
+      "error": "Não foi possível excluir sua conta"
+    }
+  },
+  "notifications": {
+    "metaTitle": "Configurações de notificações | Eleva Care",
+    "title": "Configurações de notificações",
+    "description": "Escolha quais alertas de segurança você recebe e como. As alterações são salvas automaticamente.",
+    "general": {
+      "title": "Alertas de segurança",
+      "description": "Desative para parar de receber todos os alertas de segurança.",
+      "label": "Alertas de segurança",
+      "hint": "Receba alertas sobre eventos de segurança na sua conta."
+    },
+    "types": {
+      "title": "Tipos de alerta",
+      "description": "Sobre o que avisamos você.",
+      "newDevice": "Novo dispositivo",
+      "newDeviceHint": "Quando você entra de um dispositivo ou navegador novo.",
+      "location": "Novo local",
+      "locationHint": "Quando você entra de um local novo.",
+      "timing": "Horário incomum",
+      "timingHint": "Quando você entra em um horário incomum."
+    },
+    "methods": {
+      "title": "Como você é avisado",
+      "description": "Onde os alertas chegam.",
+      "email": "E-mail",
+      "emailHint": "Receba os alertas de segurança por e-mail.",
+      "inApp": "No app",
+      "inAppHint": "Receba os alertas de segurança na Eleva."
+    },
+    "saveError": "Não foi possível salvar suas configurações de notificações"
+  }
+}

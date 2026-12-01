@@ -1,1 +1,173 @@
-{}
+{
+  "personal": {
+    "title": "Información personal",
+    "description": "Tu foto, nombre y nombre de usuario, y el correo con el que inicias sesión.",
+    "avatar": {
+      "title": "Foto de perfil",
+      "description": "Se muestra en tu perfil y en los correos a tus clientes.",
+      "change": "Cambiar foto",
+      "uploading": "Subiendo…",
+      "hint": "JPG, PNG o GIF. Máx. 4,5 MB.",
+      "tooLarge": "Elige una imagen de menos de 4,5 MB.",
+      "updated": "Foto de perfil actualizada",
+      "updateError": "No se pudo actualizar tu foto de perfil"
+    },
+    "details": {
+      "title": "Nombre y usuario",
+      "description": "Cómo te ven los clientes y otras personas en Eleva.",
+      "username": "Nombre de usuario",
+      "usernameHint": "Tu nombre único en la plataforma.",
+      "firstName": "Nombre",
+      "lastName": "Apellidos"
+    },
+    "email": {
+      "title": "Correo electrónico",
+      "description": "La dirección con la que inicias sesión.",
+      "label": "Correo electrónico",
+      "hint": "No puedes cambiar tu correo aquí. Escribe a support@eleva.care si lo necesitas."
+    },
+    "validation": {
+      "min": "Usa al menos {min} caracteres.",
+      "max": "Usa como máximo {max} caracteres."
+    },
+    "saved": "Cambios guardados",
+    "saveError": "No se pudieron guardar los cambios"
+  },
+  "security": {
+    "title": "Seguridad",
+    "description": "Tu contraseña, dispositivos con sesión iniciada, cuentas conectadas y eliminación de la cuenta.",
+    "password": {
+      "title": "Contraseña",
+      "description": "Cambia tu contraseña o crea una si inicias sesión con Google.",
+      "active": "Contraseña configurada",
+      "activeDescription": "Tu cuenta está protegida con contraseña.",
+      "lastUpdated": "Última actualización {days, plural, =0 {hoy} one {hace # día} other {hace # días}}.",
+      "tip": "Te recomendamos cambiar la contraseña cada 90 días y no usarla en ningún otro sitio.",
+      "tipLabel": "Consejo sobre la contraseña",
+      "badgeEncrypted": "Cifrada",
+      "badgeSecure": "Segura",
+      "badgeRequirements": "Cumple los requisitos",
+      "change": "Cambiar contraseña",
+      "set": "Crear contraseña",
+      "noPassword": "Aún no tienes contraseña. Inicias sesión con una cuenta conectada.",
+      "current": "Contraseña actual",
+      "currentPlaceholder": "Tu contraseña actual",
+      "new": "Nueva contraseña",
+      "newPlaceholder": "Tu nueva contraseña",
+      "show": "Mostrar contraseña",
+      "hide": "Ocultar contraseña",
+      "requirements": "Al menos 8 caracteres. Combina letras, números y símbolos.",
+      "strength": "Seguridad: {label}",
+      "strengthVeryWeak": "Muy débil",
+      "strengthWeak": "Débil",
+      "strengthMedium": "Media",
+      "strengthStrong": "Fuerte",
+      "strengthVeryStrong": "Muy fuerte",
+      "update": "Actualizar contraseña",
+      "updating": "Actualizando contraseña…",
+      "setting": "Creando contraseña…",
+      "enterNew": "Escribe una nueva contraseña",
+      "enterBoth": "Escribe tu contraseña actual y la nueva",
+      "updated": "Contraseña actualizada",
+      "setDone": "Contraseña creada",
+      "updateError": "No se pudo actualizar tu contraseña",
+      "setError": "No se pudo crear tu contraseña"
+    },
+    "devices": {
+      "title": "Dispositivos con sesión iniciada",
+      "description": "Dispositivos que tienen sesión iniciada en tu cuenta ahora mismo.",
+      "empty": "No hay dispositivos con sesión iniciada.",
+      "unknownBrowser": "Navegador desconocido",
+      "unknownLocation": "Ubicación desconocida",
+      "unknownIp": "IP desconocida",
+      "current": "Este dispositivo",
+      "ip": "Dirección IP: {ip}",
+      "today": "Hoy a las {time}",
+      "yesterday": "Ayer a las {time}",
+      "onDate": "{date} a las {time}",
+      "loadError": "No se pudieron cargar tus dispositivos"
+    },
+    "connected": {
+      "title": "Cuentas conectadas",
+      "description": "Cuentas con las que puedes iniciar sesión. Google también conecta tu calendario.",
+      "empty": "No hay cuentas conectadas.",
+      "google": "Cuenta de Google",
+      "connect": "Conectar cuenta de Google",
+      "connecting": "Conectando…",
+      "connectingToast": "Conectando con Google…",
+      "disconnect": "Desconectar",
+      "disconnecting": "Desconectando…",
+      "connectedToast": "Cuenta de Google conectada",
+      "disconnectedToast": "Cuenta de Google desconectada",
+      "disconnectedToastWithEmail": "Cuenta de Google {email} desconectada",
+      "disconnectError": "No se pudo desconectar la cuenta. Inténtalo de nuevo.",
+      "connectError": "No se pudo conectar tu cuenta de Google",
+      "redirectError": "La redirección de inicio de sesión no está bien configurada. Escribe a support@eleva.care.",
+      "verificationError": "La verificación de Google ha fallado. Inténtalo de nuevo.",
+      "alreadyConnected": "Esta cuenta de Google ya está conectada a otro usuario.",
+      "dialog": {
+        "title": "¿Desconectar la cuenta de Google?",
+        "description": "Vas a desconectar {email}.",
+        "warningTitle": "Esto afecta a tu disponibilidad en el calendario",
+        "warningSlots": "Los clientes no verán tus horarios disponibles para reservar",
+        "warningMeetings": "Los eventos existentes se mantienen, pero no se podrán crear nuevos",
+        "warningProfile": "Tu perfil de experto puede dejar de aceptar reservas",
+        "reconnect": "Puedes volver a conectar tu cuenta de Google cuando quieras para recuperar tu calendario.",
+        "confirm": "Desconectar cuenta"
+      }
+    },
+    "userId": {
+      "title": "ID de usuario",
+      "description": "Tu ID único, para solicitudes de soporte.",
+      "copy": "Copiar ID de usuario",
+      "copied": "ID de usuario copiado",
+      "copyError": "No se pudo copiar el ID de usuario"
+    },
+    "delete": {
+      "title": "Eliminar cuenta",
+      "description": "Elimina de forma permanente tu cuenta de acceso.",
+      "warning": "Se cerrará tu sesión y no podrás volver a iniciar sesión con esta cuenta. No se puede deshacer.",
+      "button": "Eliminar cuenta",
+      "dialogTitle": "Eliminar cuenta",
+      "dialogDescription": "Esto elimina de forma permanente tu cuenta de acceso:",
+      "itemSignIn": "Tu correo, contraseña e inicio de sesión con Google",
+      "itemAccess": "El acceso a tus reservas, clientes e ingresos",
+      "recordsKept": "Los registros de sesiones y pagos anteriores se conservan. Para eliminarlos, escribe a support@eleva.care.",
+      "confirmLabel": "Para confirmar, escribe \"{phrase}\" abajo:",
+      "confirmPhrase": "eliminar mi cuenta",
+      "confirm": "Eliminar cuenta definitivamente",
+      "deleted": "Cuenta eliminada",
+      "error": "No se pudo eliminar tu cuenta"
+    }
+  },
+  "notifications": {
+    "metaTitle": "Ajustes de notificaciones | Eleva Care",
+    "title": "Ajustes de notificaciones",
+    "description": "Elige qué alertas de seguridad recibes y cómo. Los cambios se guardan automáticamente.",
+    "general": {
+      "title": "Alertas de seguridad",
+      "description": "Desactívalo para dejar de recibir todas las alertas de seguridad.",
+      "label": "Alertas de seguridad",
+      "hint": "Recibe alertas sobre eventos de seguridad en tu cuenta."
+    },
+    "types": {
+      "title": "Tipos de alerta",
+      "description": "Sobre qué te avisamos.",
+      "newDevice": "Nuevo dispositivo",
+      "newDeviceHint": "Cuando inicias sesión desde un dispositivo o navegador nuevo.",
+      "location": "Nueva ubicación",
+      "locationHint": "Cuando inicias sesión desde una ubicación nueva.",
+      "timing": "Hora inusual",
+      "timingHint": "Cuando inicias sesión a una hora inusual."
+    },
+    "methods": {
+      "title": "Cómo te avisamos",
+      "description": "Dónde llegan las alertas.",
+      "email": "Correo electrónico",
+      "emailHint": "Recibe las alertas de seguridad por correo.",
+      "inApp": "En la aplicación",
+      "inAppHint": "Recibe las alertas de seguridad en Eleva."
+    },
+    "saveError": "No se pudieron guardar tus ajustes de notificaciones"
+  }
+}

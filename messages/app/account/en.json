@@ -1,1 +1,173 @@
-{}
+{
+  "personal": {
+    "title": "Personal information",
+    "description": "Your photo, name and username, and the email you sign in with.",
+    "avatar": {
+      "title": "Profile picture",
+      "description": "Shown on your profile and in emails to clients.",
+      "change": "Change picture",
+      "uploading": "Uploading…",
+      "hint": "JPG, PNG or GIF. Max 4.5 MB.",
+      "tooLarge": "Choose an image smaller than 4.5 MB.",
+      "updated": "Profile picture updated",
+      "updateError": "Couldn't update your profile picture"
+    },
+    "details": {
+      "title": "Name and username",
+      "description": "How clients and others see you on Eleva.",
+      "username": "Username",
+      "usernameHint": "Your unique name on the platform.",
+      "firstName": "First name",
+      "lastName": "Last name"
+    },
+    "email": {
+      "title": "Email",
+      "description": "The address you sign in with.",
+      "label": "Email address",
+      "hint": "You can't change your email here. Write to support@eleva.care if you need to."
+    },
+    "validation": {
+      "min": "Use at least {min} characters.",
+      "max": "Use at most {max} characters."
+    },
+    "saved": "Changes saved",
+    "saveError": "Couldn't save your changes"
+  },
+  "security": {
+    "title": "Security",
+    "description": "Your password, signed-in devices, connected accounts and account deletion.",
+    "password": {
+      "title": "Password",
+      "description": "Change your password, or set one if you sign in with Google.",
+      "active": "Password is set",
+      "activeDescription": "Your account is protected with a password.",
+      "lastUpdated": "Last updated {days, plural, =0 {today} one {# day ago} other {# days ago}}.",
+      "tip": "We recommend changing your password every 90 days and not using it anywhere else.",
+      "tipLabel": "Password tip",
+      "badgeEncrypted": "Encrypted",
+      "badgeSecure": "Secure",
+      "badgeRequirements": "Meets requirements",
+      "change": "Change password",
+      "set": "Set password",
+      "noPassword": "You don't have a password yet. You sign in with a connected account.",
+      "current": "Current password",
+      "currentPlaceholder": "Your current password",
+      "new": "New password",
+      "newPlaceholder": "Your new password",
+      "show": "Show password",
+      "hide": "Hide password",
+      "requirements": "At least 8 characters. Mix letters, numbers and symbols.",
+      "strength": "Strength: {label}",
+      "strengthVeryWeak": "Very weak",
+      "strengthWeak": "Weak",
+      "strengthMedium": "Medium",
+      "strengthStrong": "Strong",
+      "strengthVeryStrong": "Very strong",
+      "update": "Update password",
+      "updating": "Updating password…",
+      "setting": "Setting password…",
+      "enterNew": "Enter a new password",
+      "enterBoth": "Enter your current and new password",
+      "updated": "Password updated",
+      "setDone": "Password set",
+      "updateError": "Couldn't update your password",
+      "setError": "Couldn't set your password"
+    },
+    "devices": {
+      "title": "Signed-in devices",
+      "description": "Devices that are signed in to your account right now.",
+      "empty": "No signed-in devices found.",
+      "unknownBrowser": "Unknown browser",
+      "unknownLocation": "Location unknown",
+      "unknownIp": "Unknown IP",
+      "current": "This device",
+      "ip": "IP address: {ip}",
+      "today": "Today at {time}",
+      "yesterday": "Yesterday at {time}",
+      "onDate": "{date} at {time}",
+      "loadError": "Couldn't load your devices"
+    },
+    "connected": {
+      "title": "Connected accounts",
+      "description": "Accounts you can sign in with. Google also connects your calendar.",
+      "empty": "No connected accounts.",
+      "google": "Google account",
+      "connect": "Connect Google account",
+      "connecting": "Connecting…",
+      "connectingToast": "Connecting to Google…",
+      "disconnect": "Disconnect",
+      "disconnecting": "Disconnecting…",
+      "connectedToast": "Google account connected",
+      "disconnectedToast": "Google account disconnected",
+      "disconnectedToastWithEmail": "Google account {email} disconnected",
+      "disconnectError": "Couldn't disconnect the account. Try again.",
+      "connectError": "Couldn't connect your Google account",
+      "redirectError": "The sign-in redirect is not set up correctly. Write to support@eleva.care.",
+      "verificationError": "Google verification failed. Try again.",
+      "alreadyConnected": "This Google account is already connected to another user.",
+      "dialog": {
+        "title": "Disconnect Google account?",
+        "description": "You're about to disconnect {email}.",
+        "warningTitle": "This affects your calendar availability",
+        "warningSlots": "Clients won't see your available times for booking",
+        "warningMeetings": "Existing calendar events stay, but new ones can't be created",
+        "warningProfile": "Your expert profile may stop taking bookings",
+        "reconnect": "You can reconnect your Google account at any time to restore your calendar.",
+        "confirm": "Disconnect account"
+      }
+    },
+    "userId": {
+      "title": "User ID",
+      "description": "Your unique ID, for support requests.",
+      "copy": "Copy user ID",
+      "copied": "User ID copied",
+      "copyError": "Couldn't copy the user ID"
+    },
+    "delete": {
+      "title": "Delete account",
+      "description": "Permanently delete your sign-in account.",
+      "warning": "You will be signed out and can't sign in with this account again. This can't be undone.",
+      "button": "Delete account",
+      "dialogTitle": "Delete account",
+      "dialogDescription": "This permanently deletes your sign-in account:",
+      "itemSignIn": "Your email, password and connected Google sign-in",
+      "itemAccess": "Access to your bookings, clients and earnings",
+      "recordsKept": "Records of past sessions and payments are kept. To have them removed, write to support@eleva.care.",
+      "confirmLabel": "To confirm, type \"{phrase}\" below:",
+      "confirmPhrase": "delete my account",
+      "confirm": "Delete account permanently",
+      "deleted": "Account deleted",
+      "error": "Couldn't delete your account"
+    }
+  },
+  "notifications": {
+    "metaTitle": "Notification settings | Eleva Care",
+    "title": "Notification settings",
+    "description": "Choose which security alerts you get and how. Changes save automatically.",
+    "general": {
+      "title": "Security alerts",
+      "description": "Turn this off to stop all security alerts.",
+      "label": "Security alerts",
+      "hint": "Get alerts for security events on your account."
+    },
+    "types": {
+      "title": "Alert types",
+      "description": "What we tell you about.",
+      "newDevice": "New device",
+      "newDeviceHint": "When you sign in from a new device or browser.",
+      "location": "New location",
+      "locationHint": "When you sign in from a new location.",
+      "timing": "Unusual time",
+      "timingHint": "When you sign in at an unusual time."
+    },
+    "methods": {
+      "title": "How you're notified",
+      "description": "Where the alerts arrive.",
+      "email": "Email",
+      "emailHint": "Get security alerts by email.",
+      "inApp": "In the app",
+      "inAppHint": "Get security alerts in Eleva."
+    },
+    "saveError": "Couldn't save your notification settings"
+  }
+}
