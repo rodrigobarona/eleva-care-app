@@ -3,8 +3,8 @@
 /**
  * SchedulingSettingsForm Component
  *
- * The Limits tab: buffer times, minimum notice, time slot interval and booking
- * window. The page loads the current settings on the server and passes them in.
+ * The Limits tab: buffer times, minimum notice, time slot interval, booking
+ * window, and whether clients may ask for a time (booking requests). The page loads the current settings on the server and passes them in.
  */
 import * as z from 'zod';
 import { FloatingSaveButton, SettingsSection, SettingsStack } from '@/components/shared/page';
@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { BOOKING_REQUEST_MODES } from '@/lib/booking-requests';
 import type { DEFAULT_SCHEDULING_SETTINGS } from '@/lib/constants/scheduling';
 import { cn } from '@/lib/utils';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -35,7 +36,8 @@ import { type Control, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
 type FormValues = typeof DEFAULT_SCHEDULING_SETTINGS;
-type FieldName = keyof FormValues;
+/** The numeric fields (selects); `bookingRequests` has its own choice list. */
+type FieldName = Exclude<keyof FormValues, 'bookingRequests'>;
 
 type Unit = 'minutes' | 'hours' | 'days' | 'weeks' | 'months' | 'years';
 type Option = { value: number; unit: Unit; count: number } | { value: 0; none: true };
@@ -99,6 +101,7 @@ function createFormSchema(message: string) {
       .number()
       .refine((val) => val % 5 === 0 && val >= 5 && val <= 120, message),
     bookingWindowDays: z.coerce.number().min(7, message).max(365, message),
+    bookingRequests: z.enum(BOOKING_REQUEST_MODES),
   });
 }
 
@@ -177,6 +180,52 @@ export function SchedulingSettingsForm({ settings }: { settings: FormValues }) {
             description={t('bookingWindow.description')}
           >
             {field('bookingWindowDays', BOOKING_WINDOW_OPTIONS)}
+          </SettingsSection>
+
+          <SettingsSection
+            id="booking-requests"
+            title={t('bookingRequests.title')}
+            description={t('bookingRequests.description')}
+          >
+            <FormField
+              control={form.control}
+              name="bookingRequests"
+              render={({ field: modeField }) => (
+                <FormItem>
+                  <fieldset className="space-y-2">
+                    <legend className="sr-only">{t('bookingRequests.title')}</legend>
+                    {BOOKING_REQUEST_MODES.map((mode) => (
+                      <label
+                        key={mode}
+                        className={cn(
+                          'flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors',
+                          modeField.value === mode
+                            ? 'border-eleva-primary bg-eleva-primary/5'
+                            : 'border-eleva-neutral-200 hover:border-eleva-primary/40',
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name={modeField.name}
+                          value={mode}
+                          checked={modeField.value === mode}
+                          onChange={() => modeField.onChange(mode)}
+                          className="mt-1 accent-eleva-primary"
+                        />
+                        <span>
+                          <span className="block text-sm font-medium text-eleva-neutral-900">
+                            {t(`bookingRequests.modes.${mode}.label`)}
+                          </span>
+                          <span className="block text-xs text-eleva-neutral-900/60">
+                            {t(`bookingRequests.modes.${mode}.description`)}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </fieldset>
+                </FormItem>
+              )}
+            />
           </SettingsSection>
         </SettingsStack>
 

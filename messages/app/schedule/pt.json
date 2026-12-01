@@ -118,6 +118,24 @@
     },
     "invalidOption": "Escolha uma das opções.",
     "saved": "Limites guardados",
-    "saveError": "Não foi possível guardar os seus limites. Tente novamente."
+    "saveError": "Não foi possível guardar os seus limites. Tente novamente.",
+    "bookingRequests": {
+      "title": "Pedidos de horário",
+      "description": "Quando não tem horários livres que sirvam a um cliente, deixe-o pedir um. Responde no seu painel com um link privado.",
+      "modes": {
+        "off": {
+          "label": "Desligado",
+          "description": "Os clientes só veem os seus horários livres."
+        },
+        "when_full": {
+          "label": "Quando não tenho horários livres",
+          "description": "Em vez de \"sem horários disponíveis\", os clientes podem dizer-lhe que dias e alturas lhes dão jeito."
+        },
+        "always": {
+          "label": "Sempre",
+          "description": "Mostra também \"Nenhum destes horários lhe dá jeito? Peça outro horário\" por baixo do calendário."
+        }
+      }
+    }
   }
 }

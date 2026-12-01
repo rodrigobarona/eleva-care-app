@@ -5,6 +5,7 @@
  * - Getting user's scheduling settings
  * - Updating scheduling settings
  */
+import { BOOKING_REQUEST_MODES } from '@/lib/booking-requests';
 import { getUserSchedulingSettings, updateSchedulingSettings } from '@/server/schedulingSettings';
 import { auth } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
@@ -54,7 +55,7 @@ export async function PATCH(request: Request) {
     const updates = await request.json();
 
     // Validate the input
-    const validUpdates: Record<string, number> = {};
+    const validUpdates: Record<string, number | string> = {};
 
     // Process buffer time before events
     if (typeof updates.beforeEventBuffer === 'number' && updates.beforeEventBuffer >= 0) {
@@ -93,6 +94,11 @@ export async function PATCH(request: Request) {
       updates.bookingWindowDays <= 365 // Maximum 1 year
     ) {
       validUpdates.bookingWindowDays = updates.bookingWindowDays;
+    }
+
+    // "Ask for a time" on the booking page
+    if ((BOOKING_REQUEST_MODES as readonly string[]).includes(updates.bookingRequests)) {
+      validUpdates.bookingRequests = updates.bookingRequests;
     }
 
     // Update settings in the database

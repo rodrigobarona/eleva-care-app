@@ -94,6 +94,7 @@ describe('SchedulingSettingsForm', () => {
           minimumNotice: 2880,
           timeSlotInterval: 30,
           bookingWindowDays: 60,
+          bookingRequests: 'off',
         }}
       />,
     );

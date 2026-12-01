@@ -161,5 +161,12 @@
       "conflict": "Esse horário conflita com algo na sua agenda. Escolha outro.",
       "calendarDisconnected": "Reconecte o Google Agenda primeiro: sem ele o cliente não consegue agendar pelo link."
     }
+  },
+  "requestsPromo": {
+    "title": "Deixe os clientes pedirem um horário",
+    "description": "Quando nenhum dos seus horários livres funciona para um cliente, ele pode dizer quando funciona e você responde com um link privado. Fica desligado até você ligar.",
+    "descriptionFull": "Você não tem horários livres no momento, então ninguém consegue agendar. Deixe que digam quando funciona e responda com um link privado.",
+    "action": "Ligar",
+    "dismiss": "Esconder esta sugestão"
   }
 }

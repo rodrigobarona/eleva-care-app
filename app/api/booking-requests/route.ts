@@ -8,6 +8,7 @@ import {
 } from '@/lib/booking-requests';
 import { triggerWorkflow } from '@/lib/integrations/email/trigger';
 import { redisManager } from '@/lib/redis/manager';
+import { getBookingRequestMode } from '@/server/schedulingSettings';
 import { checkBotId } from 'botid/server';
 import { and, eq } from 'drizzle-orm';
 import { after, NextRequest, NextResponse } from 'next/server';
@@ -82,6 +83,10 @@ export async function POST(request: NextRequest) {
     columns: { id: true, name: true, clerkUserId: true },
   });
   if (!event) return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
+  // Only experts who turned "ask for a time" on receive requests.
+  if ((await getBookingRequestMode(event.clerkUserId)) === 'off') {
+    return NextResponse.json({ error: 'NOT_ACCEPTING' }, { status: 403 });
+  }
 
   const timezone = input.timezone && isValidTimeZone(input.timezone) ? input.timezone : null;
   const values = {

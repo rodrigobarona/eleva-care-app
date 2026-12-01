@@ -532,6 +532,13 @@ export const schedulingSettings = pgTable(
     minimumNotice: integer('minimum_notice').notNull().default(0), // in minutes
     timeSlotInterval: integer('time_slot_interval').notNull().default(15), // in minutes
     bookingWindowDays: integer('booking_window_days').notNull().default(60), // number of days in advance that can be booked
+    /**
+     * "Ask for a time" on the booking page: 'off' (default), 'when_full'
+     * (only when there are no open times), or 'always' (also under the calendar).
+     */
+    bookingRequests: text('booking_requests', { enum: ['off', 'when_full', 'always'] })
+      .notNull()
+      .default('off'),
     createdAt: timestamp('created_at').defaultNow(),
     updatedAt: timestamp('updated_at').defaultNow(),
   },

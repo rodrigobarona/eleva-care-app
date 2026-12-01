@@ -118,6 +118,24 @@
     },
     "invalidOption": "Pick one of the options.",
     "saved": "Limits saved",
-    "saveError": "Couldn't save your limits. Try again."
+    "saveError": "Couldn't save your limits. Try again.",
+    "bookingRequests": {
+      "title": "Booking requests",
+      "description": "When you have no free times that suit a client, let them ask you for one. You reply from your dashboard with a private link.",
+      "modes": {
+        "off": {
+          "label": "Off",
+          "description": "Clients only see your open times."
+        },
+        "when_full": {
+          "label": "When I have no open times",
+          "description": "Instead of \"no open times\", clients can tell you which days and times suit them."
+        },
+        "always": {
+          "label": "Always",
+          "description": "Also shows \"None of these times work? Ask for another time\" under your calendar."
+        }
+      }
+    }
   }
 }

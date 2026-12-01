@@ -41,7 +41,8 @@
     "blockedDates": "Blocked dates",
     "bufferTimes": "Buffer times",
     "bookingRules": "Booking rules",
-    "bookingWindow": "Booking window"
+    "bookingWindow": "Booking window",
+    "bookingRequests": "Booking requests"
   },
   "more": "More options for {item}",
   "backToDashboard": "Back to dashboard",

@@ -1,5 +1,6 @@
 import { createClientFormatter } from '@/components/features/clients/client-format';
 import { BookingRequestsCard } from '@/components/features/dashboard/BookingRequestsCard';
+import { BookingRequestsPromo } from '@/components/features/dashboard/BookingRequestsPromo';
 import {
   buildAgendaView,
   buildBookingRequestViews,
@@ -51,6 +52,7 @@ import {
   OPEN_SLOTS_DAYS,
 } from '@/server/dashboard-insights';
 import { getExpertTimezone } from '@/server/earnings';
+import { getBookingRequestMode } from '@/server/schedulingSettings';
 import { auth } from '@clerk/nextjs/server';
 import { eq } from 'drizzle-orm';
 import { Rocket } from 'lucide-react';
@@ -171,6 +173,16 @@ async function OpenSlotsSection({
   );
 }
 
+/** Suggests "ask for a time" while the expert has it off. */
+async function RequestsPromoSection({ userId, now }: SectionProps) {
+  const mode = await load('Booking request mode', () => getBookingRequestMode(userId));
+  if (mode !== 'off') return null;
+  // More relevant when nobody can book: shares the cached open-slots lookup.
+  const slots = await getOpenSlots(userId, now.toISOString()).catch(() => null);
+  const fullyBooked = Boolean(slots && slots.slots.length === 0 && !slots.nextOpening);
+  return <BookingRequestsPromo fullyBooked={fullyBooked} />;
+}
+
 /** Setup done, profile not published yet. */
 function PublishPrompt({ t }: { t: DashboardTranslator }) {
   return (
@@ -263,6 +275,12 @@ export default async function DashboardPage() {
       ) : !firstBooking.hasBooking ? (
         <FirstBookingCard links={links} hasPack={firstBooking.hasPack} />
       ) : null}
+
+      {setupCompleted && published && (
+        <Suspense fallback={null}>
+          <RequestsPromoSection {...sectionProps} />
+        </Suspense>
+      )}
 
       <div className="grid items-start gap-8 lg:grid-cols-3">
         <Suspense fallback={<AgendaCardSkeleton />}>

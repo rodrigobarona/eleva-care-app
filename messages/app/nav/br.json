@@ -41,7 +41,8 @@
     "blockedDates": "Datas bloqueadas",
     "bufferTimes": "Intervalos",
     "bookingRules": "Regras de agendamento",
-    "bookingWindow": "Janela de agendamento"
+    "bookingWindow": "Janela de agendamento",
+    "bookingRequests": "Pedidos de horário"
   },
   "more": "Mais opções de {item}",
   "backToDashboard": "Voltar ao painel",

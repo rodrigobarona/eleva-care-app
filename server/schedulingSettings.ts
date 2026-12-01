@@ -59,6 +59,7 @@ export async function getUserSchedulingSettings(userId: string): Promise<Schedul
       minimumNotice: DEFAULT_MINIMUM_NOTICE,
       timeSlotInterval: DEFAULT_TIME_SLOT_INTERVAL,
       bookingWindowDays: DEFAULT_BOOKING_WINDOW_DAYS,
+      bookingRequests: 'off',
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -89,6 +90,7 @@ export async function getSchedulingSettingsForEditing(
       minimumNotice: schedulingSettings.minimumNotice,
       timeSlotInterval: schedulingSettings.timeSlotInterval,
       bookingWindowDays: schedulingSettings.bookingWindowDays,
+      bookingRequests: schedulingSettings.bookingRequests,
     })
     .from(schedulingSettings)
     .where(eq(schedulingSettings.userId, userId))
@@ -139,4 +141,14 @@ export async function updateSchedulingSettings(
     .returning();
 
   return updatedSettings;
+}
+
+/** Whether clients may ask this expert for a time ('off' without settings). */
+export async function getBookingRequestMode(userId: string) {
+  const [row] = await db
+    .select({ mode: schedulingSettings.bookingRequests })
+    .from(schedulingSettings)
+    .where(eq(schedulingSettings.userId, userId))
+    .limit(1);
+  return row?.mode ?? 'off';
 }

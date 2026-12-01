@@ -1,9 +1,12 @@
+import type { BookingRequestMode } from '@/lib/booking-requests';
+
 export const DEFAULT_SCHEDULING_SETTINGS = {
   beforeEventBuffer: 10, // 10 minutes buffer before events
   afterEventBuffer: 0, // No buffer after events
   minimumNotice: 1440, // 24 hours minimum notice (in minutes)
   timeSlotInterval: 30, // 30 minutes slots
   bookingWindowDays: 60, // 2 months booking window
+  bookingRequests: 'off' as BookingRequestMode, // "Ask for a time" is opt-in
 };
 
 // Export individual values for direct imports if needed

@@ -68,6 +68,10 @@ export function AppSidebar({ initialUser }: { initialUser?: SidebarUser }) {
         { title: t('subItems.bufferTimes'), url: '/booking/schedule/limits#buffer-times' },
         { title: t('subItems.bookingRules'), url: '/booking/schedule/limits#booking-rules' },
         { title: t('subItems.bookingWindow'), url: '/booking/schedule/limits#booking-window' },
+        {
+          title: t('subItems.bookingRequests'),
+          url: '/booking/schedule/limits#booking-requests',
+        },
       ],
     },
     {

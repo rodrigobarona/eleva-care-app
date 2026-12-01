@@ -161,5 +161,12 @@
       "conflict": "Esse horário coincide com algo no seu calendário. Escolha outro.",
       "calendarDisconnected": "Volte a ligar o Google Calendar primeiro: sem ele o cliente não consegue marcar com o link."
     }
+  },
+  "requestsPromo": {
+    "title": "Deixe os clientes pedirem um horário",
+    "description": "Quando nenhum dos seus horários livres serve a um cliente, ele pode dizer-lhe quando dá jeito e responde com um link privado. Está desligado até o ligar.",
+    "descriptionFull": "Não tem horários livres de momento, por isso ninguém consegue marcar. Deixe que lhe digam quando dá jeito e responda com um link privado.",
+    "action": "Ligar",
+    "dismiss": "Esconder esta sugestão"
   }
 }

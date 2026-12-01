@@ -28,6 +28,7 @@ import {
 import { getValidTimesFromSchedule } from '@/lib/utils/server/scheduling';
 import { getPublicBlockedDates } from '@/server/blocked-dates-public';
 import GoogleCalendarService from '@/server/googleCalendar';
+import { getBookingRequestMode } from '@/server/schedulingSettings';
 import {
   addDays,
   addMinutes,
@@ -307,17 +308,34 @@ async function CalendarWithAvailability({
 }) {
   const calendarService = GoogleCalendarService.getInstance();
 
-  // Verify calendar access before fetching times
-  const hasValidTokens = await calendarService.hasValidTokens(userId);
+  // "Ask for a time" is the expert's choice (off by default).
+  const [hasValidTokens, requestMode] = await Promise.all([
+    calendarService.hasValidTokens(userId),
+    getBookingRequestMode(userId).catch(() => 'off' as const),
+  ]);
+  const requestForm =
+    requestMode === 'off' ? undefined : (
+      <BookingRequestForm eventId={eventId} expertName={expertName} />
+    );
   if (!hasValidTokens) {
     return (
       <BookingUnavailable
         eventName={event.name}
         expertName={expertName}
         title={t('unavailable.title')}
-        description={t('unavailable.requestDescription', { expert: expertName })}
-        request={<BookingRequestForm eventId={eventId} expertName={expertName} />}
-        action={<OtherServicesButton username={username} label={t('noSlots.cta')} subtle />}
+        description={
+          requestForm
+            ? t('unavailable.requestDescription', { expert: expertName })
+            : t('unavailable.description', { expert: expertName })
+        }
+        request={requestForm}
+        action={
+          <OtherServicesButton
+            username={username}
+            label={t('noSlots.cta')}
+            subtle={!!requestForm}
+          />
+        }
       />
     );
   }
@@ -340,9 +358,19 @@ async function CalendarWithAvailability({
           eventName={event.name}
           expertName={expertName}
           title={t('slotTaken.title')}
-          description={t('slotTaken.requestDescription', { expert: expertName })}
-          request={<BookingRequestForm eventId={eventId} expertName={expertName} />}
-          action={<OtherServicesButton username={username} label={t('noSlots.cta')} subtle />}
+          description={
+            requestForm
+              ? t('slotTaken.requestDescription', { expert: expertName })
+              : t('slotTaken.description', { expert: expertName })
+          }
+          request={requestForm}
+          action={
+            <OtherServicesButton
+              username={username}
+              label={t('noSlots.cta')}
+              subtle={!!requestForm}
+            />
+          }
         />
       );
     }
@@ -494,9 +522,19 @@ async function CalendarWithAvailability({
         eventName={event.name}
         expertName={expertName}
         title={t('noSlots.title')}
-        description={t('noSlots.requestDescription', { expert: expertName })}
-        request={<BookingRequestForm eventId={eventId} expertName={expertName} />}
-        action={<OtherServicesButton username={username} label={t('noSlots.cta')} subtle />}
+        description={
+          requestForm
+            ? t('noSlots.requestDescription', { expert: expertName })
+            : t('noSlots.description', { expert: expertName })
+        }
+        request={requestForm}
+        action={
+          <OtherServicesButton
+            username={username}
+            label={t('noSlots.cta')}
+            subtle={!!requestForm}
+          />
+        }
       />
     );
   }
@@ -525,8 +563,10 @@ async function CalendarWithAvailability({
         afterEventBuffer={afterEventBuffer}
         blockedDates={blockedDates}
       />
-      {/* None of the open times suit: ask the expert for another one. */}
-      <BookingRequestDialog eventId={eventId} expertName={expertName} />
+      {/* None of the open times suit: ask the expert for another one (if they allow it). */}
+      {requestMode === 'always' && (
+        <BookingRequestDialog eventId={eventId} expertName={expertName} />
+      )}
     </>
   );
 }

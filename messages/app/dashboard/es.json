@@ -161,5 +161,12 @@
       "conflict": "Ese horario coincide con algo de tu calendario. Elige otro.",
       "calendarDisconnected": "Vuelve a conectar Google Calendar primero: sin él el cliente no puede reservar con el enlace."
     }
+  },
+  "requestsPromo": {
+    "title": "Deja que los clientes te pidan un horario",
+    "description": "Cuando ninguno de tus horarios libres le venga bien a un cliente, puede decirte cuándo le viene bien y respondes con un enlace privado. Está desactivado hasta que lo actives.",
+    "descriptionFull": "Ahora no tienes horarios libres, así que nadie puede reservar. Deja que te digan cuándo les viene bien y responde con un enlace privado.",
+    "action": "Activar",
+    "dismiss": "Ocultar esta sugerencia"
   }
 }

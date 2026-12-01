@@ -161,5 +161,12 @@
       "conflict": "That time clashes with something in your calendar. Pick another.",
       "calendarDisconnected": "Reconnect Google Calendar first: without it the client can’t book the link."
     }
+  },
+  "requestsPromo": {
+    "title": "Let clients ask for a time",
+    "description": "When none of your open times suit a client, they can tell you when suits them and you reply with a private link. It is off until you turn it on.",
+    "descriptionFull": "You have no free times right now, so clients can't book. Let them tell you when suits them instead, and reply with a private link.",
+    "action": "Turn on",
+    "dismiss": "Hide this suggestion"
   }
 }

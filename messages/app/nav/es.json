@@ -41,7 +41,8 @@
     "blockedDates": "Fechas bloqueadas",
     "bufferTimes": "Tiempos de margen",
     "bookingRules": "Reglas de reserva",
-    "bookingWindow": "Ventana de reserva"
+    "bookingWindow": "Ventana de reserva",
+    "bookingRequests": "Solicitudes de horario"
   },
   "more": "Más opciones de {item}",
   "backToDashboard": "Volver al panel",
