@@ -4,14 +4,21 @@ import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { EventTable, PackPurchaseTable, SessionPackTable } from '@/drizzle/schema';
 import { getAuthorizedExpertId } from '@/lib/auth/roles.server';
+import { getPrivateLocale } from '@/lib/i18n/private-locale';
 import { getServerStripe } from '@/lib/integrations/stripe';
 import { logAuditEvent } from '@/lib/utils/server/audit';
 import { packFormSchema } from '@/schema/packs';
 import { PACK_CREATED, PACK_DELETED, PACK_UPDATED } from '@/types/audit';
 import { and, count, eq } from 'drizzle-orm';
+import { getTranslations } from 'next-intl/server';
 import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import type { z } from 'zod';
+
+/** Error messages returned to the form, in the expert app's language. */
+async function getPackErrors() {
+  return getTranslations({ locale: await getPrivateLocale(), namespace: 'app.packs.errors' });
+}
 
 export async function createPack(
   unsafeData: z.infer<typeof packFormSchema>,
@@ -22,10 +29,11 @@ export async function createPack(
   const ipAddress = headersList.get('x-forwarded-for') ?? 'Unknown';
   const userAgent = headersList.get('user-agent') ?? 'Unknown';
 
+  const tErrors = await getPackErrors();
   const { success, data } = packFormSchema.safeParse(unsafeData);
 
   if (!success || userId == null) {
-    return { error: true, message: 'Invalid form data' };
+    return { error: true, message: tErrors('invalidData') };
   }
 
   const event = await db.query.EventTable.findFirst({
@@ -33,7 +41,7 @@ export async function createPack(
   });
 
   if (!event) {
-    return { error: true, message: 'Event not found or not owned by you' };
+    return { error: true, message: tErrors('eventNotFound') };
   }
 
   try {
@@ -69,7 +77,7 @@ export async function createPack(
       .returning({ id: SessionPackTable.id });
 
     if (!insertedPack) {
-      return { error: true, message: 'Failed to create session pack' };
+      return { error: true, message: tErrors('createFailed') };
     }
 
     await logAuditEvent(
@@ -87,7 +95,7 @@ export async function createPack(
     return { error: false };
   } catch (error) {
     console.error('Create pack error:', error);
-    return { error: true, message: 'Failed to create session pack' };
+    return { error: true, message: tErrors('createFailed') };
   }
 }
 
@@ -101,10 +109,11 @@ export async function updatePack(
   const ipAddress = headersList.get('x-forwarded-for') ?? 'Unknown';
   const userAgent = headersList.get('user-agent') ?? 'Unknown';
 
+  const tErrors = await getPackErrors();
   const { success, data } = packFormSchema.safeParse(unsafeData);
 
   if (!success || userId == null) {
-    return { error: true, message: 'Invalid form data' };
+    return { error: true, message: tErrors('invalidData') };
   }
 
   const [oldPack] = await db
@@ -114,7 +123,7 @@ export async function updatePack(
     .execute();
 
   if (!oldPack) {
-    return { error: true, message: 'Pack not found' };
+    return { error: true, message: tErrors('notFound') };
   }
 
   if (data.eventId !== oldPack.eventId) {
@@ -122,7 +131,7 @@ export async function updatePack(
       where: and(eq(EventTable.id, data.eventId), eq(EventTable.clerkUserId, userId)),
     });
     if (!event) {
-      return { error: true, message: 'Event not found or not owned by you' };
+      return { error: true, message: tErrors('eventNotFound') };
     }
   }
 
@@ -195,21 +204,23 @@ export async function updatePack(
     return { error: false };
   } catch (error) {
     console.error('Update pack error:', error);
-    return { error: true, message: 'Failed to update session pack' };
+    return { error: true, message: tErrors('updateFailed') };
   }
 }
 
 export async function deletePack(
   id: string,
-): Promise<{ error: boolean; message?: string } | undefined> {
+): Promise<{ error: boolean; message?: string; deactivated?: boolean } | undefined> {
   // Expert-only: actions are callable from any URL, so check the role here.
   const userId = await getAuthorizedExpertId();
   const headersList = await headers();
   const ipAddress = headersList.get('x-forwarded-for') ?? 'Unknown';
   const userAgent = headersList.get('user-agent') ?? 'Unknown';
 
+  const tErrors = await getPackErrors();
+
   if (userId == null) {
-    return { error: true, message: 'Unauthorized' };
+    return { error: true, message: tErrors('unauthorized') };
   }
 
   try {
@@ -220,7 +231,7 @@ export async function deletePack(
       .execute();
 
     if (!oldPack) {
-      return { error: true, message: 'Pack not found' };
+      return { error: true, message: tErrors('notFound') };
     }
 
     // Check if any purchases exist - if so, soft-delete (deactivate) instead
@@ -239,8 +250,9 @@ export async function deletePack(
     }
 
     let deletedPack: { id: string } | undefined;
+    const deactivated = (purchaseCount?.count ?? 0) > 0;
 
-    if ((purchaseCount?.count ?? 0) > 0) {
+    if (deactivated) {
       // Soft-delete: deactivate the pack to preserve FK integrity with existing purchases
       const [updated] = await db
         .update(SessionPackTable)
@@ -257,7 +269,7 @@ export async function deletePack(
     }
 
     if (!deletedPack) {
-      return { error: true, message: 'Failed to delete pack' };
+      return { error: true, message: tErrors('deleteFailed') };
     }
 
     await logAuditEvent(
@@ -272,10 +284,11 @@ export async function deletePack(
     );
 
     revalidatePath('/booking/packs');
-    return { error: false };
+    // A pack with purchases is turned off, not removed: say so in the UI.
+    return { error: false, deactivated };
   } catch (error) {
     console.error('Delete pack error:', error);
-    return { error: true, message: 'Failed to delete session pack' };
+    return { error: true, message: tErrors('deleteFailed') };
   }
 }
 

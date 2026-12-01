@@ -1,16 +1,12 @@
 'use client';
 
+import { DeletePackDialog } from '@/components/features/booking/PacksList';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
+  FloatingSaveButton,
+  Panel,
+  SettingsSection,
+  SettingsStack,
+} from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
 import {
   Form,
@@ -19,7 +15,7 @@ import {
   FormField,
   FormItem,
   FormLabel,
-  FormMessage,
+  useFormField,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import {
@@ -31,15 +27,20 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { packFormSchema } from '@/schema/packs';
-import { createPack, deletePack, updatePack } from '@/server/actions/packs';
+import { getIntlLocale } from '@/lib/i18n/utils';
+import { formatCurrency } from '@/lib/utils/formatters';
+import { isPackValidationKey, packFormSchema } from '@/schema/packs';
+import { createPack, updatePack } from '@/server/actions/packs';
 import { zodResolver } from '@hookform/resolvers/zod';
-import Link from 'next/link';
+import { Trash2 } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
-import React, { useTransition } from 'react';
-import { useForm } from 'react-hook-form';
+import { type Ref, useState } from 'react';
+import { type ControllerRenderProps, useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import type { z } from 'zod';
+
+type PackFormValues = z.infer<typeof packFormSchema>;
 
 interface PackFormProps {
   events: Array<{
@@ -64,11 +65,17 @@ interface PackFormProps {
 }
 
 export function PackForm({ events, pack }: PackFormProps) {
+  const t = useTranslations('app.packs');
+  const tCommon = useTranslations('app.common');
+  const locale = useLocale();
   const router = useRouter();
-  const [isDeletePending, startDeleteTransition] = useTransition();
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
+  // Hides the save button once the pack was saved, while we navigate away.
+  const [saved, setSaved] = useState(false);
 
-  const form = useForm<z.infer<typeof packFormSchema>>({
+  const intlLocale = getIntlLocale(locale);
+  const money = (cents: number) => formatCurrency(cents, 'EUR', intlLocale);
+
+  const form = useForm<PackFormValues>({
     resolver: zodResolver(packFormSchema),
     defaultValues: pack ?? {
       eventId: events[0]?.id || '',
@@ -81,299 +88,289 @@ export function PackForm({ events, pack }: PackFormProps) {
       expirationDays: 180,
     },
   });
+  const { isDirty, isSubmitting } = form.formState;
 
-  const selectedEventId = form.watch('eventId');
-  const sessionsCount = form.watch('sessionsCount');
+  const [selectedEventId, sessionsCount, packPrice] = useWatch({
+    control: form.control,
+    name: ['eventId', 'sessionsCount', 'price'],
+  });
   const selectedEvent = events.find((e) => e.id === selectedEventId);
   const individualTotal = selectedEvent ? selectedEvent.price * sessionsCount : 0;
-  const packPrice = form.watch('price');
   const savings = individualTotal > 0 && packPrice > 0 ? individualTotal - packPrice : 0;
 
-  async function onSubmit(values: z.infer<typeof packFormSchema>) {
-    setIsSubmitting(true);
+  async function onSubmit(values: PackFormValues) {
     try {
-      if (pack) {
-        const result = await updatePack(pack.id, values);
-        if (result?.error) {
-          toast.error(result.message || 'Failed to update pack');
-        } else {
-          toast.success('Session pack updated');
-          router.push('/booking/packs');
-        }
-      } else {
-        const result = await createPack(values);
-        if (result?.error) {
-          toast.error(result.message || 'Failed to create pack');
-        } else {
-          toast.success('Session pack created');
-          router.push('/booking/packs');
-        }
+      const result = pack ? await updatePack(pack.id, values) : await createPack(values);
+      if (result?.error) {
+        toast.error(result.message || t(pack ? 'errors.updateFailed' : 'errors.createFailed'));
+        return;
       }
+      toast.success(pack ? t('form.updated') : t('form.created'));
+      setSaved(true);
+      router.push('/booking/packs');
     } catch {
-      toast.error('An unexpected error occurred');
-    } finally {
-      setIsSubmitting(false);
+      toast.error(t('form.unexpectedError'));
     }
-  }
-
-  function handleDelete() {
-    if (!pack) return;
-    startDeleteTransition(async () => {
-      try {
-        const result = await deletePack(pack.id);
-        if (result?.error) {
-          toast.error(result.message || 'Failed to delete pack');
-        } else {
-          toast.success('Session pack deleted');
-          router.push('/booking/packs');
-        }
-      } catch (error) {
-        console.error('Delete pack error:', error);
-        toast.error('Failed to delete pack');
-      }
-    });
   }
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-        <div className="rounded-lg border p-6">
-          <h3 className="mb-4 text-lg font-medium">Pack Details</h3>
-          <div className="space-y-4">
-            <FormField
-              control={form.control}
-              name="eventId"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Event</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select an event" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {events.map((event) => (
-                        <SelectItem key={event.id} value={event.id}>
-                          {event.name}{' '}
-                          {event.price > 0 ? `(€${(event.price / 100).toFixed(2)})` : '(Free)'}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormDescription>
-                    The event this pack applies to. Customers will use the promo code when booking
-                    this event.
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="name"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Pack Name</FormLabel>
-                  <FormControl>
-                    <Input placeholder="e.g., 5-Session Wellness Pack" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="description"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Description (optional)</FormLabel>
-                  <FormControl>
-                    <Textarea
-                      placeholder="Describe what's included in this pack..."
-                      rows={3}
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </div>
-        </div>
-
-        <div className="rounded-lg border p-6">
-          <h3 className="mb-4 text-lg font-medium">Pricing</h3>
-          <div className="space-y-4">
-            <FormField
-              control={form.control}
-              name="sessionsCount"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Number of Sessions</FormLabel>
-                  <FormControl>
-                    <Input type="number" min={2} max={50} {...field} />
-                  </FormControl>
-                  <FormDescription>
-                    How many sessions are included in this pack (2-50).
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="price"
-              render={({ field }) => {
-                const [displayPrice, setDisplayPrice] = React.useState(
-                  field.value ? (field.value / 100).toString() : '',
-                );
-
-                const commitValue = (val: string) => {
-                  if (val === '' || val === '0') {
-                    field.onChange(0);
-                    setDisplayPrice('');
-                    return;
-                  }
-                  const cents = Math.round(parseFloat(val) * 100);
-                  field.onChange(Number.isNaN(cents) ? 0 : cents);
-                  setDisplayPrice(Number.isNaN(cents) ? '' : (cents / 100).toFixed(2));
-                };
-
-                return (
+      <form onSubmit={form.handleSubmit(onSubmit)}>
+        <SettingsStack>
+          <SettingsSection
+            id="pack-details"
+            title={t('form.detailsTitle')}
+            description={t('form.detailsDescription')}
+          >
+            <Panel className="space-y-4">
+              <FormField
+                control={form.control}
+                name="eventId"
+                render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Pack Price (EUR)</FormLabel>
+                    <FormLabel>{t('form.event')}</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder={t('form.eventPlaceholder')} />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {events.map((event) => (
+                          <SelectItem key={event.id} value={event.id}>
+                            {t('form.eventOption', { name: event.name, price: money(event.price) })}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>{t('form.eventHint')}</FormDescription>
+                    <PackFormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('form.name')}</FormLabel>
                     <FormControl>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        placeholder="0.00"
-                        value={displayPrice}
-                        onChange={(e) => setDisplayPrice(e.target.value)}
-                        onBlur={(e) => commitValue(e.target.value)}
+                      <Input placeholder={t('form.namePlaceholder')} {...field} />
+                    </FormControl>
+                    <PackFormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('form.descriptionLabel')}</FormLabel>
+                    <FormControl>
+                      <Textarea
+                        placeholder={t('form.descriptionPlaceholder')}
+                        rows={3}
+                        {...field}
+                        value={field.value ?? ''}
                       />
                     </FormControl>
-                    <FormDescription>Total price for the entire pack in EUR.</FormDescription>
-                    <FormMessage />
+                    <PackFormMessage />
                   </FormItem>
-                );
-              }}
-            />
-
-            {individualTotal > 0 && packPrice > 0 && (
-              <div className="rounded-lg bg-muted/50 p-4 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Individual price total:</span>
-                  <span>€{(individualTotal / 100).toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Pack price:</span>
-                  <span>€{(packPrice / 100).toFixed(2)}</span>
-                </div>
-                {savings > 0 && (
-                  <div className="mt-2 flex justify-between border-t pt-2 font-medium text-green-600">
-                    <span>Customer saves:</span>
-                    <span>
-                      €{(savings / 100).toFixed(2)} ({Math.round((savings / individualTotal) * 100)}
-                      %)
-                    </span>
-                  </div>
                 )}
-              </div>
-            )}
-          </div>
-        </div>
+              />
+            </Panel>
+          </SettingsSection>
 
-        <div className="rounded-lg border p-6">
-          <h3 className="mb-4 text-lg font-medium">Settings</h3>
-          <div className="space-y-4">
-            <FormField
-              control={form.control}
-              name="expirationDays"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Validity Period (days)</FormLabel>
-                  <FormControl>
-                    <Input type="number" min={30} max={365} {...field} />
-                  </FormControl>
-                  <FormDescription>
-                    How many days the customer has to use all sessions after purchase.
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+          <SettingsSection
+            id="pack-pricing"
+            title={t('form.pricingTitle')}
+            description={t('form.pricingDescription')}
+          >
+            <Panel className="space-y-4">
+              <FormField
+                control={form.control}
+                name="sessionsCount"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('form.sessionsCount')}</FormLabel>
+                    <FormControl>
+                      <Input type="number" min={2} max={50} {...field} />
+                    </FormControl>
+                    <FormDescription>{t('form.sessionsCountHint')}</FormDescription>
+                    <PackFormMessage />
+                  </FormItem>
+                )}
+              />
 
-            <FormField
-              control={form.control}
-              name="isActive"
-              render={({ field }) => (
-                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3 shadow-sm">
-                  <div className="space-y-0.5">
-                    <FormLabel>Active</FormLabel>
-                    <FormDescription>
-                      Make this pack available for purchase on your profile.
-                    </FormDescription>
+              <FormField
+                control={form.control}
+                name="price"
+                render={({ field: { ref, ...field } }) => (
+                  <FormItem>
+                    <FormLabel>{t('form.price')}</FormLabel>
+                    <PriceInput {...field} ref={ref} />
+                    <FormDescription>{t('form.priceHint')}</FormDescription>
+                    <PackFormMessage />
+                  </FormItem>
+                )}
+              />
+
+              {individualTotal > 0 && packPrice > 0 ? (
+                <dl className="space-y-1 rounded-lg bg-eleva-neutral-100 p-4 text-sm">
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-eleva-neutral-900/60">{t('form.individualTotal')}</dt>
+                    <dd className="tabular-nums">{money(individualTotal)}</dd>
                   </div>
-                  <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
-                  </FormControl>
-                </FormItem>
-              )}
-            />
-          </div>
-        </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-eleva-neutral-900/60">{t('form.packPrice')}</dt>
+                    <dd className="tabular-nums">{money(packPrice)}</dd>
+                  </div>
+                  {savings > 0 ? (
+                    <div className="mt-2 flex justify-between gap-4 border-t border-eleva-neutral-200 pt-2 font-medium text-eleva-success">
+                      <dt>{t('form.savings')}</dt>
+                      <dd className="tabular-nums">
+                        {t('form.savingsValue', {
+                          amount: money(savings),
+                          percent: Math.round((savings / individualTotal) * 100),
+                        })}
+                      </dd>
+                    </div>
+                  ) : null}
+                </dl>
+              ) : null}
+            </Panel>
+          </SettingsSection>
 
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            {pack && (
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button type="button" variant="destructive" disabled={isDeletePending}>
-                    {isDeletePending ? 'Deleting...' : 'Delete Pack'}
+          <SettingsSection
+            id="pack-availability"
+            title={t('form.availabilityTitle')}
+            description={t('form.availabilityDescription')}
+          >
+            <Panel className="space-y-4">
+              <FormField
+                control={form.control}
+                name="expirationDays"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('form.expirationDays')}</FormLabel>
+                    <FormControl>
+                      <Input type="number" min={30} max={365} {...field} />
+                    </FormControl>
+                    <FormDescription>{t('form.expirationDaysHint')}</FormDescription>
+                    <PackFormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="isActive"
+                render={({ field }) => (
+                  <FormItem className="flex flex-row items-center justify-between gap-4 space-y-0 border-t border-eleva-neutral-200 pt-4">
+                    <div className="space-y-0.5">
+                      <FormLabel>{t('form.active')}</FormLabel>
+                      <FormDescription>{t('form.activeHint')}</FormDescription>
+                    </div>
+                    <FormControl>
+                      <Switch checked={field.value} onCheckedChange={field.onChange} />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+            </Panel>
+          </SettingsSection>
+
+          {pack ? (
+            <SettingsSection
+              id="delete-pack"
+              title={t('form.dangerTitle')}
+              description={t('form.dangerDescription')}
+            >
+              <DeletePackDialog
+                packId={pack.id}
+                packName={pack.name}
+                onDeleted={() => router.push('/booking/packs')}
+                trigger={
+                  <Button type="button" variant="destructive">
+                    <Trash2 aria-hidden />
+                    {t('delete.confirm')}
                   </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Delete Session Pack</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Are you sure you want to delete this pack? This action cannot be undone.
-                      Existing purchases and promo codes will continue to work.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                      onClick={handleDelete}
-                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                    >
-                      Delete
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" asChild>
-              <Link href="/booking/packs">Cancel</Link>
-            </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting
-                ? pack
-                  ? 'Updating...'
-                  : 'Creating...'
-                : pack
-                  ? 'Update Pack'
-                  : 'Create Pack'}
-            </Button>
-          </div>
-        </div>
+                }
+              />
+            </SettingsSection>
+          ) : null}
+        </SettingsStack>
+
+        <FloatingSaveButton
+          visible={isDirty && !saved}
+          saving={isSubmitting}
+          label={pack ? undefined : t('form.create')}
+          savingLabel={pack ? tCommon('saving') : t('form.creating')}
+        />
       </form>
     </Form>
+  );
+}
+
+/** Euro amount input that stores cents in the form (pack prices are in cents). */
+function PriceInput({
+  value,
+  onChange,
+  onBlur,
+  name,
+  disabled,
+  ref,
+}: Omit<ControllerRenderProps<PackFormValues, 'price'>, 'ref'> & {
+  ref?: Ref<HTMLInputElement>;
+}) {
+  const [display, setDisplay] = useState(value ? (value / 100).toFixed(2) : '');
+
+  return (
+    <FormControl>
+      <Input
+        ref={ref}
+        name={name}
+        disabled={disabled}
+        type="number"
+        inputMode="decimal"
+        step="0.01"
+        min="0.01"
+        placeholder="0.00"
+        value={display}
+        onChange={(event) => {
+          setDisplay(event.target.value);
+          onChange(eurosToCents(event.target.value));
+        }}
+        onBlur={() => {
+          const cents = eurosToCents(display);
+          setDisplay(cents > 0 ? (cents / 100).toFixed(2) : '');
+          onBlur();
+        }}
+      />
+    </FormControl>
+  );
+}
+
+function eurosToCents(value: string): number {
+  if (value.trim() === '') return 0;
+  const cents = Math.round(parseFloat(value) * 100);
+  return Number.isNaN(cents) ? 0 : cents;
+}
+
+/** FormMessage that translates the schema's validation keys (app.packs.validation). */
+function PackFormMessage() {
+  const t = useTranslations('app.packs.validation');
+  const { error, formMessageId } = useFormField();
+  const message = error?.message;
+
+  if (!message) return null;
+
+  return (
+    <p id={formMessageId} className="text-[0.8rem] font-medium text-destructive">
+      {isPackValidationKey(message) ? t(message) : message}
+    </p>
   );
 }

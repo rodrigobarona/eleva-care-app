@@ -1,9 +1,18 @@
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  EmptyState,
+  Panel,
+  PanelRow,
+  StatusBadge,
+  type StatusTone,
+} from '@/components/shared/page';
 import { Progress } from '@/components/ui/progress';
+import { getIntlLocale } from '@/lib/i18n/utils';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/lib/utils/formatters';
 import { Package, ShoppingBag } from 'lucide-react';
+import { getTranslations } from 'next-intl/server';
+
+type PurchaseStatus = 'active' | 'fully_redeemed' | 'expired' | 'cancelled';
 
 type Purchase = {
   id: string;
@@ -13,7 +22,7 @@ type Purchase = {
   promotionCode: string;
   maxRedemptions: number;
   redemptionsUsed: number;
-  status: 'active' | 'fully_redeemed' | 'expired' | 'cancelled';
+  status: PurchaseStatus;
   expiresAt: Date | null;
   createdAt: Date;
   currency: string;
@@ -26,137 +35,132 @@ type Purchase = {
 
 interface PackPurchasesViewProps {
   purchases: Purchase[];
+  /** The expert app's locale (getPrivateLocale). */
+  locale: string;
 }
 
-const STATUS_CONFIG = {
-  active: { label: 'Active', variant: 'default' as const },
-  fully_redeemed: { label: 'Fully Used', variant: 'secondary' as const },
-  expired: { label: 'Expired', variant: 'destructive' as const },
-  cancelled: { label: 'Cancelled', variant: 'outline' as const },
+const STATUS_TONES: Record<PurchaseStatus, StatusTone> = {
+  active: 'success',
+  fully_redeemed: 'neutral',
+  expired: 'warning',
+  cancelled: 'danger',
 };
 
-export function PackPurchasesView({ purchases }: PackPurchasesViewProps) {
+export async function PackPurchasesView({ purchases, locale }: PackPurchasesViewProps) {
+  const t = await getTranslations({ locale, namespace: 'app.packs.purchases' });
+
+  if (purchases.length === 0) {
+    return (
+      <EmptyState icon={ShoppingBag} title={t('emptyTitle')} description={t('emptyDescription')} />
+    );
+  }
+
+  const intlLocale = getIntlLocale(locale);
+  const dateFormat = new Intl.DateTimeFormat(intlLocale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  const money = (amount: number, currency: string) =>
+    formatCurrency(amount, currency.toUpperCase(), intlLocale);
+  const now = new Date();
+
   return (
-    <div className="container space-y-6 py-8">
-      <div className="space-y-1">
-        <h1 className="text-3xl font-bold tracking-tight">Pack Purchases</h1>
-        <p className="text-muted-foreground">
-          Track all pack purchases made by your customers, their revenue, and redemption progress.
-        </p>
-      </div>
+    <Panel variant="list">
+      {purchases.map((purchase) => {
+        const remaining = purchase.maxRedemptions - purchase.redemptionsUsed;
+        const progressPercent =
+          purchase.maxRedemptions > 0
+            ? (purchase.redemptionsUsed / purchase.maxRedemptions) * 100
+            : 0;
+        const isExpired = purchase.expiresAt && new Date(purchase.expiresAt) < now;
+        const status: PurchaseStatus =
+          isExpired && purchase.status === 'active' ? 'expired' : purchase.status;
 
-      {purchases.length > 0 ? (
-        <div className="grid gap-4">
-          {purchases.map((purchase) => {
-            const remaining = purchase.maxRedemptions - purchase.redemptionsUsed;
-            const progressPercent =
-              purchase.maxRedemptions > 0
-                ? (purchase.redemptionsUsed / purchase.maxRedemptions) * 100
-                : 0;
-            const statusConfig = STATUS_CONFIG[purchase.status];
-            const isExpired = purchase.expiresAt && new Date(purchase.expiresAt) < new Date();
-            const displayStatus =
-              isExpired && purchase.status === 'active' ? 'expired' : purchase.status;
+        return (
+          <PanelRow key={purchase.id} className="flex-col items-stretch gap-4 py-4">
+            <div className="flex items-start gap-4">
+              <span
+                className={cn(
+                  'flex size-9 shrink-0 items-center justify-center rounded-full',
+                  status === 'active'
+                    ? 'bg-eleva-primary/10 text-eleva-primary'
+                    : 'bg-eleva-neutral-900/5 text-eleva-neutral-900/50',
+                )}
+              >
+                <Package className="size-4" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-eleva-neutral-900">
+                  {purchase.packName}
+                </p>
+                <p className="mt-0.5 truncate text-sm text-eleva-neutral-900/60">
+                  {purchase.buyerName || purchase.buyerEmail}
+                  {purchase.buyerName ? (
+                    <span className="ml-1 text-xs">({purchase.buyerEmail})</span>
+                  ) : null}
+                  {purchase.buyerPhone ? (
+                    <span className="ml-1 text-xs">· {purchase.buyerPhone}</span>
+                  ) : null}
+                </p>
+              </div>
+              <StatusBadge tone={STATUS_TONES[status]} dot={status === 'active'}>
+                {t(`status.${status}`)}
+              </StatusBadge>
+            </div>
 
-            return (
-              <Card key={purchase.id} className={cn(displayStatus !== 'active' && 'opacity-75')}>
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-                        <Package className="h-5 w-5 text-primary" />
-                      </div>
-                      <div>
-                        <CardTitle className="text-base">{purchase.packName}</CardTitle>
-                        <CardDescription>
-                          {purchase.buyerName || purchase.buyerEmail}
-                          {purchase.buyerName && (
-                            <span className="ml-1 text-xs">({purchase.buyerEmail})</span>
-                          )}
-                          {purchase.buyerPhone && (
-                            <span className="ml-1 text-xs">• {purchase.buyerPhone}</span>
-                          )}
-                        </CardDescription>
-                      </div>
-                    </div>
-                    <Badge variant={STATUS_CONFIG[displayStatus]?.variant || statusConfig.variant}>
-                      {STATUS_CONFIG[displayStatus]?.label || statusConfig.label}
-                    </Badge>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid gap-3 rounded-lg border bg-muted/20 p-3 text-sm md:grid-cols-3">
-                    <div>
-                      <p className="text-muted-foreground">Client paid</p>
-                      <p className="font-medium">
-                        {formatCurrency(purchase.grossAmount, purchase.currency)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">You earn</p>
-                      <p className="font-medium">
-                        {formatCurrency(purchase.netAmount, purchase.currency)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Platform fee</p>
-                      <p className="font-medium">
-                        {formatCurrency(purchase.platformFeeAmount, purchase.currency)}
-                      </p>
-                    </div>
-                  </div>
+            <dl className="grid gap-3 text-sm sm:grid-cols-3 sm:pl-[52px]">
+              <div>
+                <dt className="text-eleva-neutral-900/60">{t('clientPaid')}</dt>
+                <dd className="font-medium tabular-nums text-eleva-neutral-900">
+                  {money(purchase.grossAmount, purchase.currency)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-eleva-neutral-900/60">{t('youEarn')}</dt>
+                <dd className="font-medium tabular-nums text-eleva-neutral-900">
+                  {money(purchase.netAmount, purchase.currency)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-eleva-neutral-900/60">{t('platformFee')}</dt>
+                <dd className="font-medium tabular-nums text-eleva-neutral-900">
+                  {money(purchase.platformFeeAmount, purchase.currency)}
+                </dd>
+              </div>
+            </dl>
 
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Sessions used</span>
-                      <span className="font-medium">
-                        {purchase.redemptionsUsed} / {purchase.maxRedemptions}
-                        {remaining > 0 && (
-                          <span className="ml-1 text-muted-foreground">
-                            ({remaining} remaining)
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    <Progress value={progressPercent} className="h-2" />
-                  </div>
-
-                  <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
-                    <span>
-                      Purchased:{' '}
-                      {new Date(purchase.createdAt).toLocaleDateString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric',
-                      })}
+            <div className="space-y-2 sm:pl-[52px]">
+              <div className="flex justify-between gap-4 text-sm">
+                <span className="text-eleva-neutral-900/60">{t('sessionsUsed')}</span>
+                <span className="font-medium tabular-nums text-eleva-neutral-900">
+                  {t('usage', { used: purchase.redemptionsUsed, total: purchase.maxRedemptions })}
+                  {remaining > 0 ? (
+                    <span className="ml-1 font-normal text-eleva-neutral-900/60">
+                      ({t('remaining', { count: remaining })})
                     </span>
-                    {purchase.expiresAt && (
-                      <span>
-                        Expires:{' '}
-                        {new Date(purchase.expiresAt).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}
-                      </span>
-                    )}
-                    <span className="font-mono text-xs">Code: {purchase.promotionCode}</span>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      ) : (
-        <Card className="flex flex-col items-center justify-center p-8 text-center">
-          <ShoppingBag className="mb-4 h-12 w-12 text-muted-foreground" />
-          <h3 className="mb-2 text-lg font-semibold">No purchases yet</h3>
-          <p className="text-muted-foreground">
-            When customers purchase your session packs, their purchases and redemption progress will
-            appear here.
-          </p>
-        </Card>
-      )}
-    </div>
+                  ) : null}
+                </span>
+              </div>
+              <Progress value={progressPercent} className="h-2" />
+            </div>
+
+            <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-eleva-neutral-900/60 sm:pl-[52px]">
+              <span>
+                {t('purchased', { date: dateFormat.format(new Date(purchase.createdAt)) })}
+              </span>
+              {purchase.expiresAt ? (
+                <span>
+                  {t('expires', { date: dateFormat.format(new Date(purchase.expiresAt)) })}
+                </span>
+              ) : null}
+              <span>
+                {t('code')}: <span className="font-mono">{purchase.promotionCode}</span>
+              </span>
+            </div>
+          </PanelRow>
+        );
+      })}
+    </Panel>
   );
 }

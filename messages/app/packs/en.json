@@ -1,1 +1,120 @@
-{}
+{
+  "title": "Session packs",
+  "description": "Sell several sessions of one event together at a lower price. Each purchase gives the client a promo code to book with.",
+  "newPack": "New pack",
+  "tabs": {
+    "label": "Session pack sections",
+    "packs": "Packs",
+    "purchases": "Purchases"
+  },
+  "list": {
+    "emptyTitle": "No session packs yet",
+    "emptyDescription": "Create a pack to offer several sessions of one event at a lower price.",
+    "sessions": "{count, plural, one {# session} other {# sessions}}",
+    "validity": "Valid for {days, plural, one {# day} other {# days}}",
+    "inactive": "Inactive",
+    "activeLabel": "Available for purchase: {name}",
+    "editLabel": "Edit {name}",
+    "deleteLabel": "Delete {name}",
+    "editTooltip": "Edit pack",
+    "deleteTooltip": "Delete pack",
+    "activated": "Pack activated",
+    "deactivated": "Pack deactivated",
+    "updateFailed": "Couldn't update the pack. Try again."
+  },
+  "delete": {
+    "title": "Delete this pack?",
+    "description": "“{name}” will be removed. This can't be undone. Packs clients already bought, and their promo codes, keep working.",
+    "confirm": "Delete pack",
+    "deleted": "Pack deleted",
+    "failed": "Couldn't delete the pack. Try again.",
+    "deactivated": "Pack turned off. Clients already bought it, so it's kept."
+  },
+  "purchases": {
+    "emptyTitle": "No purchases yet",
+    "emptyDescription": "When clients buy one of your packs, you'll see what they paid and how many sessions they've used here.",
+    "status": {
+      "active": "Active",
+      "fully_redeemed": "All used",
+      "expired": "Expired",
+      "cancelled": "Cancelled"
+    },
+    "clientPaid": "Client paid",
+    "youEarn": "You earn",
+    "platformFee": "Platform fee",
+    "sessionsUsed": "Sessions used",
+    "usage": "{used} of {total}",
+    "remaining": "{count, plural, one {# left} other {# left}}",
+    "purchased": "Bought {date}",
+    "expires": "Expires {date}",
+    "code": "Code"
+  },
+  "new": {
+    "title": "New session pack",
+    "description": "Bundle several sessions of one event at a lower price.",
+    "noEventsTitle": "Create a paid event first",
+    "noEventsDescription": "A pack is made of sessions of one active paid event. Free events can't be bundled.",
+    "createEvent": "Create an event"
+  },
+  "edit": {
+    "title": "Edit session pack",
+    "description": "Change this pack's details, price or availability."
+  },
+  "form": {
+    "detailsTitle": "Pack details",
+    "detailsDescription": "The event the pack is for and how clients see it.",
+    "event": "Event",
+    "eventPlaceholder": "Select an event",
+    "eventHint": "Clients use the pack's promo code when they book this event.",
+    "eventOption": "{name} ({price})",
+    "name": "Name",
+    "namePlaceholder": "e.g. 5-session wellness pack",
+    "descriptionLabel": "Description (optional)",
+    "descriptionPlaceholder": "What's included in this pack…",
+    "pricingTitle": "Pricing",
+    "pricingDescription": "How many sessions it includes and what the whole pack costs.",
+    "sessionsCount": "Number of sessions",
+    "sessionsCountHint": "Between 2 and 50.",
+    "price": "Pack price (EUR)",
+    "priceHint": "Total price for the whole pack.",
+    "individualTotal": "Booked one by one",
+    "packPrice": "Pack price",
+    "savings": "Client saves",
+    "savingsValue": "{amount} ({percent}%)",
+    "availabilityTitle": "Availability",
+    "availabilityDescription": "How long clients have to use it and whether it's on sale.",
+    "expirationDays": "Valid for (days)",
+    "expirationDaysHint": "Days the client has to use all sessions after buying. Between 30 and 365.",
+    "active": "Available for purchase",
+    "activeHint": "Show this pack on your public profile.",
+    "create": "Create pack",
+    "creating": "Creating…",
+    "created": "Pack created",
+    "updated": "Pack saved",
+    "unexpectedError": "Something went wrong. Try again.",
+    "dangerTitle": "Delete pack",
+    "dangerDescription": "Take this pack off sale for good. Packs clients already bought, and their promo codes, keep working."
+  },
+  "validation": {
+    "eventRequired": "Select an event.",
+    "nameRequired": "Enter a name.",
+    "nameTooLong": "Use 100 characters or fewer.",
+    "descriptionTooLong": "Use 500 characters or fewer.",
+    "sessionsInvalid": "Enter a whole number.",
+    "sessionsMin": "A pack needs at least 2 sessions.",
+    "sessionsMax": "A pack can have up to 50 sessions.",
+    "priceRequired": "Enter a price above 0.",
+    "expirationInvalid": "Enter a whole number of days.",
+    "expirationMin": "Use at least 30 days.",
+    "expirationMax": "Use 365 days or fewer."
+  },
+  "errors": {
+    "invalidData": "Some fields aren't valid. Check the form and try again.",
+    "eventNotFound": "That event wasn't found.",
+    "notFound": "This pack wasn't found.",
+    "unauthorized": "You don't have access to this pack.",
+    "createFailed": "Couldn't create the pack. Try again.",
+    "updateFailed": "Couldn't save the pack. Try again.",
+    "deleteFailed": "Couldn't delete the pack. Try again."
+  }
+}

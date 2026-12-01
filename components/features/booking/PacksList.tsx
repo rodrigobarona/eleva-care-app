@@ -1,8 +1,8 @@
 'use client';
 
+import { EmptyState, Panel, PanelRow, StatusBadge } from '@/components/shared/page';
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -12,14 +12,16 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { Card, CardDescription, CardFooter } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { getIntlLocale } from '@/lib/i18n/utils';
 import { cn } from '@/lib/utils';
+import { formatCurrency } from '@/lib/utils/formatters';
 import { deletePack, updatePackActiveState } from '@/server/actions/packs';
-import { Euro, Package, PackagePlus, Pencil, Trash2 } from 'lucide-react';
+import { Package, PackagePlus, Pencil, Trash2 } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
-import React from 'react';
+import { type ReactNode, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
 type Pack = {
@@ -41,220 +43,245 @@ interface PacksListProps {
 }
 
 export function PacksList({ initialPacks }: PacksListProps) {
-  const [packs, setPacks] = React.useState(initialPacks);
+  const t = useTranslations('app.packs');
+  const [packs, setPacks] = useState(initialPacks);
+  const [togglingIds, setTogglingIds] = useState<ReadonlySet<string>>(() => new Set());
 
-  const handleToggleActive = async (packId: string, currentState: boolean) => {
-    setPacks((prev) => prev.map((p) => (p.id === packId ? { ...p, isActive: !currentState } : p)));
+  const setActive = (packId: string, isActive: boolean) =>
+    setPacks((prev) => prev.map((p) => (p.id === packId ? { ...p, isActive } : p)));
 
+  const setToggling = (packId: string, toggling: boolean) =>
+    setTogglingIds((prev) => {
+      const next = new Set(prev);
+      if (toggling) next.add(packId);
+      else next.delete(packId);
+      return next;
+    });
+
+  const handleToggleActive = async (packId: string, nextActive: boolean) => {
+    // Optimistic: flip the switch now, roll back if the server says no.
+    setActive(packId, nextActive);
+    setToggling(packId, true);
     try {
-      const result = await updatePackActiveState(packId, !currentState);
+      const result = await updatePackActiveState(packId, nextActive);
       if (result?.error) {
-        setPacks((prev) =>
-          prev.map((p) => (p.id === packId ? { ...p, isActive: currentState } : p)),
-        );
-        toast.error('Failed to update pack');
+        setActive(packId, !nextActive);
+        toast.error(t('list.updateFailed'));
       } else {
-        toast.success(`Pack ${currentState ? 'deactivated' : 'activated'}`);
+        toast.success(nextActive ? t('list.activated') : t('list.deactivated'));
       }
     } catch {
-      setPacks((prev) => prev.map((p) => (p.id === packId ? { ...p, isActive: currentState } : p)));
-      toast.error('Failed to update pack');
+      setActive(packId, !nextActive);
+      toast.error(t('list.updateFailed'));
+    } finally {
+      setToggling(packId, false);
     }
   };
 
-  const handleDelete = async (packId: string) => {
-    try {
-      const result = await deletePack(packId);
-      if (result?.error) {
-        toast.error(result.message || 'Failed to delete pack');
-      } else {
-        setPacks((prev) => prev.filter((p) => p.id !== packId));
-        toast.success('Pack deleted');
-      }
-    } catch {
-      toast.error('Failed to delete pack');
-    }
-  };
-
-  return (
-    <div className="container space-y-6 py-8">
-      <div className="flex items-center justify-between">
-        <div className="space-y-1">
-          <h1 className="text-3xl font-bold tracking-tight">Session Packs</h1>
-          <p className="text-muted-foreground">
-            Create bundles of sessions that customers can purchase at a discounted price.
-          </p>
-        </div>
-        <Button asChild>
-          <Link href="/booking/packs/new">
-            <PackagePlus className="mr-2 h-4 w-4" />
-            New Pack
-          </Link>
-        </Button>
-      </div>
-
-      {packs.length > 0 ? (
-        <Card className="overflow-hidden">
-          <div className="divide-y divide-border">
-            {packs.map((pack) => (
-              <PackCard
-                key={pack.id}
-                pack={pack}
-                onToggleActive={handleToggleActive}
-                onDelete={handleDelete}
-              />
-            ))}
-          </div>
-        </Card>
-      ) : (
-        <Card className="flex flex-col items-center justify-center p-8 text-center">
-          <Package className="mb-4 h-12 w-12 text-muted-foreground" />
-          <h3 className="mb-2 text-lg font-semibold">No session packs yet</h3>
-          <p className="mb-4 text-muted-foreground">
-            Create your first session pack to offer bundled sessions to your customers.
-          </p>
+  if (packs.length === 0) {
+    return (
+      <EmptyState
+        icon={Package}
+        title={t('list.emptyTitle')}
+        description={t('list.emptyDescription')}
+        action={
           <Button asChild>
             <Link href="/booking/packs/new">
-              <PackagePlus className="mr-2 h-4 w-4" />
-              New Pack
+              <PackagePlus aria-hidden />
+              {t('newPack')}
             </Link>
           </Button>
-        </Card>
-      )}
-    </div>
+        }
+      />
+    );
+  }
+
+  return (
+    <TooltipProvider>
+      <Panel variant="list">
+        {packs.map((pack) => (
+          <PackRow
+            key={pack.id}
+            pack={pack}
+            toggling={togglingIds.has(pack.id)}
+            onToggleActive={handleToggleActive}
+            onDeleted={(deactivated) =>
+              setPacks((prev) =>
+                deactivated
+                  ? prev.map((p) => (p.id === pack.id ? { ...p, isActive: false } : p))
+                  : prev.filter((p) => p.id !== pack.id),
+              )
+            }
+          />
+        ))}
+      </Panel>
+    </TooltipProvider>
   );
 }
 
-function PackCard({
+function PackRow({
   pack,
+  toggling,
   onToggleActive,
-  onDelete,
+  onDeleted,
 }: {
   pack: Pack;
-  onToggleActive: (packId: string, currentState: boolean) => Promise<void>;
-  onDelete: (packId: string) => Promise<void>;
+  toggling: boolean;
+  onToggleActive: (packId: string, nextActive: boolean) => Promise<void>;
+  onDeleted: (deactivated: boolean) => void;
 }) {
+  const t = useTranslations('app.packs');
+  const locale = useLocale();
+  const editHref = `/booking/packs/${pack.id}/edit`;
+
+  const details = [
+    t('list.sessions', { count: pack.sessionsCount }),
+    formatCurrency(pack.price, 'EUR', getIntlLocale(locale)),
+    pack.expirationDays ? t('list.validity', { days: pack.expirationDays }) : null,
+  ].filter(Boolean);
+
   return (
-    <div
-      className={cn('flex items-center gap-4 bg-background p-4', !pack.isActive && 'bg-muted/50')}
-    >
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-        <Package className="h-5 w-5 text-primary" />
-      </div>
+    <PanelRow className="py-4">
+      <span
+        className={cn(
+          'flex size-9 shrink-0 items-center justify-center rounded-full',
+          pack.isActive
+            ? 'bg-eleva-primary/10 text-eleva-primary'
+            : 'bg-eleva-neutral-900/5 text-eleva-neutral-900/50',
+        )}
+      >
+        <Package className="size-4" aria-hidden />
+      </span>
 
-      <div className="min-w-0 flex-grow">
-        <div className="mb-1 flex items-start justify-between gap-4">
-          <div>
-            <Link
-              href={`/booking/packs/${pack.id}/edit`}
-              className="group inline-flex items-center gap-2 hover:text-foreground"
-            >
-              <h3
-                className={cn('truncate font-semibold', !pack.isActive && 'text-muted-foreground')}
-              >
-                {pack.name}
-              </h3>
-              <Pencil className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-100" />
-            </Link>
-            <CardDescription>{pack.event.name}</CardDescription>
-            <CardFooter className="mt-2 p-0">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-                  <Package className="h-3 w-3" />
-                  {pack.sessionsCount} sessions
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-                  <Euro className="h-3 w-3" />
-                  {(pack.price / 100).toFixed(2).replace(/\.00$/, '')}
-                </span>
-                {pack.expirationDays && (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-                    {pack.expirationDays}d validity
-                  </span>
-                )}
-              </span>
-            </CardFooter>
-          </div>
-        </div>
-      </div>
-
-      <div className="ml-4 flex items-center gap-4">
-        <TooltipProvider>
-          <div className="flex items-center gap-2">
-            {!pack.isActive && (
-              <span className="flex-shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                Inactive
-              </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={editHref}
+            className={cn(
+              'truncate text-sm font-medium hover:underline',
+              pack.isActive ? 'text-eleva-neutral-900' : 'text-eleva-neutral-900/60',
             )}
-            <Switch
-              checked={pack.isActive}
-              onCheckedChange={() => onToggleActive(pack.id, pack.isActive)}
-              aria-label={`Toggle active for ${pack.name}`}
-            />
-          </div>
+          >
+            {pack.name}
+          </Link>
+          {!pack.isActive ? <StatusBadge tone="neutral">{t('list.inactive')}</StatusBadge> : null}
+        </div>
+        <p className="mt-0.5 truncate text-sm text-eleva-neutral-900/60">{pack.event.name}</p>
+        <p className="mt-1 text-xs text-eleva-neutral-900/60">{details.join(' · ')}</p>
+      </div>
 
-          <div className="flex items-center gap-1 border-l pl-4">
-            <div className="inline-flex items-center rounded-md border">
-              <Tooltip>
+      <div className="flex shrink-0 items-center gap-3">
+        <Switch
+          checked={pack.isActive}
+          disabled={toggling}
+          onCheckedChange={(checked) => onToggleActive(pack.id, checked)}
+          aria-label={t('list.activeLabel', { name: pack.name })}
+        />
+
+        <div className="flex items-center gap-1 border-l border-eleva-neutral-200 pl-3">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                asChild
+                size="icon"
+                variant="ghost"
+                aria-label={t('list.editLabel', { name: pack.name })}
+              >
+                <Link href={editHref}>
+                  <Pencil aria-hidden />
+                </Link>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t('list.editTooltip')}</TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <DeletePackDialog
+              packId={pack.id}
+              packName={pack.name}
+              onDeleted={onDeleted}
+              trigger={
                 <TooltipTrigger asChild>
                   <Button
-                    asChild
                     size="icon"
                     variant="ghost"
-                    className="rounded-r-none border-r"
-                    aria-label={`Edit ${pack.name}`}
+                    className="text-eleva-danger hover:bg-eleva-danger/10 hover:text-eleva-danger"
+                    aria-label={t('list.deleteLabel', { name: pack.name })}
                   >
-                    <Link href={`/booking/packs/${pack.id}/edit`}>
-                      <Pencil className="h-4 w-4" />
-                    </Link>
+                    <Trash2 aria-hidden />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>
-                  <p>Edit pack</p>
-                </TooltipContent>
-              </Tooltip>
-
-              <AlertDialog>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <AlertDialogTrigger asChild>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="rounded-l-none text-destructive hover:text-destructive"
-                        aria-label={`Delete ${pack.name}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </AlertDialogTrigger>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>Delete pack</p>
-                  </TooltipContent>
-                </Tooltip>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Delete Session Pack</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Are you sure you want to delete &quot;{pack.name}&quot;? This action cannot be
-                      undone. Existing purchased packs will still work.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                      onClick={() => onDelete(pack.id)}
-                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                    >
-                      Delete
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </div>
-          </div>
-        </TooltipProvider>
+              }
+            />
+            <TooltipContent>{t('list.deleteTooltip')}</TooltipContent>
+          </Tooltip>
+        </div>
       </div>
-    </div>
+    </PanelRow>
+  );
+}
+
+/**
+ * Confirm-and-delete dialog for a pack, shared by the list and the edit form.
+ * Stays open (Cancel disabled) while the server deletes the pack.
+ */
+export function DeletePackDialog({
+  packId,
+  packName,
+  trigger,
+  onDeleted,
+}: {
+  packId: string;
+  packName: string;
+  /** The button that opens the dialog. */
+  trigger: ReactNode;
+  /**
+   * Called after the pack was deleted (the dialog has closed). `deactivated`:
+   * it had purchases, so it was turned off instead of removed.
+   */
+  onDeleted?: (deactivated: boolean) => void;
+}) {
+  const t = useTranslations('app.packs');
+  const tCommon = useTranslations('app.common');
+  const [open, setOpen] = useState(false);
+  const [isDeleting, startDelete] = useTransition();
+
+  const confirmDelete = () => {
+    startDelete(async () => {
+      try {
+        const result = await deletePack(packId);
+        if (result?.error) {
+          toast.error(result.message || t('delete.failed'));
+          return;
+        }
+        const deactivated = Boolean(result?.deactivated);
+        toast.success(deactivated ? t('delete.deactivated') : t('delete.deleted'));
+        setOpen(false);
+        onDeleted?.(deactivated);
+      } catch (error) {
+        console.error('Delete pack error:', error);
+        toast.error(t('delete.failed'));
+      }
+    });
+  };
+
+  return (
+    <AlertDialog open={open} onOpenChange={(next) => !isDeleting && setOpen(next)}>
+      <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t('delete.title')}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {t('delete.description', { name: packName })}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isDeleting}>{tCommon('cancel')}</AlertDialogCancel>
+          <Button variant="destructive" loading={isDeleting} onClick={confirmDelete}>
+            {isDeleting ? tCommon('deleting') : t('delete.confirm')}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

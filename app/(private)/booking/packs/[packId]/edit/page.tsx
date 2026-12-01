@@ -1,8 +1,11 @@
 import { PackForm } from '@/components/features/forms/PackForm';
+import { PageContainer, PageHeader } from '@/components/shared/page';
 import { db } from '@/drizzle/db';
 import { EventTable, SessionPackTable } from '@/drizzle/schema';
+import { getPrivateLocale } from '@/lib/i18n/private-locale';
 import { auth } from '@clerk/nextjs/server';
 import { and, eq, gt } from 'drizzle-orm';
+import { getTranslations } from 'next-intl/server';
 import { notFound, redirect } from 'next/navigation';
 
 export default async function EditPackPage({ params }: { params: Promise<{ packId: string }> }) {
@@ -13,7 +16,8 @@ export default async function EditPackPage({ params }: { params: Promise<{ packI
     redirect(process.env.NEXT_PUBLIC_CLERK_UNAUTHORIZED_URL || '/');
   }
 
-  const [pack, events] = await Promise.all([
+  const [t, pack, events] = await Promise.all([
+    getPrivateLocale().then((locale) => getTranslations({ locale, namespace: 'app.packs.edit' })),
     db.query.SessionPackTable.findFirst({
       where: and(eq(SessionPackTable.id, packId), eq(SessionPackTable.clerkUserId, userId)),
     }),
@@ -40,11 +44,8 @@ export default async function EditPackPage({ params }: { params: Promise<{ packI
   }
 
   return (
-    <div className="container max-w-3xl space-y-6 py-8">
-      <div className="space-y-0.5">
-        <h2 className="text-2xl font-bold tracking-tight">Edit Session Pack</h2>
-        <p className="text-muted-foreground">Update this session pack&apos;s details.</p>
-      </div>
+    <PageContainer>
+      <PageHeader title={t('title')} description={t('description')} />
       <PackForm
         events={events}
         pack={{
@@ -61,6 +62,6 @@ export default async function EditPackPage({ params }: { params: Promise<{ packI
           stripePriceId: pack.stripePriceId ?? undefined,
         }}
       />
-    </div>
+    </PageContainer>
   );
 }
