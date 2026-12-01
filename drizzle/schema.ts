@@ -4,6 +4,13 @@ import {
   PAYMENT_TRANSFER_STATUSES,
 } from '@/lib/constants/payment-transfers';
 import type { SocialMediaPlatform } from '@/lib/constants/social-media';
+import type {
+  CategoryTranslatableField,
+  ContentTranslations,
+  EventTranslatableField,
+  PackTranslatableField,
+  ProfileTranslatableField,
+} from '@/lib/i18n/content';
 import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
@@ -11,6 +18,7 @@ import {
   index,
   integer,
   json,
+  jsonb,
   pgEnum,
   pgTable,
   serial,
@@ -53,6 +61,11 @@ export const EventTable = pgTable(
     currency: text('currency').notNull().default('eur'),
     stripeProductId: text('stripeProductId'),
     stripePriceId: text('stripePriceId'),
+    /** Name and description in other languages (see lib/i18n/content.ts). */
+    translations: jsonb('translations')
+      .$type<ContentTranslations<EventTranslatableField>>()
+      .notNull()
+      .default({}),
     createdAt,
     updatedAt,
   },
@@ -149,6 +162,8 @@ export const MeetingTable = pgTable(
     guestName: text('guestName').notNull(),
     guestNotes: text('guestNotes'),
     guestPhone: text('guestPhone'),
+    /** The client's language when booking (en, pt, br, es), for their emails. */
+    locale: text('locale'),
     startTime: timestamp('startTime').notNull(),
     endTime: timestamp('endTime').notNull(),
     timezone: text('timezone').notNull(),
@@ -222,6 +237,11 @@ export const CategoryTable = pgTable('categories', {
   description: text('description'),
   image: text('image'),
   parentId: uuid('parentId'),
+  /** Name and description in other languages; originals are English. */
+  translations: jsonb('translations')
+    .$type<ContentTranslations<CategoryTranslatableField>>()
+    .notNull()
+    .default({}),
   createdAt,
   updatedAt,
 });
@@ -255,6 +275,15 @@ export const ProfileTable = pgTable(
         url: string;
       }>
     >(),
+    /** The language headline, bios and the expert's services are written in. */
+    contentLocale: text('content_locale').notNull().default('en'),
+    /** Languages the expert offers (profile shown in, and sessions held in). */
+    languages: text('languages').array().notNull().default(['en', 'pt']),
+    /** Headline and bios in other languages (see lib/i18n/content.ts). */
+    translations: jsonb('translations')
+      .$type<ContentTranslations<ProfileTranslatableField>>()
+      .notNull()
+      .default({}),
     isVerified: boolean('isVerified').notNull().default(false),
     isTopExpert: boolean('isTopExpert').notNull().default(false),
     published: boolean('published').notNull().default(false),
@@ -367,6 +396,8 @@ export const UserTable = pgTable(
     stripeIdentityVerificationStatus: text('stripe_identity_verification_status'),
     stripeIdentityVerificationLastChecked: timestamp('stripe_identity_verification_last_checked'),
     country: text('country').default('PT'),
+    /** The expert area and expert emails language (en, pt, br, es); null = not chosen. */
+    locale: text('locale'),
     // Onboarding and notification tracking
     welcomeEmailSentAt: timestamp('welcome_email_sent_at'),
     onboardingCompletedAt: timestamp('onboarding_completed_at'),
@@ -597,6 +628,8 @@ export const SlotReservationTable = pgTable(
       .references(() => EventTable.id, { onDelete: 'cascade' }),
     clerkUserId: text('clerk_user_id').notNull(),
     guestEmail: text('guest_email').notNull(),
+    /** The client's language when booking, for reminder/expiry emails. */
+    locale: text('locale'),
     startTime: timestamp('start_time').notNull(),
     endTime: timestamp('end_time').notNull(),
     expiresAt: timestamp('expires_at').notNull(),
@@ -658,6 +691,11 @@ export const SessionPackTable = pgTable(
     clerkUserId: text('clerk_user_id').notNull(),
     name: text('name').notNull(),
     description: text('description'),
+    /** Name and description in other languages (see lib/i18n/content.ts). */
+    translations: jsonb('translations')
+      .$type<ContentTranslations<PackTranslatableField>>()
+      .notNull()
+      .default({}),
     sessionsCount: integer('sessions_count').notNull(),
     price: integer('price').notNull(),
     currency: text('currency').notNull().default('eur'),
@@ -710,6 +748,8 @@ export const PackPurchaseTable = pgTable(
     buyerEmail: text('buyer_email').notNull(),
     buyerName: text('buyer_name'),
     buyerPhone: text('buyer_phone'),
+    /** The buyer's language at checkout, for their emails. */
+    locale: text('locale'),
     packNameSnapshot: text('pack_name_snapshot'),
     eventNameSnapshot: text('event_name_snapshot'),
     stripeCustomerId: text('stripe_customer_id'),
