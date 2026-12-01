@@ -4,17 +4,15 @@ import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { db } from '@/drizzle/db';
-import { formatEventDescription } from '@/lib/utils/formatters';
+import { DEFAULT_BOOKING_WINDOW_DAYS, DEFAULT_MINIMUM_NOTICE } from '@/lib/constants/scheduling';
+import { Link } from '@/lib/i18n/navigation';
+import { getIntlLocale } from '@/lib/i18n/utils';
 import { logger } from '@/lib/utils/logger';
 import { getValidTimesFromSchedule } from '@/lib/utils/server/scheduling';
 import GoogleCalendarService from '@/server/googleCalendar';
-import {
-  DEFAULT_BOOKING_WINDOW_DAYS,
-  DEFAULT_MINIMUM_NOTICE,
-} from '@/lib/constants/scheduling';
 import { addDays, addMinutes, endOfDay, startOfDay } from 'date-fns';
 import { ChevronDown, Package } from 'lucide-react';
-import Link from 'next/link';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import ReactMarkdown from 'react-markdown';
@@ -34,6 +32,8 @@ interface EventBookingListProps {
   userId: string;
   username: string;
 }
+
+type BookingPageTranslations = Awaited<ReturnType<typeof getTranslations<'BookingPage'>>>;
 
 async function getCalendarStatus(clerkUserId: string) {
   try {
@@ -149,35 +149,38 @@ function EventCard({
   event,
   username,
   nextAvailable,
+  t,
+  locale,
 }: {
   event: Event;
   username: string;
   nextAvailable: Date | null;
+  t: BookingPageTranslations;
+  locale: string;
 }) {
+  const price =
+    event.price === 0
+      ? t('list.free')
+      : new Intl.NumberFormat(getIntlLocale(locale), {
+          style: 'currency',
+          currency: 'EUR',
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 2,
+        }).format(event.price / 100);
+
   return (
-    <Card className="overflow-hidden border-2 transition-colors duration-200 hover:border-primary/50">
+    <Card className="overflow-hidden border-2 transition-colors duration-200 hover:border-eleva-primary/50">
       <div className="flex flex-col lg:flex-row">
         <EventCardDetails
           name={event.name}
           description={event.description}
           durationInMinutes={event.durationInMinutes}
+          t={t}
         />
-        <div className="flex flex-col justify-between bg-gray-50 p-6 lg:w-72 lg:border-l lg:p-8">
+        <div className="flex flex-col justify-between bg-eleva-neutral-100/50 p-6 lg:w-72 lg:border-l lg:p-8">
           <div>
-            <div className="mb-1 text-lg font-semibold">Session</div>
-            <div className="mb-4 text-3xl font-bold">
-              {event.price === 0 ? (
-                'Free'
-              ) : (
-                <>
-                  €{' '}
-                  {(event.price / 100).toLocaleString('pt-PT', {
-                    minimumFractionDigits: 0,
-                    maximumFractionDigits: 2,
-                  })}
-                </>
-              )}
-            </div>
+            <div className="mb-1 text-lg font-semibold">{t('list.session')}</div>
+            <div className="mb-4 text-3xl font-bold">{price}</div>
             <NextAvailableTimeClient
               date={nextAvailable}
               eventName={event.name}
@@ -186,11 +189,15 @@ function EventCard({
             />
           </div>
 
-          <Button
-            className="w-full bg-blue-600 py-6 text-lg font-semibold text-white hover:bg-blue-700"
-            asChild
-          >
-            <Link href={`/${username}/${event.slug}`}>See times</Link>
+          <Button className="w-full py-6 text-lg font-semibold" asChild>
+            <Link
+              href={{
+                pathname: '/[username]/[eventSlug]',
+                params: { username, eventSlug: event.slug },
+              }}
+            >
+              {t('list.seeTimes')}
+            </Link>
           </Button>
         </div>
       </div>
@@ -202,15 +209,17 @@ function EventCardDetails({
   name,
   description,
   durationInMinutes,
+  t,
 }: {
   name: string;
   description: string | null;
   durationInMinutes: number;
+  t: BookingPageTranslations;
 }) {
   return (
-    <div className="flex-grow bg-gray-50 p-6 lg:p-8">
-      <div className="mb-4 inline-block rounded-full bg-black px-3 py-1 text-sm font-medium text-white">
-        Book a {durationInMinutes} minute video call
+    <div className="flex-grow bg-eleva-neutral-100/50 p-6 lg:p-8">
+      <div className="mb-4 inline-block rounded-full bg-eleva-neutral-900 px-3 py-1 text-sm font-medium text-white">
+        {t('list.videoCallBadge', { minutes: durationInMinutes })}
       </div>
 
       <h3 className="mb-2 text-2xl font-bold">{name}</h3>
@@ -222,27 +231,23 @@ function EventCardDetails({
               <ReactMarkdown>{description}</ReactMarkdown>
             </div>
             {description.split('\n').length > 6 && (
-              <div className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1.5 text-sm font-medium text-blue-600 hover:bg-blue-100 hover:text-blue-700">
-                <span className="group-open:hidden">Read more</span>
-                <span className="hidden group-open:inline">Show less</span>
+              <div className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-eleva-primary/10 px-2.5 py-1.5 text-sm font-medium text-eleva-primary hover:bg-eleva-primary/15">
+                <span className="group-open:hidden">{t('list.readMore')}</span>
+                <span className="hidden group-open:inline">{t('list.showLess')}</span>
                 <ChevronDown className="h-4 w-4 transition-transform duration-200 group-open:rotate-180" />
               </div>
             )}
           </summary>
         </details>
       ) : (
-        <p className="mb-4 text-base text-muted-foreground">No description available.</p>
+        <p className="mb-4 text-base text-muted-foreground">{t('list.noDescription')}</p>
       )}
 
       <div className="mb-1 flex items-center gap-2">
-        <span className="font-semibold">Duration:</span>
-        <span className="text-muted-foreground">{formatEventDescription(durationInMinutes)}</span>
-      </div>
-
-      <div className="mt-4 flex items-center gap-1 text-amber-400">
-        {'★'.repeat(5)}
-        <span className="ml-1 text-black">5.0</span>
-        <span className="text-muted-foreground">(10)</span>
+        <span className="font-semibold">{t('list.duration')}:</span>
+        <span className="text-muted-foreground">
+          {t('durationMinutes', { minutes: durationInMinutes })}
+        </span>
       </div>
     </div>
   );
@@ -253,14 +258,13 @@ function LoadingEventCard() {
     <Card className="overflow-hidden border-2">
       <div className="flex flex-col lg:flex-row">
         <div className="flex-grow p-6 lg:p-8">
-          <div className="mb-4 inline-block h-7 w-32 rounded-full bg-gray-200" />
+          <Skeleton className="mb-4 h-7 w-32 rounded-full" />
           <Skeleton className="mb-4 h-8 w-3/4" />
           <Skeleton className="mb-4 h-20 w-full" />
-          <Skeleton className="mb-4 h-6 w-40" />
-          <Skeleton className="h-6 w-32" />
+          <Skeleton className="h-6 w-40" />
         </div>
 
-        <div className="flex flex-col justify-between bg-gray-50 p-6 lg:w-72 lg:border-l lg:p-8">
+        <div className="flex flex-col justify-between bg-eleva-neutral-100/50 p-6 lg:w-72 lg:border-l lg:p-8">
           <div>
             <Skeleton className="mb-2 h-6 w-20" />
             <Skeleton className="mb-4 h-10 w-24" />
@@ -273,7 +277,17 @@ function LoadingEventCard() {
   );
 }
 
-async function EventsList({ userId, username }: { userId: string; username: string }) {
+async function EventsList({
+  userId,
+  username,
+  t,
+  locale,
+}: {
+  userId: string;
+  username: string;
+  t: BookingPageTranslations;
+  locale: string;
+}) {
   logger.info('Loading events', { userId, username });
 
   // Intentionally not wrapped in try/catch - getCalendarStatus handles errors internally and returns error states;
@@ -289,11 +303,11 @@ async function EventsList({ userId, username }: { userId: string; username: stri
     return (
       <Card className="mx-auto max-w-md">
         <CardHeader>
-          <CardTitle>Calendar Access Required</CardTitle>
+          <CardTitle>{t('unavailable.title')}</CardTitle>
           <CardDescription>
             {calendarStatus.error === 'Calendar not connected'
-              ? 'The calendar owner needs to connect their Google Calendar to show available times.'
-              : 'Unable to access calendar. Please try again later.'}
+              ? t('unavailable.descriptionNoName')
+              : t('unavailable.error')}
           </CardDescription>
         </CardHeader>
       </Card>
@@ -308,6 +322,8 @@ async function EventsList({ userId, username }: { userId: string; username: stri
   });
 
   logger.info('Events retrieved', { userId, eventCount: events.length });
+
+  const tPacks = await getTranslations({ locale, namespace: 'SessionPacks' });
 
   if (events.length === 0) {
     logger.info('No events found, returning 404', { userId });
@@ -329,7 +345,7 @@ async function EventsList({ userId, username }: { userId: string; username: stri
     <div className="space-y-6">
       {events.map((event) => (
         <Suspense key={event.id} fallback={<LoadingEventCard />}>
-          <EventCardWithAvailability event={event} username={username} />
+          <EventCardWithAvailability event={event} username={username} t={t} locale={locale} />
         </Suspense>
       ))}
 
@@ -337,12 +353,9 @@ async function EventsList({ userId, username }: { userId: string; username: stri
         <div className="mt-12 space-y-6">
           <div className="flex items-center gap-2">
             <Package className="h-6 w-6" />
-            <h2 className="text-2xl font-bold">Session Packs</h2>
+            <h2 className="text-2xl font-bold">{tPacks('title')}</h2>
           </div>
-          <p className="text-muted-foreground">
-            Save by purchasing a bundle of sessions. You&apos;ll receive a promo code to use when
-            booking.
-          </p>
+          <p className="text-muted-foreground">{tPacks('description')}</p>
           <div className="space-y-6">
             {packs.map((pack) => (
               <PackPurchaseCard
@@ -375,7 +388,17 @@ async function EventsList({ userId, username }: { userId: string; username: stri
  * @param event - The event to display
  * @param username - The username of the event owner
  */
-async function EventCardWithAvailability({ event, username }: { event: Event; username: string }) {
+async function EventCardWithAvailability({
+  event,
+  username,
+  t,
+  locale,
+}: {
+  event: Event;
+  username: string;
+  t: BookingPageTranslations;
+  locale: string;
+}) {
   logger.info('Loading availability for event', { eventId: event.id, eventName: event.name });
 
   // Handle availability load errors here for graceful degradation - continue with empty availability
@@ -394,15 +417,29 @@ async function EventCardWithAvailability({ event, username }: { event: Event; us
   }
 
   const nextAvailable = validTimes.length > 0 ? validTimes[0] : null;
-  return <EventCard event={event} username={username} nextAvailable={nextAvailable} />;
+  return (
+    <EventCard
+      event={event}
+      username={username}
+      nextAvailable={nextAvailable}
+      t={t}
+      locale={locale}
+    />
+  );
 }
 
 export async function EventBookingList({ userId, username }: EventBookingListProps) {
+  const locale = await getLocale();
+  const t = await getTranslations({ locale, namespace: 'BookingPage' });
+
   return (
     <div className="mx-auto max-w-4xl">
-      <h1 className="mb-12 text-4xl font-bold">Book a session</h1>
+      {/* h2: the profile page's h1 is the expert's name. */}
+      <h2 className="mb-12 font-serif text-4xl font-normal tracking-tight text-eleva-primary">
+        {t('list.heading')}
+      </h2>
       <Suspense fallback={<LoadingEventCard />}>
-        <EventsList userId={userId} username={username} />
+        <EventsList userId={userId} username={username} t={t} locale={locale} />
       </Suspense>
     </div>
   );

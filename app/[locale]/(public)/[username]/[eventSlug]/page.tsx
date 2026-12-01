@@ -2,14 +2,7 @@ import { getProfileAccessData, ProfileAccessControl } from '@/components/auth/Pr
 import { BookingLoadingSkeleton } from '@/components/features/booking/BookingLoadingSkeleton';
 import { MeetingForm } from '@/components/features/forms/MeetingForm';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { CardContent } from '@/components/ui/card';
 import { db } from '@/drizzle/db';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
 import {
@@ -20,6 +13,9 @@ import {
   DEFAULT_TIME_SLOT_INTERVAL,
 } from '@/lib/constants/scheduling';
 import { Link } from '@/lib/i18n/navigation';
+import type { Locale } from '@/lib/i18n/routing';
+import { getIntlLocale } from '@/lib/i18n/utils';
+import { generatePageMetadata } from '@/lib/seo/metadata-utils';
 import { hasTimedCalendarConflict } from '@/lib/utils/server/calendar-conflicts';
 import {
   type PrivateBookingTokenPayload,
@@ -28,7 +24,6 @@ import {
 import { getValidTimesFromSchedule } from '@/lib/utils/server/scheduling';
 import { getPublicBlockedDates } from '@/server/blocked-dates-public';
 import GoogleCalendarService from '@/server/googleCalendar';
-import type { User } from '@clerk/nextjs/server';
 import {
   addDays,
   addMinutes,
@@ -40,9 +35,12 @@ import {
   startOfDay,
 } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
+import { CalendarClock } from 'lucide-react';
+import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { cookies } from 'next/headers';
-import { notFound } from 'next/navigation';
-import { Suspense } from 'react';
+import { notFound, unstable_rethrow } from 'next/navigation';
+import { cache, type ReactNode, Suspense } from 'react';
 
 // Note: Route is dynamic by default with cacheComponents enabled in Next.js 16
 
@@ -74,10 +72,135 @@ interface EventType {
   updatedAt: Date;
 }
 
+type BookingPageTranslations = Awaited<ReturnType<typeof getTranslations<'BookingPage'>>>;
+
+/**
+ * Expert, profile and event for a booking page visit. Wrapped in React
+ * `cache()` so generateMetadata and the page share one lookup per request.
+ *
+ * A valid private booking token unlocks one exact slot and allows booking
+ * even when the event is inactive and the slot is outside availability.
+ */
+const getBookingPageData = cache(
+  async (username: string, eventSlug: string, inviteToken: string | undefined) => {
+    const data = await getProfileAccessData(username);
+    if (!data) return null;
+
+    const { user, profile } = data;
+    const invitePayload = inviteToken ? verifyPrivateBookingToken(inviteToken) : null;
+    const isValidInvite = Boolean(invitePayload && invitePayload.clerkUserId === user.id);
+
+    const event = await db.query.EventTable.findFirst({
+      where: ({ clerkUserId: userIdCol, isActive, slug }, { eq, and }) =>
+        isValidInvite
+          ? and(eq(userIdCol, user.id), eq(slug, eventSlug))
+          : and(eq(isActive, true), eq(userIdCol, user.id), eq(slug, eventSlug)),
+    });
+
+    // Ensure the token was issued for this exact event; otherwise treat it as a
+    // normal (non-invite) visit rather than honoring a mismatched link.
+    const validInvite =
+      event && isValidInvite && invitePayload?.eventId === event.id ? invitePayload : null;
+
+    return { user, profile, event: event ?? null, validInvite };
+  },
+);
+
+type BookingPageData = NonNullable<Awaited<ReturnType<typeof getBookingPageData>>>;
+
+/** The name the profile page shows: profile name first, then the Clerk account. */
+function getExpertName(
+  { profile, user }: Pick<BookingPageData, 'profile' | 'user'>,
+  fallback: string,
+): string {
+  const profileName = `${profile?.firstName ?? ''} ${profile?.lastName ?? ''}`.trim();
+  if (profileName) return profileName;
+  const clerkName = `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim();
+  return clerkName || user.fullName || fallback;
+}
+
+function getInviteToken(searchParams: Record<string, string | string[] | undefined>) {
+  return typeof searchParams.invite === 'string' ? searchParams.invite : undefined;
+}
+
+/** Plain-text summary of a markdown event description for meta tags. */
+function toMetaDescription(markdown: string, maxLength = 155): string {
+  const text = markdown
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // images
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1') // links -> text
+    .replace(/[#>*_`~|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length <= maxLength) return text;
+  const cut = text.slice(0, maxLength - 1);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > maxLength * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
+
+export async function generateMetadata(props: PageProps): Promise<Metadata> {
+  const { username, eventSlug, locale } = await props.params;
+  const inviteToken = getInviteToken(await props.searchParams);
+  const t = await getTranslations({ locale, namespace: 'BookingPage' });
+
+  try {
+    const data = await getBookingPageData(username, eventSlug, inviteToken);
+
+    // Throw notFound() here rather than only in the page body: the page streams
+    // behind loading.tsx, so a notFound() thrown while streaming ships a 200
+    // "soft 404". Metadata resolves first, which makes unknown events a real 404.
+    if (!data?.event) notFound();
+
+    const { user, profile, event } = data;
+
+    // Unpublished profiles are only visible to their owner: don't describe them.
+    if (!profile?.published) {
+      return {
+        title: t('metadata.unavailableTitle'),
+        description: t('metadata.unavailableDescription'),
+        robots: { index: false, follow: false },
+      };
+    }
+
+    const expertName = getExpertName(data, t('expertFallbackName'));
+    const description = event.description ? toMetaDescription(event.description) : '';
+    const price =
+      event.price > 0
+        ? new Intl.NumberFormat(getIntlLocale(locale), {
+            style: 'currency',
+            currency: event.currency.toUpperCase(),
+          }).format(event.price / 100)
+        : undefined;
+
+    return generatePageMetadata({
+      locale: locale as Locale,
+      path: `/${username}/${eventSlug}`,
+      title: `${event.name} · ${expertName} | Eleva Care`,
+      description:
+        description || t('metadata.fallbackDescription', { event: event.name, expert: expertName }),
+      ogImage: {
+        type: 'event',
+        data: {
+          title: event.name,
+          expertName,
+          expertImage: profile.profilePicture || user.imageUrl || undefined,
+          duration: t('durationMinutes', { minutes: event.durationInMinutes }),
+          price,
+        },
+      },
+      type: 'website',
+      // Private invite links and inactive (invite-only) events must not be indexed.
+      noIndex: Boolean(inviteToken) || !event.isActive,
+    });
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error('[BookEventPage] Error generating metadata:', error);
+    return { title: 'Eleva Care', robots: { index: false, follow: true } };
+  }
+}
+
 export default async function BookEventPage(props: PageProps) {
   const { username, eventSlug, locale } = await props.params;
-  const searchParams = await props.searchParams;
-  const inviteToken = typeof searchParams.invite === 'string' ? searchParams.invite : undefined;
+  const inviteToken = getInviteToken(await props.searchParams);
 
   return (
     <ProfileAccessControl username={username} context="BookEventPage" additionalPath={eventSlug}>
@@ -103,31 +226,14 @@ async function BookEventPageContent({
   locale: string;
   inviteToken?: string;
 }) {
-  // Get user data - we know it exists because ProfileAccessControl validated it
-  const data = await getProfileAccessData(username);
-  if (!data) {
-    return notFound(); // This shouldn't happen due to ProfileAccessControl
+  // Shared with generateMetadata via cache(); the user exists because
+  // ProfileAccessControl validated it.
+  const data = await getBookingPageData(username, eventSlug, inviteToken);
+  if (!data?.event) {
+    return notFound();
   }
 
-  const { user } = data;
-
-  // A valid private booking token unlocks one exact slot and allows booking
-  // even when the event is inactive and the slot is outside availability.
-  const invitePayload = inviteToken ? verifyPrivateBookingToken(inviteToken) : null;
-  const isValidInvite = Boolean(invitePayload && invitePayload.clerkUserId === user.id);
-
-  const event = await db.query.EventTable.findFirst({
-    where: ({ clerkUserId: userIdCol, isActive, slug }, { eq, and }) =>
-      isValidInvite
-        ? and(eq(userIdCol, user.id), eq(slug, eventSlug))
-        : and(eq(isActive, true), eq(userIdCol, user.id), eq(slug, eventSlug)),
-  });
-
-  if (event == null) return notFound();
-
-  // Ensure the token was issued for this exact event; otherwise treat it as a
-  // normal (non-invite) visit rather than honoring a mismatched link.
-  const validInvite = isValidInvite && invitePayload?.eventId === event.id ? invitePayload : null;
+  const { user, profile, event, validInvite } = data;
 
   // Use cached Clerk user lookup instead of direct API call
   const calendarUser = await getCachedUserById(user.id);
@@ -136,6 +242,9 @@ async function BookEventPageContent({
   if (!calendarUser) {
     return notFound();
   }
+
+  const t = await getTranslations({ locale, namespace: 'BookingPage' });
+  const expertName = getExpertName({ profile, user: calendarUser }, t('expertFallbackName'));
 
   return (
     <div className="mx-auto mt-10 flex max-w-5xl flex-col items-center justify-center p-4 md:mt-0 md:h-dvh md:p-6">
@@ -149,8 +258,12 @@ async function BookEventPageContent({
             eventSlug={eventSlug}
             price={event.price}
             event={event}
-            calendarUser={calendarUser}
+            expertName={expertName}
+            expertImageUrl={
+              profile?.profilePicture || calendarUser.imageUrl || '/placeholder-avatar.jpg'
+            }
             locale={locale}
+            t={t}
             inviteToken={validInvite ? inviteToken : undefined}
             invitePayload={validInvite}
           />
@@ -168,8 +281,10 @@ async function CalendarWithAvailability({
   eventSlug,
   price,
   event,
-  calendarUser,
+  expertName,
+  expertImageUrl,
   locale,
+  t,
   inviteToken,
   invitePayload,
 }: {
@@ -179,8 +294,10 @@ async function CalendarWithAvailability({
   eventSlug: string;
   price: number;
   event: EventType;
-  calendarUser: User;
+  expertName: string;
+  expertImageUrl: string;
   locale: string;
+  t: BookingPageTranslations;
   inviteToken?: string;
   invitePayload?: PrivateBookingTokenPayload | null;
 }) {
@@ -190,14 +307,13 @@ async function CalendarWithAvailability({
   const hasValidTokens = await calendarService.hasValidTokens(userId);
   if (!hasValidTokens) {
     return (
-      <Card className="mx-auto max-w-md">
-        <CardHeader>
-          <CardTitle>Calendar Access Required</CardTitle>
-          <CardDescription>
-            The calendar owner needs to reconnect their Google Calendar to show available times.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      <BookingUnavailable
+        eventName={event.name}
+        expertName={expertName}
+        title={t('unavailable.title')}
+        description={t('unavailable.description', { expert: expertName })}
+        action={<OtherServicesButton username={username} label={t('noSlots.cta')} />}
+      />
     );
   }
 
@@ -214,7 +330,15 @@ async function CalendarWithAvailability({
     const hasConflict = await hasTimedCalendarConflict(userId, slotStart, slotEnd);
 
     if (hasConflict) {
-      return <SlotNoLongerAvailable username={username} />;
+      return (
+        <BookingUnavailable
+          eventName={event.name}
+          expertName={expertName}
+          title={t('slotTaken.title')}
+          description={t('slotTaken.description', { expert: expertName })}
+          action={<OtherServicesButton username={username} label={t('noSlots.cta')} />}
+        />
+      );
     }
 
     return (
@@ -225,14 +349,10 @@ async function CalendarWithAvailability({
         price={price}
         username={username}
         eventSlug={eventSlug}
-        expertName={
-          calendarUser.firstName
-            ? `${calendarUser.firstName} ${calendarUser.lastName || ''}`.trim()
-            : calendarUser.fullName || 'Expert'
-        }
-        expertImageUrl={calendarUser.imageUrl || '/placeholder-avatar.jpg'}
+        expertName={expertName}
+        expertImageUrl={expertImageUrl}
         eventTitle={event.name}
-        eventDescription={event.description || 'Book a consultation session'}
+        eventDescription={event.description || t('defaultEventDescription')}
         eventDuration={event.durationInMinutes}
         eventLocation="Google Meet"
         locale={locale}
@@ -363,7 +483,15 @@ async function CalendarWithAvailability({
   );
 
   if (validTimes.length === 0) {
-    return <NoTimeSlots calendarUser={calendarUser} username={username} _locale={locale} />;
+    return (
+      <BookingUnavailable
+        eventName={event.name}
+        expertName={expertName}
+        title={t('noSlots.title')}
+        description={t('noSlots.description', { expert: expertName })}
+        action={<OtherServicesButton username={username} label={t('noSlots.cta')} />}
+      />
+    );
   }
 
   // Fetch blocked dates for this user
@@ -378,14 +506,10 @@ async function CalendarWithAvailability({
       price={price}
       username={username}
       eventSlug={eventSlug}
-      expertName={
-        calendarUser.firstName
-          ? `${calendarUser.firstName} ${calendarUser.lastName || ''}`.trim()
-          : calendarUser.fullName || 'Expert'
-      }
-      expertImageUrl={calendarUser.imageUrl || '/placeholder-avatar.jpg'}
+      expertName={expertName}
+      expertImageUrl={expertImageUrl}
       eventTitle={event.name}
-      eventDescription={event.description || 'Book a consultation session'}
+      eventDescription={event.description || t('defaultEventDescription')}
       eventDuration={event.durationInMinutes}
       eventLocation="Google Meet"
       locale={locale}
@@ -401,68 +525,44 @@ function CalendarLoadingSkeleton() {
   return <BookingLoadingSkeleton />;
 }
 
-// Shown when a private booking link points at a slot that has since been
-// taken by another booking or a Google Calendar event.
-function SlotNoLongerAvailable({ username }: { username: string }) {
+function OtherServicesButton({ username, label }: { username: string; label: string }) {
   return (
-    <Card className="mx-auto max-w-lg">
-      <CardHeader>
-        <CardTitle>This time is no longer available</CardTitle>
-        <CardDescription>
-          The slot from this private booking link has just been taken. Please contact the expert to
-          arrange another time.
-        </CardDescription>
-      </CardHeader>
-      <CardFooter>
-        <Link
-          href={{
-            pathname: '/[username]',
-            params: { username },
-          }}
-        >
-          <Button variant="secondary">View Profile</Button>
-        </Link>
-      </CardFooter>
-    </Card>
+    <Button asChild>
+      <Link href={{ pathname: '/[username]', params: { username } }}>{label}</Link>
+    </Button>
   );
 }
 
-function NoTimeSlots({
-  calendarUser,
-  username,
-  _locale,
+/**
+ * Shown instead of the booking calendar when nothing can be booked: no open
+ * times, the private link's slot was taken, or the expert's calendar is
+ * disconnected. Keeps the event title as the page's h1.
+ */
+function BookingUnavailable({
+  eventName,
+  expertName,
+  title,
+  description,
+  action,
 }: {
-  calendarUser: { id: string; fullName: string | null };
-  username: string;
-  _locale: string;
+  eventName: string;
+  expertName: string;
+  title: string;
+  description: string;
+  action: ReactNode;
 }) {
   return (
-    <Card className="mx-auto max-w-lg">
-      <CardHeader>
-        <CardTitle>No Available Time Slots</CardTitle>
-        <CardDescription>
-          {calendarUser.fullName || 'This expert'} doesn&apos;t have any available time slots in the
-          next two months.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="text-muted-foreground">
-        <p>This could be because:</p>
-        <ul className="ml-6 mt-2 list-disc">
-          <li>Their calendar is fully booked</li>
-          <li>They haven&apos;t set up their availability yet</li>
-          <li>They&apos;re temporarily unavailable</li>
-        </ul>
-      </CardContent>
-      <CardFooter>
-        <Link
-          href={{
-            pathname: '/[username]',
-            params: { username },
-          }}
-        >
-          <Button variant="secondary">View Profile</Button>
-        </Link>
-      </CardFooter>
-    </Card>
+    <section className="mx-auto w-full max-w-lg rounded-lg border border-eleva-neutral-200 bg-white p-8 text-center">
+      <p className="text-sm text-eleva-neutral-900/60">{expertName}</p>
+      <h1 className="mt-1 font-serif text-3xl font-normal tracking-tight text-eleva-primary">
+        {eventName}
+      </h1>
+      <div className="mx-auto mt-8 flex size-12 items-center justify-center rounded-full bg-eleva-neutral-100">
+        <CalendarClock className="size-6 text-eleva-primary" aria-hidden="true" />
+      </div>
+      <h2 className="mt-4 text-lg font-medium text-eleva-neutral-900">{title}</h2>
+      <p className="mt-2 text-eleva-neutral-900/70">{description}</p>
+      <div className="mt-6 flex justify-center">{action}</div>
+    </section>
   );
 }

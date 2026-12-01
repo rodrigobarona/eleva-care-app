@@ -1,147 +1,134 @@
 'use client';
 
+import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { formatInTimeZone } from 'date-fns-tz';
-import React, { Suspense } from 'react';
-import { ErrorBoundary } from 'react-error-boundary';
+import { Link } from '@/lib/i18n/navigation';
+import { getIntlLocale } from '@/lib/i18n/utils';
+import { useLocale, useTranslations } from 'next-intl';
+import React from 'react';
 
 interface NextAvailableTimeClientProps {
   date: Date | string | null;
   eventName: string;
   eventSlug: string;
   username: string;
-  baseUrl?: string;
 }
 
-function ErrorFallback() {
-  return <div className="text-sm text-muted-foreground">No times available</div>;
-}
+const noopSubscribe = () => () => {};
 
-function isToday(date: Date, now: Date) {
-  return (
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate()
+/**
+ * The visitor's IANA time zone. `null` while server rendering: the server runs
+ * in UTC, so formatting there would show (and hydrate) the wrong time.
+ */
+function useVisitorTimeZone(): string | null {
+  return React.useSyncExternalStore(
+    noopSubscribe,
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    () => null,
   );
 }
 
-function isTomorrow(date: Date, now: Date) {
-  const tomorrow = new Date(now);
-  tomorrow.setDate(now.getDate() + 1);
-  return (
-    date.getFullYear() === tomorrow.getFullYear() &&
-    date.getMonth() === tomorrow.getMonth() &&
-    date.getDate() === tomorrow.getDate()
-  );
+/** Calendar date (yyyy-MM-dd) of an instant in a time zone. */
+function dateKeyInTimeZone(date: Date, timeZone: string): string {
+  // en-CA formats dates as yyyy-MM-dd.
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
 }
 
-const NextAvailableTimeContent = React.memo(function NextAvailableTimeContent({
-  date,
-  eventSlug,
-  username,
-  baseUrl,
-}: NextAvailableTimeClientProps) {
+/** Whole calendar days between two yyyy-MM-dd keys. */
+function daysBetween(fromKey: string, toKey: string): number {
+  return Math.round((Date.parse(toKey) - Date.parse(fromKey)) / 86_400_000);
+}
+
+function NextAvailableTimeClient({ date, eventSlug, username }: NextAvailableTimeClientProps) {
+  const t = useTranslations('BookingPage');
+  const intlLocale = getIntlLocale(useLocale());
+  const timeZone = useVisitorTimeZone();
+
   const parsedDate = React.useMemo(() => {
     if (!date) return null;
-    try {
-      const dateInstance = typeof date === 'string' ? new Date(date) : date;
-      if (Number.isNaN(dateInstance.getTime())) return null;
-      return dateInstance;
-    } catch {
-      return null;
-    }
+    const instance = typeof date === 'string' ? new Date(date) : date;
+    return Number.isNaN(instance.getTime()) ? null : instance;
   }, [date]);
 
-  const userTimeZone = React.useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
+  const labels = React.useMemo(() => {
+    if (!parsedDate || !timeZone) return null;
 
-  const bookingLink = React.useMemo(() => {
-    if (!parsedDate || !username || !eventSlug) return null;
-    try {
-      const dateParam = parsedDate.toISOString().split('T')[0];
-      const timeParam = parsedDate.toISOString();
-      const basePath = baseUrl
-        ? `${baseUrl}/${username}/${eventSlug}`
-        : `/${username}/${eventSlug}`;
-      const searchParams = new URLSearchParams({
-        d: dateParam,
-        t: timeParam,
-        s: '2',
-      });
-      return `${basePath}?${searchParams.toString()}`;
-    } catch {
-      return '#';
-    }
-  }, [parsedDate, username, eventSlug, baseUrl]);
+    const time = new Intl.DateTimeFormat(intlLocale, {
+      timeZone,
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(parsedDate);
+    const dayOffset = daysBetween(
+      dateKeyInTimeZone(new Date(), timeZone),
+      dateKeyInTimeZone(parsedDate, timeZone),
+    );
 
-  const formattedTime = React.useMemo(() => {
-    if (!parsedDate) return null;
-    try {
-      const timeFormat = 'h:mm a';
-      const now = new Date();
-      const formatted = formatInTimeZone(parsedDate, userTimeZone, timeFormat);
-
-      if (isToday(parsedDate, now)) return `Today at ${formatted}`;
-      if (isTomorrow(parsedDate, now)) return `Tomorrow at ${formatted}`;
-      return formatInTimeZone(parsedDate, userTimeZone, 'EEE, h:mm a');
-    } catch {
-      return parsedDate.toLocaleString('en-US', {
+    let short: string;
+    if (dayOffset === 0) short = t('nextAvailable.today', { time });
+    else if (dayOffset === 1) short = t('nextAvailable.tomorrow', { time });
+    else {
+      short = new Intl.DateTimeFormat(intlLocale, {
+        timeZone,
         weekday: 'short',
+        day: 'numeric',
+        month: 'short',
         hour: 'numeric',
-        minute: 'numeric',
-        hour12: true,
-        timeZone: userTimeZone,
-        timeZoneName: 'short',
-      });
+        minute: '2-digit',
+      }).format(parsedDate);
     }
-  }, [parsedDate, userTimeZone]);
 
-  const tooltipLabel = React.useMemo(() => {
-    if (!parsedDate) return '';
-    try {
-      return formatInTimeZone(
-        parsedDate,
-        userTimeZone,
-        "'Book on' EEEE, MMM d 'at' h:mm a '('z')'",
-      );
-    } catch {
-      return '';
-    }
-  }, [parsedDate, userTimeZone]);
+    const full = new Intl.DateTimeFormat(intlLocale, {
+      timeZone,
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZoneName: 'short',
+    }).format(parsedDate);
 
-  if (!username || !eventSlug) {
-    return <div className="text-sm text-muted-foreground">No booking link available</div>;
+    return {
+      short,
+      tooltip: t('nextAvailable.tooltip', { datetime: full }),
+      // The booking form reads `d` as a calendar date in the visitor's zone.
+      dateParam: dateKeyInTimeZone(parsedDate, timeZone),
+    };
+  }, [parsedDate, timeZone, intlLocale, t]);
+
+  if (!parsedDate) {
+    return <div className="mb-6 text-sm text-muted-foreground">{t('nextAvailable.none')}</div>;
   }
 
   return (
-    <ErrorBoundary FallbackComponent={ErrorFallback}>
-      <div className="mb-6 text-sm text-muted-foreground">
-        {parsedDate && bookingLink ? (
-          <TooltipProvider>
-            <span>Next available — </span>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <a href={bookingLink} className="cursor-pointer hover:underline">
-                  {formattedTime}
-                </a>
-              </TooltipTrigger>
-              <TooltipContent>{tooltipLabel}</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        ) : (
-          'No times available'
-        )}
-      </div>
-    </ErrorBoundary>
-  );
-});
-
-function NextAvailableTimeClient(props: NextAvailableTimeClientProps) {
-  return (
-    <Suspense
-      fallback={<div className="text-sm text-muted-foreground">Loading next available time...</div>}
-    >
-      <NextAvailableTimeContent {...props} />
-    </Suspense>
+    <div className="mb-6 flex flex-wrap items-center gap-x-1 text-sm text-muted-foreground">
+      <span>{t('nextAvailable.label')} —</span>
+      {labels ? (
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Link
+                href={{
+                  pathname: '/[username]/[eventSlug]',
+                  params: { username, eventSlug },
+                  query: { d: labels.dateParam, t: parsedDate.toISOString(), s: '2' },
+                }}
+                className="hover:underline"
+              >
+                {labels.short}
+              </Link>
+            </TooltipTrigger>
+            <TooltipContent>{labels.tooltip}</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      ) : (
+        <Skeleton className="inline-block h-4 w-28" />
+      )}
+    </div>
   );
 }
 

@@ -19,13 +19,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Link } from '@/lib/i18n/navigation';
+import { getIntlLocale } from '@/lib/i18n/utils';
 import { cn } from '@/lib/utils';
 import { formatTimezoneOffset } from '@/lib/utils/formatters';
 import { startOfDay } from 'date-fns';
 import { formatInTimeZone, toZonedTime } from 'date-fns-tz';
 import { Clock, CreditCard, Globe, Info, Video } from 'lucide-react';
-import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { enUS, es, pt, ptBR } from 'react-day-picker/locale';
 import ReactMarkdown from 'react-markdown';
+
+/** date-fns locale for the calendar's month/weekday names and day labels. */
+const CALENDAR_LOCALES = { en: enUS, es, pt, 'pt-BR': ptBR } as const;
 
 interface BlockedDate {
   id: number;
@@ -58,6 +64,48 @@ interface TimeSlot {
   displayTime: string;
 }
 
+/**
+ * Formats a calendar date (a Date whose local Y/M/D is the day picked in the
+ * booking time zone, as MeetingForm stores it) without shifting it into
+ * another zone: re-anchor the Y/M/D at UTC midnight and format in UTC.
+ */
+function formatCalendarDate(date: Date, formatter: Intl.DateTimeFormat): string {
+  return formatter.format(new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())));
+}
+
+function HourFormatToggle({
+  use24Hour,
+  onChange,
+  label,
+}: {
+  use24Hour: boolean;
+  onChange: (value: boolean) => void;
+  label: string;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex rounded-full bg-muted p-1">
+      {[false, true].map((value) => (
+        <Button
+          key={String(value)}
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-pressed={use24Hour === value}
+          className={cn(
+            'rounded-full px-4 text-sm font-normal',
+            use24Hour === value
+              ? 'bg-background text-foreground shadow-sm'
+              : 'text-muted-foreground hover:bg-transparent hover:text-foreground',
+          )}
+          onClick={() => onChange(value)}
+        >
+          {value ? '24h' : '12h'}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 interface BookingLayoutProps {
   expert: ExpertInfo;
   event: EventInfo;
@@ -87,7 +135,39 @@ export function BookingLayout({
   children,
   blockedDates,
 }: BookingLayoutProps) {
-  const [use24Hour, setUse24Hour] = React.useState(false);
+  const t = useTranslations('BookingPage');
+  const locale = useLocale();
+  const intlLocale = getIntlLocale(locale);
+  const calendarLocale = CALENDAR_LOCALES[locale as keyof typeof CALENDAR_LOCALES] ?? enUS;
+  // Start on the locale's own convention (24h in pt/es, 12h in en).
+  const [use24Hour, setUse24Hour] = React.useState(
+    () =>
+      new Intl.DateTimeFormat(intlLocale, { hour: 'numeric' }).resolvedOptions().hourCycle !==
+      'h12',
+  );
+
+  // Slot times are instants: show them in the booking time zone (`timezone`),
+  // not the browser's.
+  const timeFormatter = React.useMemo(
+    () =>
+      new Intl.DateTimeFormat(intlLocale, {
+        timeZone: timezone,
+        hour: 'numeric',
+        minute: '2-digit',
+        hourCycle: use24Hour ? 'h23' : 'h12',
+      }),
+    [intlLocale, timezone, use24Hour],
+  );
+  const dayHeadingFormatter = React.useMemo(
+    () =>
+      new Intl.DateTimeFormat(intlLocale, {
+        timeZone: 'UTC',
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      }),
+    [intlLocale],
+  );
 
   // Get all available timezones
   const availableTimezones = React.useMemo(() => Intl.supportedValuesOf('timeZone'), []);
@@ -96,7 +176,7 @@ export function BookingLayout({
   const formattedTimezones = React.useMemo(() => {
     return availableTimezones.map((tz) => ({
       value: tz,
-      label: `${tz.replace('_', ' ').replace('/', ' - ')} (${formatTimezoneOffset(tz)})`,
+      label: `${tz.replaceAll('_', ' ').replace('/', ' - ')} (${formatTimezoneOffset(tz)})`,
     }));
   }, [availableTimezones]);
 
@@ -104,7 +184,7 @@ export function BookingLayout({
   const validTimesInTimezone = React.useMemo(() => {
     return validTimes.map((utcDate) => {
       const zonedDate = toZonedTime(utcDate, timezone);
-      const displayTime = formatInTimeZone(utcDate, timezone, use24Hour ? 'HH:mm' : 'h:mm a');
+      const displayTime = timeFormatter.format(utcDate);
       const localDateOnly = startOfDay(zonedDate);
 
       return {
@@ -114,7 +194,7 @@ export function BookingLayout({
         displayTime,
       };
     });
-  }, [validTimes, timezone, use24Hour]);
+  }, [validTimes, timezone, timeFormatter]);
 
   // Group time slots by date
   const timesByDate = React.useMemo(() => {
@@ -163,8 +243,16 @@ export function BookingLayout({
     [blockedDates],
   );
 
+  const calendarLabels = React.useMemo(
+    () => ({
+      labelPrevious: () => t('layout.previousMonth'),
+      labelNext: () => t('layout.nextMonth'),
+    }),
+    [t],
+  );
+
   // Format price for display
-  const formattedPrice = new Intl.NumberFormat('pt-PT', {
+  const formattedPrice = new Intl.NumberFormat(intlLocale, {
     style: 'currency',
     currency: 'EUR',
   }).format(event.price / 100);
@@ -186,7 +274,11 @@ export function BookingLayout({
         >
           <div className="flex items-center space-x-4">
             {expert.username ? (
-              <Link href={`/${expert.username}`} className="group">
+              <Link
+                href={{ pathname: '/[username]', params: { username: expert.username } }}
+                className="group"
+                aria-label={expert.name}
+              >
                 <Avatar className="h-10 w-10 transition-all duration-200 group-hover:ring-2 group-hover:ring-primary/50">
                   <AvatarImage src={expert.imageUrl} alt={expert.name} />
                   <AvatarFallback>{expert.name.charAt(0)}</AvatarFallback>
@@ -201,13 +293,13 @@ export function BookingLayout({
             <div>
               {expert.username ? (
                 <Link
-                  href={`/${expert.username}`}
+                  href={{ pathname: '/[username]', params: { username: expert.username } }}
                   className="font-medium hover:text-primary hover:underline"
                 >
                   {expert.name}
                 </Link>
               ) : (
-                <h3 className="font-medium">{expert.name}</h3>
+                <p className="font-medium">{expert.name}</p>
               )}
               {expert.location && (
                 <p className="text-sm text-muted-foreground">{expert.location}</p>
@@ -217,22 +309,28 @@ export function BookingLayout({
 
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold">{event.title}</h2>
+              {/* The page's only h1. */}
+              <h1 className="font-serif text-2xl font-normal tracking-tight text-eleva-primary">
+                {event.title}
+              </h1>
               <Dialog>
                 <DialogTrigger asChild>
                   <button
                     type="button"
                     className="flex h-6 w-6 items-center justify-center rounded-full bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    aria-label="View event description"
+                    aria-label={t('layout.viewDescription')}
                   >
-                    <Info className="h-4 w-4" />
+                    <Info className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </DialogTrigger>
                 <DialogContent className="sm:max-w-md">
                   <DialogHeader>
                     <DialogTitle>{event.title}</DialogTitle>
                     <DialogDescription>
-                      Duration: {event.duration}m | Call: {event.location}
+                      {t('layout.dialogMeta', {
+                        minutes: event.duration,
+                        location: event.location,
+                      })}
                     </DialogDescription>
                   </DialogHeader>
                   <div className="prose prose-sm mt-4 max-h-[60vh] overflow-y-auto">
@@ -245,24 +343,27 @@ export function BookingLayout({
 
           <div className="space-y-3 pt-3 text-sm text-muted-foreground">
             <div className="flex items-center">
-              <Clock className="mr-2 h-4 w-4" />
-              <span>{event.duration}m</span>
+              <Clock className="mr-2 h-4 w-4" aria-hidden="true" />
+              <span>{t('durationMinutes', { minutes: event.duration })}</span>
             </div>
             <div className="flex items-center">
-              <Video className="mr-2 h-4 w-4" />
+              <Video className="mr-2 h-4 w-4" aria-hidden="true" />
               <span>{event.location}</span>
             </div>
             {event.price > 0 && (
               <div className="flex items-center">
-                <CreditCard className="mr-2 h-4 w-4" />
+                <CreditCard className="mr-2 h-4 w-4" aria-hidden="true" />
                 <span>{formattedPrice}</span>
               </div>
             )}
             <div className="flex w-full flex-col gap-2">
               <Select value={timezone} onValueChange={(value) => onTimezoneChange?.(value)}>
-                <SelectTrigger className="h-9 w-full -translate-x-2 border-none px-2 text-sm shadow-none hover:bg-eleva-neutral-100 focus:ring-0">
-                  <Globe className="mr-2 h-4 w-4" />
-                  <SelectValue placeholder={timezone.replace('_', ' ')} />
+                <SelectTrigger
+                  aria-label={t('layout.timezone')}
+                  className="h-9 w-full -translate-x-2 border-none px-2 text-sm shadow-none hover:bg-eleva-neutral-100 focus:ring-0"
+                >
+                  <Globe className="mr-2 h-4 w-4" aria-hidden="true" />
+                  <SelectValue placeholder={timezone.replaceAll('_', ' ')} />
                 </SelectTrigger>
                 <SelectContent>
                   {formattedTimezones.map((tz) => (
@@ -296,6 +397,8 @@ export function BookingLayout({
                   }}
                   showOutsideDays={false}
                   fixedWeeks
+                  locale={calendarLocale}
+                  labels={calendarLabels}
                   className="relative w-full rounded-md p-3"
                   classNames={{
                     months: 'flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0',
@@ -334,39 +437,14 @@ export function BookingLayout({
                 <div className="mb-4 flex items-center justify-between">
                   <h2 className="text-lg font-semibold">
                     {selectedDate
-                      ? formatInTimeZone(selectedDate, timezone, 'EE, d')
-                      : 'Available Times'}
+                      ? formatCalendarDate(selectedDate, dayHeadingFormatter)
+                      : t('layout.availableTimes')}
                   </h2>
-                  <div className="flex rounded-full bg-muted p-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className={cn(
-                        'rounded-full px-4 text-sm font-normal',
-                        !use24Hour
-                          ? 'bg-background text-foreground shadow-sm'
-                          : 'text-muted-foreground hover:bg-transparent hover:text-foreground',
-                      )}
-                      onClick={() => setUse24Hour(false)}
-                    >
-                      12h
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className={cn(
-                        'rounded-full px-4 text-sm font-normal',
-                        use24Hour
-                          ? 'bg-background text-foreground shadow-sm'
-                          : 'text-muted-foreground hover:bg-transparent hover:text-foreground',
-                      )}
-                      onClick={() => setUse24Hour(true)}
-                    >
-                      24h
-                    </Button>
-                  </div>
+                  <HourFormatToggle
+                    use24Hour={use24Hour}
+                    onChange={setUse24Hour}
+                    label={t('layout.timeFormat')}
+                  />
                 </div>
 
                 <div className="grid gap-2 overflow-y-auto pr-2" data-lenis-prevent>
@@ -389,9 +467,7 @@ export function BookingLayout({
                     ))}
                   {(!selectedDate || !timesByDate[startOfDay(selectedDate).toISOString()]) && (
                     <div className="py-8 text-center text-muted-foreground">
-                      {selectedDate
-                        ? 'No available times for this date'
-                        : 'Select a date to view available times'}
+                      {selectedDate ? t('layout.noTimesForDate') : t('layout.selectDate')}
                     </div>
                   )}
                 </div>
@@ -411,6 +487,8 @@ export function BookingLayout({
                 }}
                 showOutsideDays={false}
                 fixedWeeks
+                locale={calendarLocale}
+                labels={calendarLabels}
                 className="relative w-full rounded-md p-3"
                 classNames={{
                   months: 'flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0',
@@ -451,39 +529,14 @@ export function BookingLayout({
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-lg font-semibold">
                   {selectedDate
-                    ? formatInTimeZone(selectedDate, timezone, 'EE, d')
-                    : 'Available Times'}
+                    ? formatCalendarDate(selectedDate, dayHeadingFormatter)
+                    : t('layout.availableTimes')}
                 </h2>
-                <div className="flex rounded-full bg-muted p-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className={cn(
-                      'rounded-full px-4 text-sm font-normal',
-                      !use24Hour
-                        ? 'bg-background text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:bg-transparent hover:text-foreground',
-                    )}
-                    onClick={() => setUse24Hour(false)}
-                  >
-                    12h
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className={cn(
-                      'rounded-full px-4 text-sm font-normal',
-                      use24Hour
-                        ? 'bg-background text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:bg-transparent hover:text-foreground',
-                    )}
-                    onClick={() => setUse24Hour(true)}
-                  >
-                    24h
-                  </Button>
-                </div>
+                <HourFormatToggle
+                  use24Hour={use24Hour}
+                  onChange={setUse24Hour}
+                  label={t('layout.timeFormat')}
+                />
               </div>
 
               <div
@@ -509,9 +562,7 @@ export function BookingLayout({
                   ))}
                 {(!selectedDate || !timesByDate[startOfDay(selectedDate).toISOString()]) && (
                   <div className="py-8 text-center text-muted-foreground">
-                    {selectedDate
-                      ? 'No available times for this date'
-                      : 'Select a date to view available times'}
+                    {selectedDate ? t('layout.noTimesForDate') : t('layout.selectDate')}
                   </div>
                 )}
               </div>
