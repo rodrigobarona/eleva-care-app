@@ -8,7 +8,7 @@
  *
  * @module GoogleCalendarService
  */
-import { createShortMeetLink } from '@/lib/integrations/dub/client';
+import { emailDateParts } from '@/lib/integrations/email/dates';
 import { triggerWorkflow } from '@/lib/integrations/email/trigger';
 import { getGoogleAccessToken } from '@/server/utils/tokenUtils';
 import { createClerkClient } from '@clerk/nextjs/server';
@@ -200,14 +200,6 @@ class GoogleCalendarService {
     // Generate a descriptive summary
     const eventSummary = `${guestName} + ${calendarUser.fullName}: ${eventName}`;
 
-    // Format date and time with proper timezone support
-    const formatDate = (date: Date, tz: string) => formatInTimeZone(date, tz, 'EEEE, MMMM d, yyyy');
-
-    const formatTime = (date: Date, duration: number, tz: string) => {
-      const endTime = addMinutes(date, duration);
-      return `${formatInTimeZone(date, tz, 'h:mm a')} - ${formatInTimeZone(endTime, tz, 'h:mm a')}`;
-    };
-
     // Get timezone information
     let timezone = 'UTC';
 
@@ -248,9 +240,12 @@ class GoogleCalendarService {
     console.log('Using validated timezone:', timezone);
 
     // Format for display with the validated timezone
-    const appointmentDate = formatDate(startTime, timezone);
-    const appointmentTime = formatTime(startTime, durationInMinutes, timezone);
-    const formattedDuration = `${durationInMinutes} minutes`;
+    // In the client's language and timezone (was always English).
+    const startParts = emailDateParts(startTime, timezone, locale);
+    const endParts = emailDateParts(addMinutes(startTime, durationInMinutes), timezone, locale);
+    const appointmentDate = startParts.date;
+    const appointmentTime = `${startParts.time} – ${endParts.time}`;
+    const formattedDuration = `${durationInMinutes} min`;
 
     console.log('Creating calendar event with timezone:', {
       datetime: startTime.toISOString(),
@@ -281,13 +276,7 @@ class GoogleCalendarService {
             optional: false,
           },
         ],
-        description:
-          [
-            guestPhone ? `Patient Phone: ${guestPhone}` : '',
-            guestNotes ? `Additional Details: ${guestNotes}` : '',
-          ]
-            .filter(Boolean)
-            .join('\n\n') || undefined,
+        description: calendarDescription({ guestPhone, guestNotes, locale }),
         start: {
           dateTime: startTime.toISOString(),
         },
@@ -322,53 +311,11 @@ class GoogleCalendarService {
       conferenceDataVersion: 1,
     });
 
-    // Check if a Google Meet link was created and shorten it with Dub.co
-    let meetLink = '';
-    let shortMeetLink = '';
-
-    if (calendarEvent.data.conferenceData?.conferenceId) {
-      // Extract the Google Meet link
-      meetLink = calendarEvent.data.hangoutLink || '';
-
-      if (meetLink) {
-        try {
-          // Create a shortened URL with tracking parameters
-          shortMeetLink = await createShortMeetLink({
-            url: meetLink,
-            expertName: calendarUser.fullName || undefined,
-            expertUsername: calendarUser.username || undefined,
-          });
-
-          console.log('Generated short meet link:', shortMeetLink);
-
-          // Update the calendar event description to include the shortened link
-          if (shortMeetLink && shortMeetLink !== meetLink) {
-            const descriptionParts = [
-              `Join the meeting: ${shortMeetLink}`,
-              guestPhone ? `Patient Phone: ${guestPhone}` : '',
-              guestNotes ? `Additional Details: ${guestNotes}` : '',
-            ].filter(Boolean);
-            const updatedDescription = descriptionParts.join('\n\n');
-
-            // Update the calendar event with the new description
-            await calendar('v3').events.patch({
-              calendarId: 'primary',
-              eventId: calendarEvent.data.id || '',
-              auth: oAuthClient,
-              requestBody: {
-                description: updatedDescription,
-              },
-            });
-
-            // Update the local event data
-            calendarEvent.data.description = updatedDescription;
-          }
-        } catch (error) {
-          console.error('Error processing Meet link:', error);
-          // Continue with the original Meet link if shortening fails
-        }
-      }
-    }
+    // One link everywhere (invite, emails, success page): the Google Meet link
+    // itself. No short link on another domain, which looked like a second meeting.
+    const meetLink = calendarEvent.data.conferenceData?.conferenceId
+      ? calendarEvent.data.hangoutLink || ''
+      : '';
 
     try {
       const calendarEventId = calendarEvent?.data?.id || 'unknown';
@@ -403,7 +350,7 @@ class GoogleCalendarService {
           timezone,
           appointmentDuration: formattedDuration,
           serviceName: eventName,
-          meetingUrl: shortMeetLink || meetLink || undefined,
+          meetingUrl: meetLink || undefined,
           notes: guestNotes || undefined,
           locale,
           userSegment: 'patient',
@@ -428,11 +375,9 @@ class GoogleCalendarService {
       // Don't fail the whole operation if just the notification fails
     }
 
-    // Add the original and shortened Meet links to the returned data
     return {
       ...calendarEvent.data,
       meetLink,
-      shortMeetLink,
     };
   }
 
@@ -533,4 +478,39 @@ export async function getGoogleCalendarClient(userId: string) {
     console.error('[getGoogleCalendarClient] Error:', error);
     throw error;
   }
+}
+
+const CALENDAR_LABELS = {
+  en: { bookedVia: 'Booked on Eleva Care', phone: 'Phone', notes: 'Notes from the client' },
+  es: { bookedVia: 'Reservado en Eleva Care', phone: 'Teléfono', notes: 'Notas del cliente' },
+  pt: { bookedVia: 'Marcado na Eleva Care', phone: 'Telemóvel', notes: 'Notas do cliente' },
+  br: { bookedVia: 'Agendado na Eleva Care', phone: 'Telefone', notes: 'Notas do cliente' },
+} as const;
+
+/** The invite description both the expert and the client see, in the client's language. */
+function calendarDescription({
+  guestPhone,
+  guestNotes,
+  locale,
+}: {
+  guestPhone?: string | null;
+  guestNotes?: string | null;
+  locale?: string;
+}): string {
+  const value = (locale ?? 'en').toLowerCase();
+  const labels =
+    value === 'br' || value === 'pt-br'
+      ? CALENDAR_LABELS.br
+      : value.startsWith('pt')
+        ? CALENDAR_LABELS.pt
+        : value.startsWith('es')
+          ? CALENDAR_LABELS.es
+          : CALENDAR_LABELS.en;
+  return [
+    labels.bookedVia,
+    guestPhone ? `${labels.phone}: ${guestPhone}` : '',
+    guestNotes ? `${labels.notes}:\n${guestNotes}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
