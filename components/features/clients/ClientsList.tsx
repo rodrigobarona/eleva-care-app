@@ -1,8 +1,7 @@
 'use client';
 
-import { Badge } from '@/components/ui/badge';
+import { EmptyState, Panel, StatusBadge } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import {
   InputGroup,
   InputGroupAddon,
@@ -18,14 +17,15 @@ import {
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { CalendarClock, ChevronRight, PlusCircle, Search, Users, X } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import React from 'react';
 
 import {
+  CLIENT_SORTS,
   type ClientFilter,
   type ClientRow,
   type ClientSort,
-  SORT_LABELS,
 } from './client-list-state';
 
 function sortRows(rows: ClientRow[], sort: ClientSort) {
@@ -72,6 +72,8 @@ function useUrlState(query: string, filter: ClientFilter, sort: ClientSort) {
   }, [query, filter, sort]);
 }
 
+const COLUMNS = 'grid-cols-[minmax(0,2.4fr)_minmax(0,1.5fr)_minmax(0,1fr)_4.5rem_7rem_1rem] gap-4';
+
 export function ClientsList({
   rows,
   initialQuery = '',
@@ -83,6 +85,7 @@ export function ClientsList({
   initialFilter?: ClientFilter;
   initialSort?: ClientSort;
 }) {
+  const t = useTranslations('app.clients');
   const [query, setQuery] = React.useState(initialQuery);
   const [filter, setFilter] = React.useState<ClientFilter>(initialFilter);
   const [sort, setSort] = React.useState<ClientSort>(initialSort);
@@ -111,11 +114,11 @@ export function ClientsList({
 
   if (rows.length === 0) return <NoClients />;
 
-  const filters: Array<{ value: ClientFilter; label: string }> = [
-    { value: 'all', label: 'All' },
-    { value: 'upcoming', label: 'Coming up' },
+  const filters: ClientFilter[] = [
+    'all',
+    'upcoming',
     // Only when some client has pack sessions to use.
-    ...(counts.packs > 0 ? [{ value: 'packs' as const, label: 'Pack sessions left' }] : []),
+    ...(counts.packs > 0 ? (['packs'] as const) : []),
   ];
 
   return (
@@ -123,12 +126,12 @@ export function ClientsList({
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <InputGroup className="lg:max-w-sm">
           <InputGroupAddon>
-            <Search className="h-4 w-4" />
+            <Search className="size-4" aria-hidden />
           </InputGroupAddon>
           <InputGroupInput
             type="search"
-            aria-label="Search clients"
-            placeholder="Search name, email or phone"
+            aria-label={t('search.label')}
+            placeholder={t('search.placeholder')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -136,49 +139,56 @@ export function ClientsList({
             <InputGroupAddon align="inline-end">
               <InputGroupButton
                 size="icon-xs"
-                aria-label="Clear search"
+                aria-label={t('search.clear')}
                 onClick={() => setQuery('')}
               >
-                <X className="h-4 w-4" />
+                <X className="size-4" aria-hidden />
               </InputGroupButton>
             </InputGroupAddon>
           )}
         </InputGroup>
 
         <div className="flex flex-wrap items-center justify-between gap-3 lg:flex-1">
-          <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
-            {filters.map((option) => (
-              <Button
-                key={option.value}
-                type="button"
-                size="sm"
-                variant={filter === option.value ? 'default' : 'outline'}
-                aria-pressed={filter === option.value}
-                className="h-8 rounded-full"
-                onClick={() => setFilter(option.value)}
-              >
-                {option.label}
-                <span
+          <div role="group" aria-label={t('filters.label')} className="flex flex-wrap gap-1.5">
+            {filters.map((option) => {
+              const active = filter === option;
+              return (
+                <Button
+                  key={option}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  aria-pressed={active}
                   className={cn(
-                    'ml-1.5 tabular-nums',
-                    filter === option.value ? 'opacity-80' : 'text-muted-foreground',
+                    'h-8 rounded-full border-eleva-neutral-200',
+                    active &&
+                      'border-eleva-primary bg-eleva-primary text-white hover:bg-eleva-primary/90 hover:text-white',
                   )}
+                  onClick={() => setFilter(option)}
                 >
-                  {counts[option.value]}
-                </span>
-              </Button>
-            ))}
+                  {t(`filters.${option}`)}
+                  <span
+                    className={cn(
+                      'tabular-nums',
+                      active ? 'text-white/80' : 'text-eleva-neutral-900/50',
+                    )}
+                  >
+                    {counts[option]}
+                  </span>
+                </Button>
+              );
+            })}
           </div>
 
           <Select value={sort} onValueChange={(value) => setSort(value as ClientSort)}>
-            <SelectTrigger className="h-8 w-auto gap-2" aria-label="Sort clients">
-              <span className="text-muted-foreground">Sort:</span>
+            <SelectTrigger className="h-8 w-auto gap-2" aria-label={t('sort.ariaLabel')}>
+              <span className="text-eleva-neutral-900/60">{t('sort.label')}</span>
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">
-              {(Object.keys(SORT_LABELS) as ClientSort[]).map((value) => (
+              {CLIENT_SORTS.map((value) => (
                 <SelectItem key={value} value={value}>
-                  {SORT_LABELS[value]}
+                  {t(`sort.${value}`)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -187,55 +197,63 @@ export function ClientsList({
       </div>
 
       {visible.length === 0 ? (
-        <div className="flex flex-col items-center rounded-lg border border-dashed px-6 py-12 text-center">
-          <Search className="mb-3 h-6 w-6 text-muted-foreground" />
-          <p className="font-medium">No matching clients</p>
-          <p className="mb-4 mt-1 text-sm text-muted-foreground">
-            Try another name, email or phone number, or show all clients.
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setQuery('');
-              setFilter('all');
-            }}
-          >
-            Clear search and filters
-          </Button>
-        </div>
+        <EmptyState
+          icon={Search}
+          title={t('noMatch.title')}
+          description={t('noMatch.description')}
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setQuery('');
+                setFilter('all');
+              }}
+            >
+              {t('noMatch.clear')}
+            </Button>
+          }
+        />
       ) : (
-        <Card className="overflow-hidden">
+        <Panel variant="list" className="overflow-hidden">
           <div
             aria-hidden="true"
-            className="hidden grid-cols-[minmax(0,2.4fr)_minmax(0,1.5fr)_minmax(0,1fr)_4.5rem_7rem_1rem] gap-4 border-b bg-muted/40 px-4 py-2.5 text-xs font-medium text-muted-foreground md:grid"
+            className={cn(
+              'hidden bg-eleva-neutral-100 px-4 py-2.5 text-xs font-medium text-eleva-neutral-900/60 md:grid',
+              COLUMNS,
+            )}
           >
-            <span>Client</span>
-            <span>Next session</span>
-            <span>Last session</span>
-            <span className="text-right">Sessions</span>
-            <span className="text-right">Client paid</span>
+            <span>{t('columns.client')}</span>
+            <span>{t('columns.next')}</span>
+            <span>{t('columns.last')}</span>
+            <span className="text-right">{t('columns.sessions')}</span>
+            <span className="text-right">{t('columns.clientPaid')}</span>
             <span />
           </div>
-          <ul className="divide-y">
+          <ul className="divide-y divide-eleva-neutral-200">
             {visible.map((row) => (
               <li key={row.id}>
                 <ClientRowLink row={row} />
               </li>
             ))}
           </ul>
-        </Card>
+        </Panel>
       )}
 
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs text-eleva-neutral-900/60">
         {visible.length === rows.length
-          ? `${rows.length} ${rows.length === 1 ? 'client' : 'clients'}`
-          : `Showing ${visible.length} of ${rows.length} clients`}
-        . &ldquo;Client paid&rdquo; counts paid sessions and pack sales, as on your{' '}
-        <Link href="/dashboard/earnings" className="underline underline-offset-4">
-          Earnings
-        </Link>{' '}
-        page.
+          ? t('footer.count', { count: rows.length })
+          : t('footer.showing', { shown: visible.length, total: rows.length })}{' '}
+        {t.rich('footer.clientPaid', {
+          link: (chunks) => (
+            <Link
+              href="/dashboard/earnings"
+              className="underline underline-offset-4 hover:text-eleva-primary"
+            >
+              {chunks}
+            </Link>
+          ),
+        })}
       </p>
     </div>
   );
@@ -245,7 +263,7 @@ function ClientAvatar({ initials }: { initials: string }) {
   return (
     <span
       aria-hidden="true"
-      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-eleva-primary/10 text-sm font-semibold text-eleva-primary"
+      className="flex size-10 shrink-0 items-center justify-center rounded-full bg-eleva-primary/10 text-sm font-semibold text-eleva-primary"
     >
       {initials}
     </span>
@@ -253,52 +271,56 @@ function ClientAvatar({ initials }: { initials: string }) {
 }
 
 function PackBadge({ left }: { left: number }) {
+  const t = useTranslations('app.clients');
   if (left <= 0) return null;
-  return (
-    <Badge variant="outline" className="shrink-0 bg-violet-50 font-normal text-violet-700">
-      {left} pack {left === 1 ? 'session' : 'sessions'} left
-    </Badge>
-  );
+  return <StatusBadge tone="info">{t('packSessionsLeft', { count: left })}</StatusBadge>;
 }
 
 function ClientRowLink({ row }: { row: ClientRow }) {
-  const sessionsLabel = `${row.sessionsCount} ${row.sessionsCount === 1 ? 'session' : 'sessions'}`;
+  const t = useTranslations('app.clients');
 
   return (
     <Link
       href={`/appointments/patients/${row.id}`}
-      className="group block px-4 py-3 outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="group block px-4 py-3 outline-none transition-colors hover:bg-eleva-neutral-50 focus-visible:bg-eleva-neutral-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-eleva-primary/40"
     >
       {/* Desktop: one row per client, aligned under the column heads. */}
-      <div className="hidden grid-cols-[minmax(0,2.4fr)_minmax(0,1.5fr)_minmax(0,1fr)_4.5rem_7rem_1rem] items-center gap-4 md:grid">
+      <div className={cn('hidden items-center md:grid', COLUMNS)}>
         <div className="flex min-w-0 items-center gap-3">
           <ClientAvatar initials={row.initials} />
           <div className="min-w-0">
             <div className="flex min-w-0 items-center gap-2">
-              <p className="truncate font-medium">{row.name}</p>
+              <p className="truncate font-medium text-eleva-neutral-900">{row.name}</p>
               <PackBadge left={row.packSessionsLeft} />
             </div>
             {row.email !== row.name && (
-              <p className="truncate text-sm text-muted-foreground">{row.email}</p>
+              <p className="truncate text-sm text-eleva-neutral-900/60">{row.email}</p>
             )}
           </div>
         </div>
         <div className="min-w-0 text-sm">
           {row.next ? (
             <>
-              <p className="truncate font-medium">{row.next.label}</p>
+              <p className="truncate font-medium text-eleva-neutral-900">{row.next.label}</p>
               {row.next.relative && (
                 <p className="text-xs text-eleva-primary">{row.next.relative}</p>
               )}
             </>
           ) : (
-            <span className="text-muted-foreground">None booked</span>
+            <span className="text-eleva-neutral-900/60">{t('noneBooked')}</span>
           )}
         </div>
-        <p className="truncate text-sm text-muted-foreground">{row.lastLabel ?? '—'}</p>
-        <p className="text-right text-sm tabular-nums">{row.sessionsCount}</p>
-        <p className="text-right text-sm font-medium tabular-nums">{row.clientPaidLabel}</p>
-        <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+        <p className="truncate text-sm text-eleva-neutral-900/60">{row.lastLabel ?? '—'}</p>
+        <p className="text-right text-sm tabular-nums text-eleva-neutral-900">
+          {row.sessionsCount}
+        </p>
+        <p className="text-right text-sm font-medium tabular-nums text-eleva-neutral-900">
+          {row.clientPaidLabel}
+        </p>
+        <ChevronRight
+          className="size-4 text-eleva-neutral-900/40 transition-transform group-hover:translate-x-0.5"
+          aria-hidden
+        />
       </div>
 
       {/* Mobile: a compact card. */}
@@ -306,16 +328,20 @@ function ClientRowLink({ row }: { row: ClientRow }) {
         <ClientAvatar initials={row.initials} />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-3">
-            <p className="truncate font-medium">{row.name}</p>
-            <p className="shrink-0 text-sm font-medium tabular-nums">{row.clientPaidLabel}</p>
+            <p className="truncate font-medium text-eleva-neutral-900">{row.name}</p>
+            <p className="shrink-0 text-sm font-medium tabular-nums text-eleva-neutral-900">
+              {row.clientPaidLabel}
+            </p>
           </div>
           {row.email !== row.name && (
-            <p className="truncate text-sm text-muted-foreground">{row.email}</p>
+            <p className="truncate text-sm text-eleva-neutral-900/60">{row.email}</p>
           )}
           <p className="mt-1.5 text-sm">
             {row.next ? (
               <>
-                <span className="font-medium">Next: {row.next.label}</span>
+                <span className="font-medium text-eleva-neutral-900">
+                  {t('nextLabel', { date: row.next.label })}
+                </span>
                 {row.next.relative && (
                   <span className="whitespace-nowrap text-eleva-primary">
                     {' '}
@@ -324,47 +350,45 @@ function ClientRowLink({ row }: { row: ClientRow }) {
                 )}
               </>
             ) : (
-              <span className="text-muted-foreground">
-                {row.lastLabel ? `Last: ${row.lastLabel}` : 'No sessions yet'}
+              <span className="text-eleva-neutral-900/60">
+                {row.lastLabel ? t('lastLabel', { date: row.lastLabel }) : t('noSessionsYet')}
               </span>
             )}
           </p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span>{sessionsLabel}</span>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-eleva-neutral-900/60">
+            <span>{t('sessionsCount', { count: row.sessionsCount })}</span>
             <PackBadge left={row.packSessionsLeft} />
           </div>
         </div>
-        <ChevronRight className="mt-3 h-4 w-4 shrink-0 text-muted-foreground" />
+        <ChevronRight className="mt-3 size-4 shrink-0 text-eleva-neutral-900/40" aria-hidden />
       </div>
     </Link>
   );
 }
 
 function NoClients() {
+  const t = useTranslations('app.clients.empty');
   return (
-    <div className="flex flex-col items-center rounded-lg border border-dashed px-6 py-14 text-center">
-      <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-eleva-primary/10">
-        <Users className="h-8 w-8 text-eleva-primary" />
-      </span>
-      <h2 className="text-lg font-medium">No clients yet</h2>
-      <p className="mb-6 mt-1 max-w-sm text-sm text-muted-foreground">
-        When someone books a session or buys a pack, they appear here. Share an event to start
-        getting bookings.
-      </p>
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <Button asChild>
-          <Link href="/booking/events/new">
-            <PlusCircle className="mr-2 h-4 w-4" />
-            Create an event
-          </Link>
-        </Button>
-        <Button variant="outline" asChild>
-          <Link href="/booking/schedule">
-            <CalendarClock className="mr-2 h-4 w-4" />
-            Set up your schedule
-          </Link>
-        </Button>
-      </div>
-    </div>
+    <EmptyState
+      icon={Users}
+      title={t('title')}
+      description={t('description')}
+      action={
+        <>
+          <Button asChild>
+            <Link href="/booking/events/new">
+              <PlusCircle aria-hidden />
+              {t('createEvent')}
+            </Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link href="/booking/schedule">
+              <CalendarClock aria-hidden />
+              {t('setUpSchedule')}
+            </Link>
+          </Button>
+        </>
+      }
+    />
   );
 }

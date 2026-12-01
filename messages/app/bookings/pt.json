@@ -1,1 +1,86 @@
-{}
+{
+  "title": "Marcações",
+  "description": "As sessões que os clientes marcaram consigo e os horários reservados enquanto um cliente termina um pagamento por Multibanco.",
+  "tabsLabel": "Marcações",
+  "tabs": {
+    "today": "Hoje",
+    "upcoming": "Próximas",
+    "past": "Anteriores",
+    "all": "Todas"
+  },
+  "empty": {
+    "today": {
+      "title": "Nada marcado para hoje",
+      "description": "As sessões marcadas para hoje aparecem aqui."
+    },
+    "upcoming": {
+      "title": "Sem marcações próximas",
+      "description": "Quando um cliente marcar uma sessão, ela aparece aqui."
+    },
+    "past": {
+      "title": "Sem marcações anteriores",
+      "description": "As sessões que já teve aparecem aqui."
+    },
+    "all": {
+      "title": "Ainda não tem marcações",
+      "description": "Partilhe um evento para que os clientes possam marcar uma sessão consigo.",
+      "action": "Ir para eventos"
+    }
+  },
+  "showing": "A mostrar {shown} de {total}",
+  "timezone": "As horas estão em {timezone}, o fuso horário da sua agenda.",
+  "showMore": "Mostrar mais",
+  "card": {
+    "awaitingMultibanco": "À espera de pagamento Multibanco",
+    "payment": {
+      "paid": "Paga",
+      "awaiting_payment": "À espera de pagamento",
+      "refunded": "Reembolsada",
+      "failed": "Pagamento falhou",
+      "free": "Gratuita"
+    },
+    "clientNote": "Nota do cliente:",
+    "join": "Entrar na reunião",
+    "expiresIn": "{hours, plural, =0 {Expira em menos de uma hora} one {Expira em # hora} other {Expira em # horas}}",
+    "heldUntil": "O cliente iniciou um pagamento por Multibanco mas ainda não o concluiu. O horário fica reservado até {date} e depois volta a ficar livre."
+  },
+  "notes": {
+    "open": "Notas",
+    "title": "Notas da sessão · {name}",
+    "subtitle": "{date} · {email} · Privadas, só para si",
+    "opening": "A abrir as suas notas…",
+    "loadError": "Não foi possível carregar as suas notas. Verifique a ligação e tente novamente.",
+    "confirmClose": "As suas últimas alterações ainda não foram guardadas. Fechar mesmo assim e perdê-las?",
+    "placeholder": "Escreva as suas notas sobre esta sessão…",
+    "conflict": "Estas notas foram alteradas noutra janela ou dispositivo ({date}). As suas últimas alterações não estão guardadas.",
+    "keepMine": "Manter a minha versão",
+    "useTheirs": "Usar a outra versão",
+    "status": {
+      "saving": "A guardar…",
+      "editing": "A editar…",
+      "error": "Não guardado, nova tentativa em {seconds} s",
+      "retryNow": "Tentar agora",
+      "conflict": "Alteradas noutro local",
+      "saved": "Guardado",
+      "savedAt": "Guardado {time}"
+    },
+    "toolbar": {
+      "label": "Formatação",
+      "bold": "Negrito (Cmd+B)",
+      "italic": "Itálico (Cmd+I)",
+      "underline": "Sublinhado (Cmd+U)",
+      "highlight": "Realçar",
+      "heading": "Título",
+      "subheading": "Subtítulo",
+      "bulletList": "Lista com marcas",
+      "numberedList": "Lista numerada",
+      "checklist": "Lista de tarefas",
+      "addLink": "Adicionar ligação",
+      "removeLink": "Remover ligação",
+      "linkPrompt": "Endereço da ligação (URL)",
+      "table": "Inserir tabela",
+      "undo": "Anular (Cmd+Z)",
+      "redo": "Refazer (Cmd+Shift+Z)"
+    }
+  }
+}

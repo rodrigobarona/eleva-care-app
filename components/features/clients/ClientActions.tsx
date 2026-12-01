@@ -4,6 +4,7 @@ import { PrivateBookingLinkDialog } from '@/components/features/booking/PrivateB
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Copy, CopyCheck, Mail, Phone, Send } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import React from 'react';
 import { toast } from 'sonner';
 
@@ -22,6 +23,7 @@ export function ClientActions({
   phone: string | null;
   booking: ClientBookingLink | null;
 }) {
+  const t = useTranslations('app.clients.actions');
   const [copied, setCopied] = React.useState(false);
 
   const copyEmail = () => {
@@ -29,10 +31,10 @@ export function ClientActions({
       .writeText(email)
       .then(() => {
         setCopied(true);
-        toast.success('Email copied');
+        toast.success(t('emailCopied'));
         setTimeout(() => setCopied(false), 2000);
       })
-      .catch(() => toast.error('Could not copy the email'));
+      .catch(() => toast.error(t('copyFailed')));
   };
 
   return (
@@ -40,25 +42,25 @@ export function ClientActions({
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" asChild>
           <a href={`mailto:${email}`}>
-            <Mail className="mr-2 h-4 w-4" />
-            Email
+            <Mail aria-hidden />
+            {t('email')}
           </a>
         </Button>
         {phone && (
           <Button variant="outline" size="sm" asChild>
             <a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>
-              <Phone className="mr-2 h-4 w-4" />
-              Call
+              <Phone aria-hidden />
+              {t('call')}
             </a>
           </Button>
         )}
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="outline" size="sm" aria-label="Copy email" onClick={copyEmail}>
-              {copied ? <CopyCheck className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            <Button variant="outline" size="sm" aria-label={t('copyEmail')} onClick={copyEmail}>
+              {copied ? <CopyCheck aria-hidden /> : <Copy aria-hidden />}
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Copy email</TooltipContent>
+          <TooltipContent>{t('copyEmail')}</TooltipContent>
         </Tooltip>
         {booking && booking.events.length > 0 && (
           <PrivateBookingLinkDialog
@@ -67,8 +69,8 @@ export function ClientActions({
             defaultGuestEmail={email}
             trigger={
               <Button size="sm">
-                <Send className="mr-2 h-4 w-4" />
-                Send booking link
+                <Send aria-hidden />
+                {t('sendBookingLink')}
               </Button>
             }
           />

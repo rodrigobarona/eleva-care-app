@@ -1,1 +1,125 @@
-{}
+{
+  "title": "Clients",
+  "description": "Everyone who books a session or buys a pack with you.",
+  "summary": "{count, plural, one {# client} other {# clients}} · {upcoming} with a session coming up",
+  "search": {
+    "label": "Search clients",
+    "placeholder": "Search name, email or phone",
+    "clear": "Clear search"
+  },
+  "filters": {
+    "label": "Show",
+    "all": "All",
+    "upcoming": "Coming up",
+    "packs": "Pack sessions left"
+  },
+  "sort": {
+    "ariaLabel": "Sort clients",
+    "label": "Sort:",
+    "next": "Next session",
+    "recent": "Recent activity",
+    "name": "Name (A–Z)",
+    "paid": "Client paid"
+  },
+  "noMatch": {
+    "title": "No matching clients",
+    "description": "Try another name, email or phone number, or show all clients.",
+    "clear": "Clear search and filters"
+  },
+  "columns": {
+    "client": "Client",
+    "next": "Next session",
+    "last": "Last session",
+    "sessions": "Sessions",
+    "clientPaid": "Client paid"
+  },
+  "footer": {
+    "count": "{count, plural, one {# client.} other {# clients.}}",
+    "showing": "Showing {shown} of {total} clients.",
+    "clientPaid": "“Client paid” counts paid sessions and pack sales, as on your <link>Earnings</link> page."
+  },
+  "packSessionsLeft": "{count, plural, one {# pack session left} other {# pack sessions left}}",
+  "noneBooked": "None booked",
+  "nextLabel": "Next: {date}",
+  "lastLabel": "Last: {date}",
+  "noSessionsYet": "No sessions yet",
+  "sessionsCount": "{count, plural, one {# session} other {# sessions}}",
+  "empty": {
+    "title": "No clients yet",
+    "description": "When someone books a session or buys a pack, they appear here. Share an event to start getting bookings.",
+    "createEvent": "Create an event",
+    "setUpSchedule": "Set up your schedule"
+  },
+  "actions": {
+    "email": "Email",
+    "call": "Call",
+    "copyEmail": "Copy email",
+    "emailCopied": "Email copied",
+    "copyFailed": "Couldn't copy the email",
+    "sendBookingLink": "Send booking link"
+  },
+  "detail": {
+    "back": "All clients",
+    "clientSince": "Client since {date}",
+    "next": "Next",
+    "clientNote": "Client's note:",
+    "join": "Join meeting",
+    "stats": {
+      "sessions": "Sessions",
+      "comingUp": "{count, plural, =0 {None coming up} other {# coming up}}",
+      "clientPaid": "Client paid",
+      "clientPaidHint": "Sessions and packs",
+      "youEarned": "You earned",
+      "inBank": "{amount} in your bank · <link>Earnings</link>",
+      "packSessionsLeft": "Pack sessions left",
+      "activePacks": "{count, plural, =0 {No active pack} one {From # active pack} other {From # active packs}}"
+    },
+    "sessions": {
+      "title": "Sessions",
+      "description": "Open a session's notes to read or write your record of it.",
+      "comingUp": "Coming up",
+      "past": "Past",
+      "noneComingUp": "No sessions coming up.",
+      "nonePast": "No past sessions yet."
+    },
+    "packsSection": {
+      "title": "Packs",
+      "description": "Sessions bought in advance; each booking uses one."
+    }
+  },
+  "packs": {
+    "bought": "Bought {date}",
+    "expires": "Expires {date}",
+    "expired": "Expired {date}",
+    "used": "{used} of {total} used",
+    "left": "{count} left",
+    "status": {
+      "active": "Active",
+      "used_up": "Used up",
+      "expired": "Expired",
+      "cancelled": "Cancelled"
+    }
+  },
+  "payment": {
+    "paid": "Paid",
+    "awaiting_payment": "Awaiting payment",
+    "refunded": "Refunded",
+    "failed": "Payment failed",
+    "free": "Free"
+  },
+  "earningsStatus": {
+    "awaiting_payment": "Waiting for payment",
+    "scheduled": "Waiting for the session",
+    "available": "Ready for payout",
+    "on_the_way": "On the way",
+    "paid_out": "In your bank",
+    "refunded": "Refunded",
+    "issue": "Needs attention",
+    "sale": "Pack sale"
+  },
+  "amounts": {
+    "toPay": "{amount} to pay",
+    "clientPaid": "Client paid {amount}",
+    "youEarn": "You earn {amount}"
+  }
+}

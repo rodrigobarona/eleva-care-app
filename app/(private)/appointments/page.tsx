@@ -1,233 +1,158 @@
-'use client';
-
-import { AppointmentCard } from '@/components/features/appointments/AppointmentCard';
+import { AppointmentCard, type BookingCardView } from '@/components/features/appointments';
+import { createClientFormatter } from '@/components/features/clients/client-format';
+import { EmptyState, PageContainer, PageHeader, PageTabs, Panel } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { generateCustomerId } from '@/lib/utils/customerUtils';
-import { useUser } from '@clerk/nextjs';
-import { Calendar } from 'lucide-react';
-import React from 'react';
+import { getPrivateLocale } from '@/lib/i18n/private-locale';
+import {
+  BOOKING_VIEWS,
+  type BookingItem,
+  BOOKINGS_PAGE_SIZE,
+  type BookingsView,
+  getBookings,
+  parseBookingsLimit,
+  parseBookingsView,
+} from '@/server/bookings';
+import { auth } from '@clerk/nextjs/server';
+import { CalendarDays } from 'lucide-react';
+import { getTranslations } from 'next-intl/server';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
-interface Appointment {
-  id: string;
-  type: 'appointment';
-  guestName: string;
-  guestEmail: string;
-  startTime: Date;
-  endTime: Date;
-  timezone: string;
-  meetingUrl?: string;
-  guestNotes?: string;
-  stripePaymentStatus: string;
-  stripeTransferStatus?: string;
-}
+export const dynamic = 'force-dynamic';
 
-interface Reservation {
-  id: string;
-  type: 'reservation';
-  guestName: string;
-  guestEmail: string;
-  startTime: Date;
-  endTime: Date;
-  timezone: string;
-  expiresAt: Date;
-  stripeSessionId?: string;
-  stripePaymentIntentId?: string;
-  eventId: string;
-}
+const firstValue = (value: string | string[] | undefined) =>
+  Array.isArray(value) ? value[0] : value;
 
-type AppointmentOrReservation = Appointment | Reservation;
-
-type AppointmentWithCustomerId = AppointmentOrReservation & {
-  customerId: string;
+const viewHref = (view: BookingsView, limit?: number) => {
+  const params = new URLSearchParams();
+  if (view !== 'today') params.set('view', view);
+  if (limit && limit > BOOKINGS_PAGE_SIZE) params.set('limit', String(limit));
+  const search = params.toString();
+  return `/appointments${search ? `?${search}` : ''}`;
 };
 
-interface AppointmentsResponse {
-  expertTimezone: string; // Expert's configured timezone from their schedule
-  appointments: Array<
-    Omit<Appointment, 'startTime' | 'endTime'> & {
-      startTime: string;
-      endTime: string;
-    }
-  >;
-  reservations: Array<
-    Omit<Reservation, 'startTime' | 'endTime' | 'expiresAt'> & {
-      startTime: string;
-      endTime: string;
-      expiresAt: string;
-    }
-  >;
-}
+export default async function BookingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const { userId } = await auth();
+  if (!userId) {
+    redirect(`${process.env.NEXT_PUBLIC_CLERK_UNAUTHORIZED_URL}`);
+  }
 
-const EmptyState = ({ message }: { message: string }) => (
-  <div className="flex flex-col items-center justify-center rounded-lg bg-gray-50 p-8 text-center">
-    <Calendar className="mb-4 h-12 w-12 text-gray-400" />
-    <h3 className="mb-1 text-lg font-medium text-gray-900">No appointments</h3>
-    <p className="text-gray-500">{message}</p>
-  </div>
-);
+  const params = await searchParams;
+  const view = parseBookingsView(firstValue(params.view));
+  const limit = parseBookingsLimit(firstValue(params.limit));
+  const now = new Date();
 
-export default function AppointmentsPage() {
-  const { user, isLoaded } = useUser();
-  const [appointments, setAppointments] = React.useState<AppointmentOrReservation[]>([]);
-  const [expertTimezone, setExpertTimezone] = React.useState<string>('UTC');
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
+  const [locale, bookings] = await Promise.all([
+    getPrivateLocale(),
+    getBookings({ clerkUserId: userId, view, limit, now }),
+  ]);
+  const t = await getTranslations({ locale, namespace: 'app.bookings' });
+  const format = createClientFormatter({ locale, timeZone: bookings.timezone, now });
 
-  const loadAppointments = React.useCallback(async () => {
-    if (!user) return;
-
-    try {
-      const response = await fetch('/api/appointments');
-      const data = await response.json();
-
-      if (data.error) {
-        setError(data.error);
-        return;
-      }
-
-      // Store the expert's timezone from the API response
-      if (data.expertTimezone) {
-        setExpertTimezone(data.expertTimezone);
-      }
-
-      // Combine appointments and reservations, converting dates
-      const allAppointments: AppointmentOrReservation[] = [
-        ...data.appointments.map((apt: AppointmentsResponse['appointments'][0]) => ({
-          ...apt,
-          startTime: new Date(apt.startTime),
-          endTime: new Date(apt.endTime),
-        })),
-        ...data.reservations.map((res: AppointmentsResponse['reservations'][0]) => ({
-          ...res,
-          startTime: new Date(res.startTime),
-          endTime: new Date(res.endTime),
-          expiresAt: new Date(res.expiresAt),
-        })),
-      ];
-
-      console.log(
-        `[Appointments Page] Loaded ${data.appointments.length} appointments and ${data.reservations.length} reservations (Expert timezone: ${data.expertTimezone})`,
-      );
-      setAppointments(allAppointments);
-    } catch (error) {
-      setError('Failed to load appointments');
-      console.error('Error loading appointments:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [user]);
-
-  React.useEffect(() => {
-    if (isLoaded && user) {
-      loadAppointments();
-    }
-  }, [isLoaded, user, loadAppointments]);
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  // Memoize appointments with customer IDs to prevent regeneration
-  const appointmentsWithCustomerIds = React.useMemo(() => {
-    if (!user?.id) return [] as AppointmentWithCustomerId[];
-
-    return appointments.map(
-      (item): AppointmentWithCustomerId => ({
-        ...item,
-        customerId: generateCustomerId(user.id, item.guestEmail),
-      }),
-    );
-  }, [appointments, user?.id]);
-
-  const renderAppointmentsMemoized = (filter: 'today' | 'future' | 'past' | 'all') => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const filtered = appointmentsWithCustomerIds.filter((appointment) => {
-      const appointmentDate = new Date(appointment.startTime);
-      appointmentDate.setHours(0, 0, 0, 0);
-
-      switch (filter) {
-        case 'today':
-          return appointmentDate.getTime() === today.getTime();
-        case 'future':
-          return appointmentDate > today;
-        case 'past':
-          return appointmentDate < today;
-        default:
-          return true;
-      }
-    });
-
-    // Sort based on the filter type
-    const sorted = filtered.sort((a, b) => {
-      const dateA = new Date(a.startTime);
-      const dateB = new Date(b.startTime);
-
-      if (filter === 'future' || filter === 'today') {
-        // For upcoming events: nearest date first
-        return dateA.getTime() - dateB.getTime();
-      }
-      // For past events: most recent first
-      return dateB.getTime() - dateA.getTime();
-    });
-
-    if (sorted.length === 0) {
-      const messages = {
-        today: 'You have no appointments or reservations scheduled for today.',
-        future: 'You have no upcoming appointments or reservations scheduled.',
-        past: 'You have no past appointments.',
-        all: 'You have no appointments or reservations yet.',
+  const toView = (item: BookingItem): BookingCardView => {
+    const base = {
+      id: item.id,
+      startTime: item.startTime,
+      clientHref: `/appointments/patients/${item.clientId}`,
+      guestEmail: item.guestEmail,
+      serviceName: item.serviceName,
+      dateBlock: format.dateBlock(item.startTime),
+      dateLabel: format.longDay(item.startTime),
+      timeRange: `${format.time(item.startTime)} – ${format.time(item.endTime)}`,
+      // Every booking on the Today tab is today.
+      relative: view === 'today' ? null : format.relativeDay(item.startTime),
+      ended: item.endTime <= now,
+    };
+    if (item.kind === 'reservation') {
+      return {
+        ...base,
+        kind: 'reservation',
+        title: item.guestEmail,
+        guestPhone: null,
+        payment: null,
+        meetingUrl: null,
+        guestNotes: null,
+        expiresAt: item.expiresAt.getTime(),
+        heldUntilLabel: format.dateTime(item.expiresAt),
       };
-
-      return <EmptyState message={messages[filter]} />;
     }
-
-    return sorted.map((item) => (
-      <AppointmentCard
-        key={`${item.id}-${item.customerId}`}
-        appointment={item}
-        customerId={item.customerId}
-        expertTimezone={expertTimezone}
-      />
-    ));
+    return {
+      ...base,
+      kind: 'session',
+      title: item.guestName,
+      guestPhone: item.guestPhone,
+      payment: item.payment,
+      meetingUrl: item.meetingUrl,
+      guestNotes: item.guestNotes,
+      expiresAt: null,
+      heldUntilLabel: null,
+    };
   };
 
-  if (!isLoaded || isLoading) {
-    return <div className="p-4">Loading...</div>;
-  }
-
-  if (error) {
-    return (
-      <div className="p-4 text-red-500">
-        Error: {error}
-        <Button type="button" variant="link" onClick={loadAppointments} className="ml-4">
-          Retry
-        </Button>
-      </div>
-    );
-  }
+  const total = bookings.counts[view];
+  const shown = bookings.items.length;
 
   return (
-    <div className="container mx-auto p-6">
-      <h1 className="mb-6 text-3xl font-bold">Your Appointments & Reservations</h1>
+    <PageContainer>
+      <PageHeader title={t('title')} description={t('description')} />
 
-      <Tabs defaultValue="today" className="w-full">
-        <TabsList className="mb-6">
-          <TabsTrigger value="today">Today</TabsTrigger>
-          <TabsTrigger value="future">Upcoming</TabsTrigger>
-          <TabsTrigger value="past">Past</TabsTrigger>
-          <TabsTrigger value="all">All</TabsTrigger>
-        </TabsList>
+      <div className="space-y-6">
+        <PageTabs
+          label={t('tabsLabel')}
+          tabs={BOOKING_VIEWS.map((tab) => ({
+            label: t(`tabs.${tab}`),
+            href: viewHref(tab),
+            active: tab === view,
+            count: bookings.counts[tab],
+          }))}
+        />
 
-        <TabsContent value="today">{renderAppointmentsMemoized('today')}</TabsContent>
+        {shown === 0 ? (
+          <EmptyState
+            icon={CalendarDays}
+            title={t(`empty.${view}.title`)}
+            description={t(`empty.${view}.description`)}
+            action={
+              view === 'all' ? (
+                <Button asChild>
+                  <Link href="/booking/events">{t('empty.all.action')}</Link>
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <div className="space-y-4">
+            <Panel variant="list" role="list" aria-label={t(`tabs.${view}`)}>
+              {bookings.items.map((item) => (
+                <AppointmentCard
+                  key={`${item.kind}-${item.id}`}
+                  booking={toView(item)}
+                  serverNow={now.getTime()}
+                  timeZone={bookings.timezone}
+                />
+              ))}
+            </Panel>
 
-        <TabsContent value="future">{renderAppointmentsMemoized('future')}</TabsContent>
-
-        <TabsContent value="past">{renderAppointmentsMemoized('past')}</TabsContent>
-
-        <TabsContent value="all">{renderAppointmentsMemoized('all')}</TabsContent>
-      </Tabs>
-    </div>
+            <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-eleva-neutral-900/60">
+                {bookings.hasMore ? `${t('showing', { shown, total })} · ` : null}
+                {t('timezone', { timezone: bookings.timezone })}
+              </p>
+              {bookings.hasMore ? (
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={viewHref(view, limit + BOOKINGS_PAGE_SIZE)} scroll={false}>
+                    {t('showMore')}
+                  </Link>
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        )}
+      </div>
+    </PageContainer>
   );
 }

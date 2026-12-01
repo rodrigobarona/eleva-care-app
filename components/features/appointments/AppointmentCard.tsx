@@ -1,223 +1,168 @@
 'use client';
 
 import { RecordDialog } from '@/components/features/appointments/RecordDialog';
-import { Badge } from '@/components/ui/badge';
+import { PAYMENT_TONES } from '@/components/features/clients/client-format';
+import { StatusBadge } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { formatInTimeZone } from 'date-fns-tz';
-import { Clock, Link as LinkIcon, Mail, Phone, User } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import type { ClientSessionPayment } from '@/server/clients';
+import { Mail, Phone, Video } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
 
-interface Appointment {
+import { ReservationExpiry } from './ReservationExpiry';
+
+/** One booking, with every date already formatted on the server (expert's timezone). */
+export type BookingCardView = {
+  /** A booked session, or a slot held while a Multibanco payment is pending. */
+  kind: 'session' | 'reservation';
   id: string;
-  type: 'appointment';
-  guestName: string;
-  guestEmail: string;
-  guestPhone?: string | null;
   startTime: Date;
-  endTime: Date;
-  timezone: string;
-  meetingUrl?: string;
-  guestNotes?: string;
-  stripePaymentStatus: string;
-  stripeTransferStatus?: string;
-}
-
-interface Reservation {
-  id: string;
-  type: 'reservation';
-  guestName: string;
+  clientHref: string;
+  /** Client name (reservations store only the email). */
+  title: string;
   guestEmail: string;
-  startTime: Date;
-  endTime: Date;
-  timezone: string;
-  expiresAt: Date;
-  stripeSessionId?: string;
-  stripePaymentIntentId?: string;
-  eventId: string;
-}
-
-type AppointmentOrReservation = Appointment | Reservation;
-
-interface AppointmentCardProps {
-  appointment: AppointmentOrReservation;
-  customerId?: string; // Optional secure customer ID for patient link
-  expertTimezone?: string; // Expert's configured timezone from their schedule
-}
-
-const getStatusBadgeVariant = (status: string) => {
-  switch (status) {
-    case 'succeeded':
-      return 'default';
-    case 'pending':
-      return 'secondary';
-    case 'failed':
-      return 'destructive';
-    default:
-      return 'outline';
-  }
+  guestPhone: string | null;
+  serviceName: string;
+  dateBlock: { weekday: string; day: string; month: string };
+  /** "Tuesday, 3 December 2025" */
+  dateLabel: string;
+  /** "10:00 – 10:50" */
+  timeRange: string;
+  /** "today", "in 3 days"… */
+  relative: string | null;
+  payment: ClientSessionPayment | null;
+  meetingUrl: string | null;
+  guestNotes: string | null;
+  /** The session has finished. */
+  ended: boolean;
+  /** Reservations: when the hold is released (ms) and that time, formatted. */
+  expiresAt: number | null;
+  heldUntilLabel: string | null;
 };
 
+/**
+ * A row of the Bookings list (render inside `Panel variant="list"`). A client
+ * component so its labels use the app locale from the private layout's provider.
+ */
 export function AppointmentCard({
-  appointment,
-  customerId,
-  expertTimezone = 'UTC',
-}: AppointmentCardProps) {
-  const isReservation = appointment.type === 'reservation';
-  const reservation = isReservation ? (appointment as Reservation) : null;
-
-  // Calculate time until expiration for reservations
-  const [timeUntilExpiration, setTimeUntilExpiration] = useState(() => {
-    if (!reservation) return 0;
-    return Math.max(
-      0,
-      Math.floor((reservation.expiresAt.getTime() - Date.now()) / (1000 * 60 * 60)),
-    ); // hours
-  });
-
-  // Update time until expiration every minute
-  useEffect(() => {
-    if (!reservation) return;
-
-    const updateExpiration = () => {
-      const hoursRemaining = Math.max(
-        0,
-        Math.floor((reservation.expiresAt.getTime() - Date.now()) / (1000 * 60 * 60)),
-      );
-      setTimeUntilExpiration(hoursRemaining);
-    };
-
-    // Update immediately
-    updateExpiration();
-
-    // Update every minute
-    const interval = setInterval(updateExpiration, 60 * 1000);
-
-    return () => clearInterval(interval);
-  }, [reservation]);
-
-  const isExpiringSoon = timeUntilExpiration <= 2; // Less than 2 hours
+  booking,
+  serverNow,
+  timeZone,
+}: {
+  booking: BookingCardView;
+  /** Render time (ms), for the reservation countdown while hydrating. */
+  serverNow: number;
+  /** The expert's schedule timezone. */
+  timeZone: string;
+}) {
+  const t = useTranslations('app.bookings.card');
+  const isReservation = booking.kind === 'reservation';
+  const cancelled = booking.payment === 'refunded' || booking.payment === 'failed';
 
   return (
-    <Card className={`mb-4 ${isReservation ? 'border-orange-200 bg-orange-50/50' : ''}`}>
-      <CardHeader>
-        <div className="flex items-start justify-between">
-          <div>
-            <CardTitle
-              className={`text-xl font-semibold ${isReservation ? 'text-orange-900' : ''}`}
+    <div role="listitem" className="flex gap-4 px-4 py-4">
+      <div
+        className={cn(
+          'flex w-14 shrink-0 flex-col items-center self-start rounded-lg border border-eleva-neutral-200 py-1.5 text-center leading-tight',
+          cancelled && 'opacity-60',
+        )}
+        aria-hidden
+      >
+        <span className="text-[11px] font-medium uppercase text-eleva-neutral-900/60">
+          {booking.dateBlock.month}
+        </span>
+        <span className="text-xl font-semibold tabular-nums text-eleva-neutral-900">
+          {booking.dateBlock.day}
+        </span>
+        <span className="text-[11px] text-eleva-neutral-900/60">{booking.dateBlock.weekday}</span>
+      </div>
+
+      <div className="min-w-0 flex-1 space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
+            <Link
+              href={booking.clientHref}
+              className={cn(
+                'font-medium text-eleva-neutral-900 underline-offset-4 hover:text-eleva-primary hover:underline',
+                cancelled && 'text-eleva-neutral-900/60 line-through',
+              )}
             >
-              {isReservation ? (
-                <div className="flex items-center gap-2">
-                  <span>⏳ Pending Reservation</span>
-                  {isExpiringSoon && <span className="text-sm text-red-600">(Expiring Soon)</span>}
-                </div>
-              ) : (
-                `Meeting with ${appointment.guestName}`
-              )}
-            </CardTitle>
-            <CardDescription>
-              {formatInTimeZone(
-                new Date(appointment.startTime),
-                expertTimezone,
-                'EEEE, MMMM d, yyyy',
-              )}
-              {isReservation && (
-                <span className="ml-2 text-orange-600">• Expires in {timeUntilExpiration}h</span>
-              )}
-            </CardDescription>
+              {booking.title}
+            </Link>
+            <p className="text-sm text-eleva-neutral-900/70">
+              <span className="sr-only">{booking.dateLabel}, </span>
+              <span className="tabular-nums">{booking.timeRange}</span> · {booking.serviceName}
+              {booking.relative ? (
+                <span className="text-eleva-primary"> · {booking.relative}</span>
+              ) : null}
+            </p>
           </div>
-          {isReservation ? (
-            <Badge variant="secondary" className="bg-orange-100 text-orange-800">
-              Awaiting Payment
-            </Badge>
-          ) : (
-            <Badge variant={getStatusBadgeVariant(appointment.stripePaymentStatus)}>
-              {appointment.stripePaymentStatus}
-            </Badge>
-          )}
+          <div className="flex flex-wrap gap-1.5">
+            {isReservation ? (
+              <StatusBadge tone="warning">{t('awaitingMultibanco')}</StatusBadge>
+            ) : booking.payment ? (
+              <StatusBadge tone={PAYMENT_TONES[booking.payment]}>
+                {t(`payment.${booking.payment}`)}
+              </StatusBadge>
+            ) : null}
+          </div>
         </div>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Clock className="h-4 w-4" />
-            <span>
-              {formatInTimeZone(new Date(appointment.startTime), expertTimezone, 'h:mm a')} -{' '}
-              {formatInTimeZone(new Date(appointment.endTime), expertTimezone, 'h:mm a')} (
-              {expertTimezone})
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <User className="h-4 w-4" />
-            <span>{appointment.guestName}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Mail className="h-4 w-4" />
-            {customerId ? (
-              <Link
-                href={`/appointments/patients/${customerId}`}
-                className="text-blue-500 hover:underline"
-              >
-                {appointment.guestEmail}
-              </Link>
-            ) : (
-              <span className="text-gray-600">{appointment.guestEmail}</span>
-            )}
-          </div>
-          {!isReservation && appointment.guestPhone && (
-            <div className="flex items-center gap-2">
-              <Phone className="h-4 w-4" />
-              <a href={`tel:${appointment.guestPhone}`} className="text-blue-500 hover:underline">
-                {appointment.guestPhone}
-              </a>
-            </div>
-          )}
 
-          {isReservation && (
-            <div className="rounded-md bg-orange-100 p-3 text-sm text-orange-800">
-              <p className="font-medium">⚠️ This is a temporary reservation</p>
-              <p>
-                The guest started a Multibanco payment but hasn&apos;t completed it yet. This slot
-                is held until{' '}
-                {reservation &&
-                  formatInTimeZone(reservation.expiresAt, expertTimezone, 'MMM d, h:mm a')}
-                .
-              </p>
-              {isExpiringSoon && (
-                <p className="mt-1 font-medium text-red-700">
-                  ⚡ Expires in {timeUntilExpiration} hours - slot will become available again
-                </p>
-              )}
-            </div>
-          )}
-
-          {!isReservation && appointment.meetingUrl && (
-            <div className="flex items-center gap-2">
-              <LinkIcon className="h-4 w-4" />
-              <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={appointment.meetingUrl} target="_blank" rel="noopener noreferrer">
-                    Join Meeting
-                  </Link>
-                </Button>
-                <RecordDialog
-                  meetingId={appointment.id}
-                  guestName={appointment.guestName}
-                  guestEmail={appointment.guestEmail}
-                  appointmentDate={appointment.startTime}
-                />
-              </div>
-            </div>
-          )}
-          {!isReservation && appointment.guestNotes && (
-            <div className="mt-4">
-              <h4 className="mb-2 font-medium">Guest Notes:</h4>
-              <p className="text-gray-600">{appointment.guestNotes}</p>
-            </div>
-          )}
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-eleva-neutral-900/70">
+          <a
+            href={`mailto:${booking.guestEmail}`}
+            className="inline-flex min-w-0 items-center gap-1.5 hover:text-eleva-primary"
+          >
+            <Mail className="size-4 shrink-0" aria-hidden />
+            <span className="truncate">{booking.guestEmail}</span>
+          </a>
+          {booking.guestPhone ? (
+            <a
+              href={`tel:${booking.guestPhone.replace(/[^\d+]/g, '')}`}
+              className="inline-flex items-center gap-1.5 hover:text-eleva-primary"
+            >
+              <Phone className="size-4 shrink-0" aria-hidden />
+              {booking.guestPhone}
+            </a>
+          ) : null}
         </div>
-      </CardContent>
-    </Card>
+
+        {isReservation && booking.expiresAt !== null && booking.heldUntilLabel ? (
+          <ReservationExpiry
+            expiresAt={booking.expiresAt}
+            serverNow={serverNow}
+            heldUntilLabel={booking.heldUntilLabel}
+          />
+        ) : null}
+
+        {booking.guestNotes ? (
+          <blockquote className="border-l-2 border-eleva-neutral-200 pl-3 text-sm text-eleva-neutral-900/70">
+            <span className="text-xs font-medium text-eleva-neutral-900">{t('clientNote')} </span>
+            {booking.guestNotes}
+          </blockquote>
+        ) : null}
+
+        {!isReservation ? (
+          <div className="flex flex-wrap gap-2">
+            {booking.meetingUrl && !booking.ended && !cancelled ? (
+              <Button size="sm" asChild>
+                <a href={booking.meetingUrl} target="_blank" rel="noopener noreferrer">
+                  <Video aria-hidden />
+                  {t('join')}
+                </a>
+              </Button>
+            ) : null}
+            <RecordDialog
+              meetingId={booking.id}
+              guestName={booking.title}
+              guestEmail={booking.guestEmail}
+              appointmentDate={booking.startTime}
+              timeZone={timeZone}
+            />
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 }

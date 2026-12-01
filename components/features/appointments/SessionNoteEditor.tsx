@@ -25,6 +25,7 @@ import {
   Underline,
   Undo2,
 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { Markdown } from 'tiptap-markdown';
 
@@ -33,7 +34,7 @@ import { Markdown } from 'tiptap-markdown';
  * underline, headings, lists, links and undo; registering those again (as
  * the old editor did) makes Tiptap warn about duplicates and misbehave.
  */
-export function createSessionNoteExtensions(): Extensions {
+export function createSessionNoteExtensions({ placeholder }: { placeholder: string }): Extensions {
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
@@ -41,7 +42,7 @@ export function createSessionNoteExtensions(): Extensions {
         openOnClick: false,
         autolink: true,
         defaultProtocol: 'https',
-        HTMLAttributes: { class: 'text-primary underline', rel: 'noopener noreferrer' },
+        HTMLAttributes: { class: 'text-eleva-primary underline', rel: 'noopener noreferrer' },
       },
     }),
     // Reads notes saved as Markdown by the old editor, and Markdown pasted in.
@@ -53,7 +54,7 @@ export function createSessionNoteExtensions(): Extensions {
       bulletListMarker: '-',
     }),
     HighlightMarkdown.configure({
-      HTMLAttributes: { class: 'rounded bg-yellow-200 px-0.5' },
+      HTMLAttributes: { class: 'rounded bg-eleva-warning/20 px-0.5' },
     }),
     TaskList,
     TaskItem.configure({ nested: true }),
@@ -61,9 +62,7 @@ export function createSessionNoteExtensions(): Extensions {
     TableRow,
     TableHeader,
     TableCell,
-    Placeholder.configure({
-      placeholder: 'Write your notes about this session…',
-    }),
+    Placeholder.configure({ placeholder }),
   ];
 }
 
@@ -102,10 +101,11 @@ function ToolbarButton({
 }
 
 function Divider() {
-  return <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-border" />;
+  return <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-eleva-neutral-200" />;
 }
 
 function NoteToolbar({ editor }: { editor: Editor }) {
+  const t = useTranslations('app.bookings.notes.toolbar');
   // Tiptap 3 doesn't re-render on every change: subscribe to what the buttons show.
   const state = useEditorState({
     editor,
@@ -131,7 +131,7 @@ function NoteToolbar({ editor }: { editor: Editor }) {
       editor.chain().focus().extendMarkRange('link').unsetLink().run();
       return;
     }
-    const url = window.prompt('Link address (URL)');
+    const url = window.prompt(t('linkPrompt'));
     if (url?.trim()) {
       editor.chain().focus().extendMarkRange('link').setLink({ href: url.trim() }).run();
     }
@@ -140,105 +140,105 @@ function NoteToolbar({ editor }: { editor: Editor }) {
   return (
     <div
       role="toolbar"
-      aria-label="Formatting"
-      className="flex items-center gap-0.5 overflow-x-auto border-b bg-muted/30 px-2 py-1.5"
+      aria-label={t('label')}
+      className="flex items-center gap-0.5 overflow-x-auto border-b border-eleva-neutral-200 bg-eleva-neutral-100 px-2 py-1.5"
     >
       <ToolbarButton
-        label="Bold (Cmd+B)"
+        label={t('bold')}
         active={state.bold}
         onClick={() => editor.chain().focus().toggleBold().run()}
       >
-        <Bold className="h-4 w-4" />
+        <Bold className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Italic (Cmd+I)"
+        label={t('italic')}
         active={state.italic}
         onClick={() => editor.chain().focus().toggleItalic().run()}
       >
-        <Italic className="h-4 w-4" />
+        <Italic className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Underline (Cmd+U)"
+        label={t('underline')}
         active={state.underline}
         onClick={() => editor.chain().focus().toggleUnderline().run()}
       >
-        <Underline className="h-4 w-4" />
+        <Underline className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Highlight"
+        label={t('highlight')}
         active={state.highlight}
         onClick={() => editor.chain().focus().toggleHighlight().run()}
       >
-        <Highlighter className="h-4 w-4" />
+        <Highlighter className="size-4" />
       </ToolbarButton>
       <Divider />
       <ToolbarButton
-        label="Heading"
+        label={t('heading')}
         active={state.h2}
         onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
       >
-        <Heading2 className="h-4 w-4" />
+        <Heading2 className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Subheading"
+        label={t('subheading')}
         active={state.h3}
         onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
       >
-        <Heading3 className="h-4 w-4" />
+        <Heading3 className="size-4" />
       </ToolbarButton>
       <Divider />
       <ToolbarButton
-        label="Bulleted list"
+        label={t('bulletList')}
         active={state.bulletList}
         onClick={() => editor.chain().focus().toggleBulletList().run()}
       >
-        <List className="h-4 w-4" />
+        <List className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Numbered list"
+        label={t('numberedList')}
         active={state.orderedList}
         onClick={() => editor.chain().focus().toggleOrderedList().run()}
       >
-        <ListOrdered className="h-4 w-4" />
+        <ListOrdered className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Checklist"
+        label={t('checklist')}
         active={state.taskList}
         onClick={() => editor.chain().focus().toggleTaskList().run()}
       >
-        <CheckSquare className="h-4 w-4" />
+        <CheckSquare className="size-4" />
       </ToolbarButton>
       <Divider />
       <ToolbarButton
-        label={state.link ? 'Remove link' : 'Add link'}
+        label={state.link ? t('removeLink') : t('addLink')}
         active={state.link}
         onClick={toggleLink}
       >
-        <LinkIcon className="h-4 w-4" />
+        <LinkIcon className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Insert table"
+        label={t('table')}
         disabled={state.table}
         onClick={() =>
           editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
         }
       >
-        <TableIcon className="h-4 w-4" />
+        <TableIcon className="size-4" />
       </ToolbarButton>
       <Divider />
       <ToolbarButton
-        label="Undo (Cmd+Z)"
+        label={t('undo')}
         disabled={!state.canUndo}
         onClick={() => editor.chain().focus().undo().run()}
       >
-        <Undo2 className="h-4 w-4" />
+        <Undo2 className="size-4" />
       </ToolbarButton>
       <ToolbarButton
-        label="Redo (Cmd+Shift+Z)"
+        label={t('redo')}
         disabled={!state.canRedo}
         onClick={() => editor.chain().focus().redo().run()}
       >
-        <Redo2 className="h-4 w-4" />
+        <Redo2 className="size-4" />
       </ToolbarButton>
     </div>
   );

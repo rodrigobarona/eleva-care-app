@@ -1,18 +1,15 @@
 import { createClientFormatter, initialsOf } from '@/components/features/clients/client-format';
 import {
-  BackToClients,
   ClientDetailView,
   type ClientDetailViewModel,
   type ClientSessionView,
 } from '@/components/features/clients/ClientDetailView';
-import { Button } from '@/components/ui/button';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
 import { getPrivateLocale } from '@/lib/i18n/private-locale';
 import { isValidCustomerId } from '@/lib/utils/customerUtils';
 import { type ClientSession, getBookableEvents, getClientDetail } from '@/server/clients';
 import { auth } from '@clerk/nextjs/server';
-import Link from 'next/link';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,22 +28,8 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
     getCachedUserById(userId).catch(() => null),
   ]);
 
-  if (!result) {
-    return (
-      <div className="container max-w-5xl space-y-6 py-8">
-        <BackToClients />
-        <div className="rounded-lg border border-dashed px-6 py-14 text-center">
-          <h1 className="text-lg font-medium">Client not found</h1>
-          <p className="mb-6 mt-1 text-sm text-muted-foreground">
-            This client doesn&apos;t exist or has no bookings with you.
-          </p>
-          <Button asChild variant="outline">
-            <Link href="/appointments/patients">Back to clients</Link>
-          </Button>
-        </div>
-      </div>
-    );
-  }
+  // Not one of this expert's clients (or a made-up id): the app's 404 page.
+  if (!result) notFound();
 
   const { client, timezone } = result;
   const format = createClientFormatter({ locale, timeZone: timezone, now });
@@ -98,6 +81,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
       clientPaidLabel: format.money(pack.clientPaid, pack.currency),
     })),
     booking: events.length ? { username: user?.username ?? userId, events } : null,
+    timeZone: timezone,
   };
 
   return <ClientDetailView client={view} />;

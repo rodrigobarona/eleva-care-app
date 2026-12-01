@@ -1,1 +1,125 @@
-{}
+{
+  "title": "Clientes",
+  "description": "Todas las personas que reservan una sesión o compran un paquete contigo.",
+  "summary": "{count, plural, one {# cliente} other {# clientes}} · {upcoming} con una sesión próxima",
+  "search": {
+    "label": "Buscar clientes",
+    "placeholder": "Buscar por nombre, email o teléfono",
+    "clear": "Borrar búsqueda"
+  },
+  "filters": {
+    "label": "Mostrar",
+    "all": "Todos",
+    "upcoming": "Con sesión próxima",
+    "packs": "Con sesiones de paquete"
+  },
+  "sort": {
+    "ariaLabel": "Ordenar clientes",
+    "label": "Ordenar:",
+    "next": "Próxima sesión",
+    "recent": "Actividad reciente",
+    "name": "Nombre (A–Z)",
+    "paid": "Pagado por el cliente"
+  },
+  "noMatch": {
+    "title": "Ningún cliente coincide",
+    "description": "Prueba otro nombre, email o teléfono, o muestra todos los clientes.",
+    "clear": "Borrar búsqueda y filtros"
+  },
+  "columns": {
+    "client": "Cliente",
+    "next": "Próxima sesión",
+    "last": "Última sesión",
+    "sessions": "Sesiones",
+    "clientPaid": "Pagado"
+  },
+  "footer": {
+    "count": "{count, plural, one {# cliente.} other {# clientes.}}",
+    "showing": "Mostrando {shown} de {total} clientes.",
+    "clientPaid": "«Pagado» cuenta las sesiones pagadas y las ventas de paquetes, como en tu página de <link>Ganancias</link>."
+  },
+  "packSessionsLeft": "{count, plural, one {Queda # sesión de paquete} other {Quedan # sesiones de paquete}}",
+  "noneBooked": "Ninguna reservada",
+  "nextLabel": "Próxima: {date}",
+  "lastLabel": "Última: {date}",
+  "noSessionsYet": "Aún no hay sesiones",
+  "sessionsCount": "{count, plural, one {# sesión} other {# sesiones}}",
+  "empty": {
+    "title": "Aún no tienes clientes",
+    "description": "Cuando alguien reserve una sesión o compre un paquete, aparecerá aquí. Comparte un evento para empezar a recibir reservas.",
+    "createEvent": "Crear un evento",
+    "setUpSchedule": "Configurar tu agenda"
+  },
+  "actions": {
+    "email": "Email",
+    "call": "Llamar",
+    "copyEmail": "Copiar email",
+    "emailCopied": "Email copiado",
+    "copyFailed": "No se pudo copiar el email",
+    "sendBookingLink": "Enviar enlace de reserva"
+  },
+  "detail": {
+    "back": "Todos los clientes",
+    "clientSince": "Cliente desde {date}",
+    "next": "Próxima",
+    "clientNote": "Nota del cliente:",
+    "join": "Unirse a la reunión",
+    "stats": {
+      "sessions": "Sesiones",
+      "comingUp": "{count, plural, =0 {Ninguna próxima} one {# próxima} other {# próximas}}",
+      "clientPaid": "Pagado por el cliente",
+      "clientPaidHint": "Sesiones y paquetes",
+      "youEarned": "Tus ganancias",
+      "inBank": "{amount} en tu banco · <link>Ganancias</link>",
+      "packSessionsLeft": "Sesiones de paquete restantes",
+      "activePacks": "{count, plural, =0 {Ningún paquete activo} one {De # paquete activo} other {De # paquetes activos}}"
+    },
+    "sessions": {
+      "title": "Sesiones",
+      "description": "Abre las notas de una sesión para leer o escribir tu registro.",
+      "comingUp": "Próximas",
+      "past": "Pasadas",
+      "noneComingUp": "No hay sesiones próximas.",
+      "nonePast": "Aún no hay sesiones pasadas."
+    },
+    "packsSection": {
+      "title": "Paquetes",
+      "description": "Sesiones compradas por adelantado; cada reserva usa una."
+    }
+  },
+  "packs": {
+    "bought": "Comprado el {date}",
+    "expires": "Caduca el {date}",
+    "expired": "Caducó el {date}",
+    "used": "{used} de {total} usadas",
+    "left": "quedan {count}",
+    "status": {
+      "active": "Activo",
+      "used_up": "Agotado",
+      "expired": "Caducado",
+      "cancelled": "Cancelado"
+    }
+  },
+  "payment": {
+    "paid": "Pagada",
+    "awaiting_payment": "Pendiente de pago",
+    "refunded": "Reembolsada",
+    "failed": "Pago fallido",
+    "free": "Gratis"
+  },
+  "earningsStatus": {
+    "awaiting_payment": "Pendiente de pago",
+    "scheduled": "Esperando la sesión",
+    "available": "Listo para enviar",
+    "on_the_way": "En camino",
+    "paid_out": "En tu banco",
+    "refunded": "Reembolsado",
+    "issue": "Requiere atención",
+    "sale": "Venta de paquete"
+  },
+  "amounts": {
+    "toPay": "{amount} por pagar",
+    "clientPaid": "El cliente pagó {amount}",
+    "youEarn": "Ganas {amount}"
+  }
+}

@@ -1,1 +1,86 @@
-{}
+{
+  "title": "Bookings",
+  "description": "Sessions clients booked with you, and slots held while a client finishes a Multibanco payment.",
+  "tabsLabel": "Bookings",
+  "tabs": {
+    "today": "Today",
+    "upcoming": "Upcoming",
+    "past": "Past",
+    "all": "All"
+  },
+  "empty": {
+    "today": {
+      "title": "Nothing booked today",
+      "description": "Sessions booked for today will show here."
+    },
+    "upcoming": {
+      "title": "No upcoming bookings",
+      "description": "When a client books a session, it shows here."
+    },
+    "past": {
+      "title": "No past bookings",
+      "description": "Sessions you've had will show here."
+    },
+    "all": {
+      "title": "No bookings yet",
+      "description": "Share an event so clients can book a session with you.",
+      "action": "Go to events"
+    }
+  },
+  "showing": "Showing {shown} of {total}",
+  "timezone": "Times are in {timezone}, your schedule's time zone.",
+  "showMore": "Show more",
+  "card": {
+    "awaitingMultibanco": "Awaiting Multibanco payment",
+    "payment": {
+      "paid": "Paid",
+      "awaiting_payment": "Awaiting payment",
+      "refunded": "Refunded",
+      "failed": "Payment failed",
+      "free": "Free"
+    },
+    "clientNote": "Client's note:",
+    "join": "Join meeting",
+    "expiresIn": "{hours, plural, =0 {Expires in less than an hour} one {Expires in # hour} other {Expires in # hours}}",
+    "heldUntil": "The client started a Multibanco payment but hasn't finished it. The slot is held until {date}, then opens again."
+  },
+  "notes": {
+    "open": "Notes",
+    "title": "Session notes · {name}",
+    "subtitle": "{date} · {email} · Private to you",
+    "opening": "Opening your notes…",
+    "loadError": "Your notes couldn't be loaded. Check your connection and try again.",
+    "confirmClose": "Your latest changes are not saved yet. Close anyway and lose them?",
+    "placeholder": "Write your notes about this session…",
+    "conflict": "These notes were changed in another window or device ({date}). Your latest changes are not saved.",
+    "keepMine": "Keep my version",
+    "useTheirs": "Use the other version",
+    "status": {
+      "saving": "Saving…",
+      "editing": "Editing…",
+      "error": "Not saved, retrying in {seconds}s",
+      "retryNow": "Retry now",
+      "conflict": "Changed elsewhere",
+      "saved": "Saved",
+      "savedAt": "Saved {time}"
+    },
+    "toolbar": {
+      "label": "Formatting",
+      "bold": "Bold (Cmd+B)",
+      "italic": "Italic (Cmd+I)",
+      "underline": "Underline (Cmd+U)",
+      "highlight": "Highlight",
+      "heading": "Heading",
+      "subheading": "Subheading",
+      "bulletList": "Bulleted list",
+      "numberedList": "Numbered list",
+      "checklist": "Checklist",
+      "addLink": "Add link",
+      "removeLink": "Remove link",
+      "linkPrompt": "Link address (URL)",
+      "table": "Insert table",
+      "undo": "Undo (Cmd+Z)",
+      "redo": "Redo (Cmd+Shift+Z)"
+    }
+  }
+}

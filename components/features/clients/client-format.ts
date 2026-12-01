@@ -1,5 +1,8 @@
+import type { StatusTone } from '@/components/shared/page';
 import { getIntlLocale } from '@/lib/i18n/utils';
 import { formatCurrency } from '@/lib/utils/formatters';
+import type { ClientPackStatus, ClientSessionPayment } from '@/server/clients';
+import type { EarningsStatusGroup } from '@/server/earnings';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -106,3 +109,31 @@ export function initialsOf(name: string) {
     words.length > 1 ? `${words[0][0]}${words.at(-1)![0]}` : (words[0]?.slice(0, 2) ?? '?');
   return letters.toUpperCase();
 }
+
+/** Badge tones for how a session was paid (labels in `app.bookings.card.payment` / `app.clients.payment`). */
+export const PAYMENT_TONES: Record<ClientSessionPayment, StatusTone> = {
+  paid: 'success',
+  awaiting_payment: 'warning',
+  refunded: 'neutral',
+  failed: 'danger',
+  free: 'neutral',
+};
+
+/** Badge tones for where a session's money is, as on the earnings page. */
+export const EARNINGS_STATUS_TONES: Record<EarningsStatusGroup, StatusTone> = {
+  awaiting_payment: 'warning',
+  scheduled: 'neutral',
+  available: 'info',
+  on_the_way: 'info',
+  paid_out: 'success',
+  refunded: 'neutral',
+  issue: 'danger',
+  sale: 'info',
+};
+
+export const PACK_STATUS_TONES: Record<ClientPackStatus, StatusTone> = {
+  active: 'info',
+  used_up: 'neutral',
+  expired: 'neutral',
+  cancelled: 'neutral',
+};

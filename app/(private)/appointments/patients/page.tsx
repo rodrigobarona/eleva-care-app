@@ -5,9 +5,11 @@ import {
   parseClientSort,
 } from '@/components/features/clients/client-list-state';
 import { ClientsList } from '@/components/features/clients/ClientsList';
+import { PageContainer, PageHeader } from '@/components/shared/page';
 import { getPrivateLocale } from '@/lib/i18n/private-locale';
 import { getClients } from '@/server/clients';
 import { auth } from '@clerk/nextjs/server';
+import { getTranslations } from 'next-intl/server';
 import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
@@ -31,6 +33,7 @@ export default async function ClientsPage({
     getPrivateLocale(),
     getClients({ clerkUserId: userId, now }),
   ]);
+  const t = await getTranslations({ locale, namespace: 'app.clients' });
   const format = createClientFormatter({ locale, timeZone: timezone, now });
 
   const rows: ClientRow[] = clients.map((client) => ({
@@ -57,15 +60,13 @@ export default async function ClientsPage({
   const upcoming = rows.filter((row) => row.upcomingCount > 0).length;
 
   return (
-    <div className="container max-w-5xl space-y-6 py-8">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Clients</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {rows.length === 0
-            ? 'Everyone who books a session or buys a pack with you.'
-            : `${rows.length} ${rows.length === 1 ? 'client' : 'clients'} · ${upcoming} with a session coming up`}
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader
+        title={t('title')}
+        description={
+          rows.length === 0 ? t('description') : t('summary', { count: rows.length, upcoming })
+        }
+      />
 
       <ClientsList
         rows={rows}
@@ -73,6 +74,6 @@ export default async function ClientsPage({
         initialFilter={parseClientFilter(firstValue(params.show))}
         initialSort={parseClientSort(firstValue(params.sort))}
       />
-    </div>
+    </PageContainer>
   );
 }

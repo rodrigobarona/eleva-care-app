@@ -1,16 +1,26 @@
+'use client';
+
 import { RecordDialog } from '@/components/features/appointments/RecordDialog';
-import { EarningsStatusBadge } from '@/components/features/earnings/EarningsStatusBadge';
-import { Badge } from '@/components/ui/badge';
+import {
+  EmptyState,
+  PageContainer,
+  PageHeader,
+  Panel,
+  PanelHeader,
+  SectionHeading,
+  StatusBadge,
+} from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
 import type { ClientPackStatus, ClientSessionPayment } from '@/server/clients';
 import type { EarningsStatusGroup } from '@/server/earnings';
 import { ArrowLeft, Video } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
+import { EARNINGS_STATUS_TONES, PACK_STATUS_TONES, PAYMENT_TONES } from './client-format';
 import { ClientActions, type ClientBookingLink } from './ClientActions';
 
 /** One session, with every date and amount already formatted on the server. */
@@ -60,201 +70,183 @@ export type ClientDetailViewModel = {
   past: ClientSessionView[];
   packs: ClientPackView[];
   booking: ClientBookingLink | null;
+  /** The expert's schedule timezone, for the notes dialog. */
+  timeZone: string;
 };
-
-const PAYMENT_BADGES: Record<ClientSessionPayment, { label: string; className: string }> = {
-  paid: { label: 'Paid', className: 'bg-green-50 text-green-700' },
-  awaiting_payment: { label: 'Awaiting payment', className: 'bg-orange-50 text-orange-700' },
-  refunded: { label: 'Refunded', className: 'bg-slate-100 text-slate-700' },
-  failed: { label: 'Payment failed', className: 'bg-red-50 text-red-700' },
-  free: { label: 'Free', className: 'bg-muted text-muted-foreground' },
-};
-
-/** Same wording as the earnings page. */
-const EARNINGS_STATUS_LABELS: Record<EarningsStatusGroup, string> = {
-  awaiting_payment: 'Waiting for payment',
-  scheduled: 'Waiting for the session',
-  available: 'Ready for payout',
-  on_the_way: 'On the way',
-  paid_out: 'In your bank',
-  refunded: 'Refunded',
-  issue: 'Needs attention',
-  sale: 'Pack sale',
-};
-
-const PACK_STATUS: Record<ClientPackStatus, { label: string; className: string }> = {
-  active: { label: 'Active', className: 'bg-violet-50 text-violet-700' },
-  used_up: { label: 'Used up', className: 'bg-muted text-muted-foreground' },
-  expired: { label: 'Expired', className: 'bg-muted text-muted-foreground' },
-  cancelled: { label: 'Cancelled', className: 'bg-slate-100 text-slate-700' },
-};
-
-const plural = (count: number, one: string, other: string) =>
-  `${count} ${count === 1 ? one : other}`;
 
 export function BackToClients() {
+  const t = useTranslations('app.clients.detail');
   return (
     <Link
       href="/appointments/patients"
-      className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+      className="inline-flex items-center gap-2 text-sm text-eleva-neutral-900/60 hover:text-eleva-primary"
     >
-      <ArrowLeft className="h-4 w-4" />
-      All clients
+      <ArrowLeft className="size-4" aria-hidden />
+      {t('back')}
     </Link>
   );
 }
 
 export function ClientDetailView({ client }: { client: ClientDetailViewModel }) {
+  const t = useTranslations('app.clients.detail');
+
   return (
-    <div className="container max-w-5xl space-y-6 py-8">
-      <BackToClients />
-
-      <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex min-w-0 items-center gap-4">
-          <span
-            aria-hidden="true"
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-eleva-primary/10 text-lg font-semibold text-eleva-primary"
-          >
-            {client.initials}
-          </span>
-          <div className="min-w-0">
-            <h1 className="truncate text-2xl font-bold tracking-tight">{client.name}</h1>
-            <p className="truncate text-sm text-muted-foreground">
-              {client.email}
-              {client.phone && <> · {client.phone}</>}
-            </p>
-            <p className="text-xs text-muted-foreground">Client since {client.clientSinceLabel}</p>
-          </div>
-        </div>
-        <ClientActions email={client.email} phone={client.phone} booking={client.booking} />
-      </header>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat
-          label="Sessions"
-          value={String(client.sessionsCount)}
-          hint={client.upcomingCount ? `${client.upcomingCount} coming up` : 'None coming up'}
-        />
-        <Stat label="Client paid" value={client.clientPaidLabel} hint="Sessions and packs" />
-        <Stat
-          label="You earned"
-          value={client.youEarnedLabel}
-          hint={
+    <PageContainer>
+      <div className="space-y-4">
+        <BackToClients />
+        <PageHeader
+          title={
+            <span className="flex min-w-0 items-center gap-4">
+              <span
+                aria-hidden="true"
+                className="flex size-14 shrink-0 items-center justify-center rounded-full bg-eleva-primary/10 font-sans text-lg font-semibold text-eleva-primary"
+              >
+                {client.initials}
+              </span>
+              <span className="truncate">{client.name}</span>
+            </span>
+          }
+          description={
             <>
-              {client.inBankLabel} in your bank ·{' '}
-              <Link href="/dashboard/earnings" className="underline underline-offset-4">
-                Earnings
-              </Link>
+              <span className="block truncate">
+                {client.email}
+                {client.phone ? <> · {client.phone}</> : null}
+              </span>
+              <span className="block text-xs">
+                {t('clientSince', { date: client.clientSinceLabel })}
+              </span>
             </>
           }
-        />
-        <Stat
-          label="Pack sessions left"
-          value={String(client.packSessionsLeft)}
-          hint={
-            client.activePacksCount
-              ? `From ${plural(client.activePacksCount, 'active pack', 'active packs')}`
-              : 'No active pack'
+          actions={
+            <ClientActions email={client.email} phone={client.phone} booking={client.booking} />
           }
         />
       </div>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Sessions</CardTitle>
-          <CardDescription>
-            Open a session&apos;s notes to read or write your record of it.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <SessionSection
-            title="Coming up"
-            sessions={client.upcoming}
-            empty="No sessions coming up."
-            clientName={client.name}
-            clientEmail={client.email}
-            upcoming
-          />
-          <SessionSection
-            title="Past"
-            sessions={client.past}
-            empty="No past sessions yet."
-            clientName={client.name}
-            clientEmail={client.email}
-          />
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat
+          label={t('stats.sessions')}
+          value={String(client.sessionsCount)}
+          hint={t('stats.comingUp', { count: client.upcomingCount })}
+        />
+        <Stat
+          label={t('stats.clientPaid')}
+          value={client.clientPaidLabel}
+          hint={t('stats.clientPaidHint')}
+        />
+        <Stat
+          label={t('stats.youEarned')}
+          value={client.youEarnedLabel}
+          hint={t.rich('stats.inBank', {
+            amount: client.inBankLabel,
+            link: (chunks) => (
+              <Link
+                href="/dashboard/earnings"
+                className="underline underline-offset-4 hover:text-eleva-primary"
+              >
+                {chunks}
+              </Link>
+            ),
+          })}
+        />
+        <Stat
+          label={t('stats.packSessionsLeft')}
+          value={String(client.packSessionsLeft)}
+          hint={t('stats.activePacks', { count: client.activePacksCount })}
+        />
+      </div>
+
+      <section aria-labelledby="client-sessions" className="space-y-4">
+        <SectionHeading
+          id="client-sessions"
+          title={t('sessions.title')}
+          description={t('sessions.description')}
+        />
+        <SessionList
+          title={t('sessions.comingUp')}
+          sessions={client.upcoming}
+          empty={t('sessions.noneComingUp')}
+          client={client}
+          upcoming
+        />
+        <SessionList
+          title={t('sessions.past')}
+          sessions={client.past}
+          empty={t('sessions.nonePast')}
+          client={client}
+        />
+      </section>
 
       {client.packs.length > 0 && (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Packs</CardTitle>
-            <CardDescription>Sessions bought in advance; each booking uses one.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ul className="divide-y">
-              {client.packs.map((pack) => (
-                <PackItem key={pack.id} pack={pack} />
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
+        <section aria-labelledby="client-packs" className="space-y-4">
+          <SectionHeading
+            id="client-packs"
+            title={t('packsSection.title')}
+            description={t('packsSection.description')}
+          />
+          <Panel variant="list">
+            {client.packs.map((pack) => (
+              <PackItem key={pack.id} pack={pack} />
+            ))}
+          </Panel>
+        </section>
       )}
-    </div>
+    </PageContainer>
   );
 }
 
 function Stat({ label, value, hint }: { label: string; value: string; hint: ReactNode }) {
   return (
-    <Card>
-      <CardContent className="p-4">
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
-        <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight">{value}</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
-      </CardContent>
-    </Card>
+    <Panel className="p-4 sm:p-4">
+      <p className="text-xs font-medium text-eleva-neutral-900/60">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-eleva-neutral-900">
+        {value}
+      </p>
+      <p className="mt-0.5 text-xs text-eleva-neutral-900/60">{hint}</p>
+    </Panel>
   );
 }
 
-function SessionSection({
+function SessionList({
   title,
   sessions,
   empty,
-  clientName,
-  clientEmail,
+  client,
   upcoming = false,
 }: {
   title: string;
   sessions: ClientSessionView[];
   empty: string;
-  clientName: string;
-  clientEmail: string;
+  client: ClientDetailViewModel;
   upcoming?: boolean;
 }) {
   return (
-    <section aria-label={title}>
-      <h3 className="mb-1 text-sm font-medium text-muted-foreground">
-        {title} <span className="tabular-nums">({sessions.length})</span>
-      </h3>
+    <Panel variant="list">
+      <PanelHeader
+        className="px-4 py-3"
+        title={
+          <>
+            {title}{' '}
+            <span className="tabular-nums text-eleva-neutral-900/50">{sessions.length}</span>
+          </>
+        }
+      />
       {sessions.length === 0 ? (
-        <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-          {empty}
-        </p>
+        <EmptyState variant="inline" title={empty} />
       ) : (
-        <ol className="divide-y">
+        <ol className="divide-y divide-eleva-neutral-200">
           {sessions.map((session, index) => (
             <SessionItem
               key={session.id}
               session={session}
               isNext={upcoming && index === 0}
               upcoming={upcoming}
-              clientName={clientName}
-              clientEmail={clientEmail}
+              client={client}
             />
           ))}
         </ol>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -262,47 +254,52 @@ function SessionItem({
   session,
   isNext,
   upcoming,
-  clientName,
-  clientEmail,
+  client,
 }: {
   session: ClientSessionView;
   isNext: boolean;
   upcoming: boolean;
-  clientName: string;
-  clientEmail: string;
+  client: ClientDetailViewModel;
 }) {
+  const t = useTranslations('app.clients');
   const cancelled = session.payment === 'refunded' || session.payment === 'failed';
-  const payment = PAYMENT_BADGES[session.payment];
   const amounts = [
     session.clientPaidLabel &&
       (session.payment === 'awaiting_payment'
-        ? `${session.clientPaidLabel} to pay`
-        : `Client paid ${session.clientPaidLabel}`),
-    session.youEarnLabel && `you earn ${session.youEarnLabel}`,
+        ? t('amounts.toPay', { amount: session.clientPaidLabel })
+        : t('amounts.clientPaid', { amount: session.clientPaidLabel })),
+    session.youEarnLabel && t('amounts.youEarn', { amount: session.youEarnLabel }),
   ].filter(Boolean);
 
   return (
-    <li className={cn('flex gap-4 py-4', isNext && '-mx-3 rounded-lg bg-eleva-primary/5 px-3')}>
+    <li className={cn('flex gap-4 px-4 py-4', isNext && 'bg-eleva-primary/5')}>
       <div
         className={cn(
-          'flex w-14 shrink-0 flex-col items-center self-start rounded-lg border bg-background py-1.5 text-center leading-tight',
+          'flex w-14 shrink-0 flex-col items-center self-start rounded-lg border border-eleva-neutral-200 bg-white py-1.5 text-center leading-tight',
           cancelled && 'opacity-60',
         )}
       >
-        <span className="text-[11px] font-medium uppercase text-muted-foreground">
+        <span className="text-[11px] font-medium uppercase text-eleva-neutral-900/60">
           {session.dateBlock.month}
         </span>
-        <span className="text-xl font-semibold tabular-nums">{session.dateBlock.day}</span>
-        <span className="text-[11px] text-muted-foreground">{session.dateBlock.year}</span>
+        <span className="text-xl font-semibold tabular-nums text-eleva-neutral-900">
+          {session.dateBlock.day}
+        </span>
+        <span className="text-[11px] text-eleva-neutral-900/60">{session.dateBlock.year}</span>
       </div>
 
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="min-w-0">
-            <p className={cn('font-medium', cancelled && 'text-muted-foreground line-through')}>
+            <p
+              className={cn(
+                'font-medium text-eleva-neutral-900',
+                cancelled && 'text-eleva-neutral-900/60 line-through',
+              )}
+            >
               {session.serviceName}
             </p>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-eleva-neutral-900/60">
               {session.dateBlock.weekday} · {session.timeRange}
               {session.relative && (
                 <span className={cn(isNext && 'font-medium text-eleva-primary')}>
@@ -313,27 +310,30 @@ function SessionItem({
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {isNext && <Badge className="bg-eleva-primary hover:bg-eleva-primary">Next</Badge>}
-            <Badge variant="outline" className={payment.className}>
-              {payment.label}
-            </Badge>
+            {isNext && (
+              <StatusBadge tone="info" dot>
+                {t('detail.next')}
+              </StatusBadge>
+            )}
+            <StatusBadge tone={PAYMENT_TONES[session.payment]}>
+              {t(`payment.${session.payment}`)}
+            </StatusBadge>
             {session.youEarnLabel && session.earningsStatus && (
-              <EarningsStatusBadge
-                statusGroup={session.earningsStatus}
-                label={EARNINGS_STATUS_LABELS[session.earningsStatus]}
-              />
+              <StatusBadge tone={EARNINGS_STATUS_TONES[session.earningsStatus]}>
+                {t(`earningsStatus.${session.earningsStatus}`)}
+              </StatusBadge>
             )}
           </div>
         </div>
 
         {amounts.length > 0 && !cancelled && (
-          <p className="text-xs text-muted-foreground">{amounts.join(' · ')}</p>
+          <p className="text-xs text-eleva-neutral-900/60">{amounts.join(' · ')}</p>
         )}
 
         {session.guestNotes && (
-          <blockquote className="border-l-2 pl-3 text-sm text-muted-foreground">
-            <span className="text-xs font-medium not-italic text-foreground">
-              Client&apos;s note:{' '}
+          <blockquote className="border-l-2 border-eleva-neutral-200 pl-3 text-sm text-eleva-neutral-900/70">
+            <span className="text-xs font-medium text-eleva-neutral-900">
+              {t('detail.clientNote')}{' '}
             </span>
             {session.guestNotes}
           </blockquote>
@@ -344,17 +344,17 @@ function SessionItem({
             {upcoming && session.meetingUrl && (
               <Button size="sm" asChild>
                 <a href={session.meetingUrl} target="_blank" rel="noopener noreferrer">
-                  <Video className="mr-2 h-4 w-4" />
-                  Join meeting
+                  <Video aria-hidden />
+                  {t('detail.join')}
                 </a>
               </Button>
             )}
             <RecordDialog
               meetingId={session.id}
-              guestName={clientName}
-              guestEmail={clientEmail}
+              guestName={client.name}
+              guestEmail={client.email}
               appointmentDate={session.startTime}
-              triggerLabel="Notes"
+              timeZone={client.timeZone}
             />
           </div>
         )}
@@ -364,34 +364,37 @@ function SessionItem({
 }
 
 function PackItem({ pack }: { pack: ClientPackView }) {
-  const status = PACK_STATUS[pack.status];
+  const t = useTranslations('app.clients.packs');
   const details = [
-    `Bought ${pack.purchasedLabel}`,
+    t('bought', { date: pack.purchasedLabel }),
     pack.clientPaidLabel,
     pack.expiresLabel &&
-      `${pack.status === 'expired' ? 'Expired' : 'Expires'} ${pack.expiresLabel}`,
+      (pack.status === 'expired'
+        ? t('expired', { date: pack.expiresLabel })
+        : t('expires', { date: pack.expiresLabel })),
   ].filter(Boolean);
+  const used = t('used', { used: pack.sessionsUsed, total: pack.sessionsTotal });
 
   return (
-    <li className="space-y-2 py-3">
+    <div className="space-y-2 px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-medium">{pack.name}</p>
-        <Badge variant="outline" className={status.className}>
-          {status.label}
-        </Badge>
+        <p className="font-medium text-eleva-neutral-900">{pack.name}</p>
+        <StatusBadge tone={PACK_STATUS_TONES[pack.status]}>
+          {t(`status.${pack.status}`)}
+        </StatusBadge>
       </div>
       <div className="flex items-center gap-3">
         <Progress
           value={pack.sessionsTotal ? (pack.sessionsUsed / pack.sessionsTotal) * 100 : 0}
-          className="h-1.5 bg-violet-100 [&>div]:bg-violet-500"
-          aria-label={`${pack.sessionsUsed} of ${pack.sessionsTotal} sessions used`}
+          className="h-1.5 bg-eleva-primary/10 [&>div]:bg-eleva-primary"
+          aria-label={used}
         />
-        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-          {pack.sessionsUsed} of {pack.sessionsTotal} used
-          {pack.status === 'active' && ` · ${pack.sessionsLeft} left`}
+        <span className="shrink-0 text-xs tabular-nums text-eleva-neutral-900/60">
+          {used}
+          {pack.status === 'active' && ` · ${t('left', { count: pack.sessionsLeft })}`}
         </span>
       </div>
-      <p className="text-xs text-muted-foreground">{details.join(' · ')}</p>
-    </li>
+      <p className="text-xs text-eleva-neutral-900/60">{details.join(' · ')}</p>
+    </div>
   );
 }

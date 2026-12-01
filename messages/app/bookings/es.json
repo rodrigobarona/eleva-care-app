@@ -1,1 +1,86 @@
-{}
+{
+  "title": "Reservas",
+  "description": "Las sesiones que tus clientes reservaron contigo y los horarios guardados mientras un cliente termina un pago por Multibanco.",
+  "tabsLabel": "Reservas",
+  "tabs": {
+    "today": "Hoy",
+    "upcoming": "Próximas",
+    "past": "Pasadas",
+    "all": "Todas"
+  },
+  "empty": {
+    "today": {
+      "title": "Nada reservado para hoy",
+      "description": "Las sesiones reservadas para hoy aparecerán aquí."
+    },
+    "upcoming": {
+      "title": "No hay reservas próximas",
+      "description": "Cuando un cliente reserve una sesión, aparecerá aquí."
+    },
+    "past": {
+      "title": "No hay reservas pasadas",
+      "description": "Las sesiones que hayas tenido aparecerán aquí."
+    },
+    "all": {
+      "title": "Aún no hay reservas",
+      "description": "Comparte un evento para que los clientes puedan reservar una sesión contigo.",
+      "action": "Ir a eventos"
+    }
+  },
+  "showing": "Mostrando {shown} de {total}",
+  "timezone": "Las horas están en {timezone}, la zona horaria de tu agenda.",
+  "showMore": "Mostrar más",
+  "card": {
+    "awaitingMultibanco": "Pendiente de pago por Multibanco",
+    "payment": {
+      "paid": "Pagada",
+      "awaiting_payment": "Pendiente de pago",
+      "refunded": "Reembolsada",
+      "failed": "Pago fallido",
+      "free": "Gratis"
+    },
+    "clientNote": "Nota del cliente:",
+    "join": "Unirse a la reunión",
+    "expiresIn": "{hours, plural, =0 {Caduca en menos de una hora} one {Caduca en # hora} other {Caduca en # horas}}",
+    "heldUntil": "El cliente empezó un pago por Multibanco pero aún no lo ha terminado. El horario está guardado hasta {date}; después vuelve a quedar libre."
+  },
+  "notes": {
+    "open": "Notas",
+    "title": "Notas de la sesión · {name}",
+    "subtitle": "{date} · {email} · Solo tú las ves",
+    "opening": "Abriendo tus notas…",
+    "loadError": "No se pudieron cargar tus notas. Revisa tu conexión e inténtalo de nuevo.",
+    "confirmClose": "Tus últimos cambios aún no se han guardado. ¿Cerrar de todos modos y perderlos?",
+    "placeholder": "Escribe tus notas sobre esta sesión…",
+    "conflict": "Estas notas se cambiaron en otra ventana o dispositivo ({date}). Tus últimos cambios no están guardados.",
+    "keepMine": "Mantener mi versión",
+    "useTheirs": "Usar la otra versión",
+    "status": {
+      "saving": "Guardando…",
+      "editing": "Editando…",
+      "error": "Sin guardar, reintentando en {seconds} s",
+      "retryNow": "Reintentar ahora",
+      "conflict": "Cambiadas en otro lugar",
+      "saved": "Guardado",
+      "savedAt": "Guardado {time}"
+    },
+    "toolbar": {
+      "label": "Formato",
+      "bold": "Negrita (Cmd+B)",
+      "italic": "Cursiva (Cmd+I)",
+      "underline": "Subrayado (Cmd+U)",
+      "highlight": "Resaltar",
+      "heading": "Título",
+      "subheading": "Subtítulo",
+      "bulletList": "Lista con viñetas",
+      "numberedList": "Lista numerada",
+      "checklist": "Lista de tareas",
+      "addLink": "Añadir enlace",
+      "removeLink": "Quitar enlace",
+      "linkPrompt": "Dirección del enlace (URL)",
+      "table": "Insertar tabla",
+      "undo": "Deshacer (Cmd+Z)",
+      "redo": "Rehacer (Cmd+Shift+Z)"
+    }
+  }
+}

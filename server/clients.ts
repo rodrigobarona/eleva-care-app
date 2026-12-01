@@ -1,15 +1,25 @@
 import { db } from '@/drizzle/db';
-import { EventTable, MeetingTable, PackPurchaseTable, SessionPackTable } from '@/drizzle/schema';
+import {
+  EventTable,
+  MeetingTable,
+  PackPurchaseTable,
+  PaymentTransferTable,
+  SessionPackTable,
+} from '@/drizzle/schema';
 import { generateCustomerId } from '@/lib/utils/customerUtils';
 import {
+  applyDatabasePayoutStatuses,
   buildCustomerBreakdown,
+  buildEarningsRecords,
+  buildPackEarningsRecords,
   type EarningsRecord,
   type EarningsStatusGroup,
+  getExpertTimezone,
   getLifetimeEarningsRecords,
   isCountedAsEarnings,
   normalizeClientEmail,
 } from '@/server/earnings';
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import 'server-only';
 
 /**
@@ -87,46 +97,47 @@ export type ClientDetail = ClientSummary & {
   packs: ClientPack[];
 };
 
-type MeetingRow = {
-  id: string;
+/** Meeting fields the client list needs. */
+type SummaryMeetingRow = {
   guestEmail: string;
   guestName: string;
   guestPhone: string | null;
-  guestNotes: string | null;
   startTime: Date;
-  endTime: Date;
   createdAt: Date;
-  meetingUrl: string | null;
   stripePaymentIntentId: string | null;
   stripePaymentStatus: 'pending' | 'processing' | 'succeeded' | 'failed' | 'refunded' | null;
-  stripeAmount: number | null;
-  eventName: string;
   eventPrice: number;
   eventCurrency: string;
 };
 
-type PackRow = {
+/** A client's page also shows each session, and builds its earnings rows from them. */
+type MeetingRow = SummaryMeetingRow & {
   id: string;
-  buyerEmail: string;
-  buyerName: string | null;
-  buyerPhone: string | null;
-  packNameSnapshot: string | null;
-  packName: string;
-  maxRedemptions: number;
-  redemptionsUsed: number;
-  expiresAt: Date | null;
-  status: 'active' | 'fully_redeemed' | 'expired' | 'cancelled';
-  grossAmount: number | null;
-  packPrice: number;
-  currency: string | null;
-  packCurrency: string;
-  createdAt: Date;
+  guestNotes: string | null;
+  endTime: Date;
+  meetingUrl: string | null;
+  stripeAmount: number | null;
+  stripeApplicationFeeAmount: number | null;
+  stripePayoutId: string | null;
+  stripePayoutPaidAt: Date | null;
+  eventId: string;
+  eventName: string;
 };
 
-type ClientGroup = {
+/** The meetings the earnings rules read, by payment intent. */
+type EarningsMeetingsByPaymentIntent = Parameters<typeof buildEarningsRecords>[1];
+
+/** Also what the earnings rules need to turn a purchase into an earnings row. */
+type PackRow = Parameters<typeof buildPackEarningsRecords>[0][number] & {
+  buyerPhone: string | null;
+  redemptionsUsed: number;
+  expiresAt: Date | null;
+};
+
+type ClientGroup<Meeting extends SummaryMeetingRow = SummaryMeetingRow> = {
   key: string;
   /** Newest first. */
-  meetings: MeetingRow[];
+  meetings: Meeting[];
   /** Newest first. */
   packs: PackRow[];
   records: EarningsRecord[];
@@ -150,7 +161,7 @@ export function sessionPayment(
 }
 
 /** A session that happened or will happen: its payment didn't fail and wasn't refunded. */
-function isBookedSession(meeting: MeetingRow) {
+function isBookedSession(meeting: SummaryMeetingRow) {
   const payment = sessionPayment(meeting);
   return payment !== 'failed' && payment !== 'refunded';
 }
@@ -180,7 +191,28 @@ function toClientPack(pack: PackRow, now: Date): ClientPack {
   };
 }
 
-async function loadMeetings(clerkUserId: string): Promise<MeetingRow[]> {
+/** Every meeting of the expert, with only what the client list shows. */
+async function loadSummaryMeetings(clerkUserId: string): Promise<SummaryMeetingRow[]> {
+  return db
+    .select({
+      guestEmail: MeetingTable.guestEmail,
+      guestName: MeetingTable.guestName,
+      guestPhone: MeetingTable.guestPhone,
+      startTime: MeetingTable.startTime,
+      createdAt: MeetingTable.createdAt,
+      stripePaymentIntentId: MeetingTable.stripePaymentIntentId,
+      stripePaymentStatus: MeetingTable.stripePaymentStatus,
+      eventPrice: EventTable.price,
+      eventCurrency: EventTable.currency,
+    })
+    .from(MeetingTable)
+    .innerJoin(EventTable, eq(EventTable.id, MeetingTable.eventId))
+    .where(eq(EventTable.clerkUserId, clerkUserId))
+    .orderBy(desc(MeetingTable.startTime));
+}
+
+/** One client's meetings with the expert: `emails` are the spellings of their address. */
+async function loadClientMeetings(clerkUserId: string, emails: string[]): Promise<MeetingRow[]> {
   return db
     .select({
       id: MeetingTable.id,
@@ -195,30 +227,43 @@ async function loadMeetings(clerkUserId: string): Promise<MeetingRow[]> {
       stripePaymentIntentId: MeetingTable.stripePaymentIntentId,
       stripePaymentStatus: MeetingTable.stripePaymentStatus,
       stripeAmount: MeetingTable.stripeAmount,
+      stripeApplicationFeeAmount: MeetingTable.stripeApplicationFeeAmount,
+      stripePayoutId: MeetingTable.stripePayoutId,
+      stripePayoutPaidAt: MeetingTable.stripePayoutPaidAt,
+      eventId: MeetingTable.eventId,
       eventName: EventTable.name,
       eventPrice: EventTable.price,
       eventCurrency: EventTable.currency,
     })
     .from(MeetingTable)
     .innerJoin(EventTable, eq(EventTable.id, MeetingTable.eventId))
-    .where(eq(EventTable.clerkUserId, clerkUserId))
+    .where(and(eq(EventTable.clerkUserId, clerkUserId), inArray(MeetingTable.guestEmail, emails)))
     .orderBy(desc(MeetingTable.startTime));
 }
 
-async function loadPacks(clerkUserId: string): Promise<PackRow[]> {
+/** The expert's pack purchases: everyone's, or one client's when `emails` is given. */
+async function loadPacks(clerkUserId: string, emails?: string[]): Promise<PackRow[]> {
   return db
     .select({
       id: PackPurchaseTable.id,
+      packId: PackPurchaseTable.packId,
+      eventId: SessionPackTable.eventId,
+      expertClerkUserId: PackPurchaseTable.expertClerkUserId,
       buyerEmail: PackPurchaseTable.buyerEmail,
       buyerName: PackPurchaseTable.buyerName,
       buyerPhone: PackPurchaseTable.buyerPhone,
       packNameSnapshot: PackPurchaseTable.packNameSnapshot,
+      eventNameSnapshot: PackPurchaseTable.eventNameSnapshot,
+      stripeSessionId: PackPurchaseTable.stripeSessionId,
+      stripePaymentIntentId: PackPurchaseTable.stripePaymentIntentId,
       packName: SessionPackTable.name,
       maxRedemptions: PackPurchaseTable.maxRedemptions,
       redemptionsUsed: PackPurchaseTable.redemptionsUsed,
       expiresAt: PackPurchaseTable.expiresAt,
       status: PackPurchaseTable.status,
       grossAmount: PackPurchaseTable.grossAmount,
+      platformFeeAmount: PackPurchaseTable.platformFeeAmount,
+      netAmount: PackPurchaseTable.netAmount,
       packPrice: SessionPackTable.price,
       currency: PackPurchaseTable.currency,
       packCurrency: SessionPackTable.currency,
@@ -226,11 +271,119 @@ async function loadPacks(clerkUserId: string): Promise<PackRow[]> {
     })
     .from(PackPurchaseTable)
     .innerJoin(SessionPackTable, eq(PackPurchaseTable.packId, SessionPackTable.id))
-    .where(eq(SessionPackTable.clerkUserId, clerkUserId))
+    .where(
+      and(
+        eq(SessionPackTable.clerkUserId, clerkUserId),
+        emails ? inArray(PackPurchaseTable.buyerEmail, emails) : undefined,
+      ),
+    )
     .orderBy(desc(PackPurchaseTable.createdAt));
 }
 
-function groupByClient(meetings: MeetingRow[], packs: PackRow[], records: EarningsRecord[]) {
+/** Every address the expert's clients booked or bought with, as stored. */
+async function loadClientEmails(clerkUserId: string): Promise<string[]> {
+  const [meetingEmails, packEmails] = await Promise.all([
+    db
+      .selectDistinct({ email: MeetingTable.guestEmail })
+      .from(MeetingTable)
+      .innerJoin(EventTable, eq(EventTable.id, MeetingTable.eventId))
+      .where(eq(EventTable.clerkUserId, clerkUserId)),
+    db
+      .selectDistinct({ email: PackPurchaseTable.buyerEmail })
+      .from(PackPurchaseTable)
+      .innerJoin(SessionPackTable, eq(PackPurchaseTable.packId, SessionPackTable.id))
+      .where(eq(SessionPackTable.clerkUserId, clerkUserId)),
+  ]);
+  return [...meetingEmails, ...packEmails].map((row) => row.email);
+}
+
+/**
+ * The client behind an opaque id: its key (the normalized email) and every
+ * stored spelling of that address, or null when no client has this id.
+ */
+export function findClientEmails(
+  clerkUserId: string,
+  clientId: string,
+  emails: string[],
+): { key: string; emails: string[] } | null {
+  const spellings = new Map<string, Set<string>>();
+  for (const email of emails) {
+    const key = normalizeClientEmail(email);
+    if (!key) continue;
+    if (!spellings.has(key)) spellings.set(key, new Set());
+    spellings.get(key)!.add(email);
+  }
+  for (const [key, variants] of spellings) {
+    if (generateCustomerId(clerkUserId, key) === clientId) return { key, emails: [...variants] };
+  }
+  return null;
+}
+
+/**
+ * One client's earnings rows, by the same rules as getLifetimeEarningsRecords
+ * (which builds them for every client): session rows from the expert's
+ * transfers for this client, and pack sales.
+ */
+async function loadClientEarningsRecords({
+  key,
+  meetings,
+  packs,
+  transfers,
+  timezone,
+  now,
+}: {
+  key: string;
+  meetings: MeetingRow[];
+  packs: PackRow[];
+  transfers: Array<typeof PaymentTransferTable.$inferSelect>;
+  timezone: string;
+  now: Date;
+}): Promise<EarningsRecord[]> {
+  const meetingsByPaymentIntent: EarningsMeetingsByPaymentIntent = new Map(
+    meetings
+      .filter((meeting) => meeting.stripePaymentIntentId)
+      .map((meeting) => [meeting.stripePaymentIntentId!, meeting]),
+  );
+  // A transfer found by its guest email whose meeting has another address
+  // (rare): load that meeting, its email is the one the earnings rules use.
+  const missing = transfers
+    .map((transfer) => transfer.paymentIntentId)
+    .filter((paymentIntentId) => !meetingsByPaymentIntent.has(paymentIntentId));
+  if (missing.length > 0) {
+    const others = await db.query.MeetingTable.findMany({
+      where: inArray(MeetingTable.stripePaymentIntentId, missing),
+      columns: {
+        stripePaymentIntentId: true,
+        stripePaymentStatus: true,
+        stripeAmount: true,
+        stripeApplicationFeeAmount: true,
+        stripePayoutId: true,
+        stripePayoutPaidAt: true,
+        startTime: true,
+        endTime: true,
+        guestName: true,
+        guestEmail: true,
+        eventId: true,
+      },
+    });
+    for (const meeting of others) {
+      if (meeting.stripePaymentIntentId) {
+        meetingsByPaymentIntent.set(meeting.stripePaymentIntentId, meeting);
+      }
+    }
+  }
+
+  const records = [
+    ...applyDatabasePayoutStatuses(
+      buildEarningsRecords(transfers, meetingsByPaymentIntent, { now, timeZone: timezone }),
+      now,
+    ),
+    ...buildPackEarningsRecords(packs, { timeZone: timezone }),
+  ];
+  return records.filter((record) => normalizeClientEmail(record.customerEmail) === key);
+}
+
+function groupByClient(meetings: SummaryMeetingRow[], packs: PackRow[], records: EarningsRecord[]) {
   const groups = new Map<string, ClientGroup>();
   const groupFor = (email: string) => {
     const key = normalizeClientEmail(email);
@@ -302,15 +455,6 @@ function summarize(clerkUserId: string, group: ClientGroup, now: Date): ClientSu
   };
 }
 
-async function loadClientGroups(clerkUserId: string, now: Date) {
-  const [meetings, packs, { records, timezone }] = await Promise.all([
-    loadMeetings(clerkUserId),
-    loadPacks(clerkUserId),
-    getLifetimeEarningsRecords({ clerkUserId, now }),
-  ]);
-  return { groups: groupByClient(meetings, packs, records), timezone };
-}
-
 /** Every client of the expert, plus the expert's timezone for showing dates. */
 export async function getClients({
   clerkUserId,
@@ -319,29 +463,26 @@ export async function getClients({
   clerkUserId: string;
   now?: Date;
 }): Promise<{ clients: ClientSummary[]; timezone: string }> {
-  const { groups, timezone } = await loadClientGroups(clerkUserId, now);
+  // Every client is listed (search, filters and totals need them all); the
+  // queries load only the columns the list shows.
+  const [meetings, packs, { records, timezone }] = await Promise.all([
+    loadSummaryMeetings(clerkUserId),
+    loadPacks(clerkUserId),
+    getLifetimeEarningsRecords({ clerkUserId, now }),
+  ]);
+  const groups = groupByClient(meetings, packs, records);
   return {
     clients: [...groups.values()].map((group) => summarize(clerkUserId, group, now)),
     timezone,
   };
 }
 
-/** One client with sessions and packs, or null when the id isn't one of the expert's clients. */
-export async function getClientDetail({
-  clerkUserId,
-  clientId,
-  now = new Date(),
-}: {
-  clerkUserId: string;
-  clientId: string;
-  now?: Date;
-}): Promise<{ client: ClientDetail; timezone: string } | null> {
-  const { groups, timezone } = await loadClientGroups(clerkUserId, now);
-  const group = [...groups.values()].find(
-    (candidate) => generateCustomerId(clerkUserId, candidate.key) === clientId,
-  );
-  if (!group) return null;
-
+/** A client's page from their records (meetings and packs newest first). */
+export function buildClientDetail(
+  clerkUserId: string,
+  group: ClientGroup<MeetingRow>,
+  now: Date,
+): ClientDetail {
   const recordsByPaymentIntent = new Map(
     group.records
       .filter((record) => record.sourceType === 'session' && record.paymentIntentId)
@@ -372,11 +513,73 @@ export async function getClientDetail({
   });
 
   return {
-    client: {
-      ...summarize(clerkUserId, group, now),
-      sessions,
-      packs: group.packs.map((pack) => toClientPack(pack, now)),
-    },
+    ...summarize(clerkUserId, group, now),
+    sessions,
+    packs: group.packs.map((pack) => toClientPack(pack, now)),
+  };
+}
+
+/**
+ * One client with sessions and packs, or null when the id isn't one of the
+ * expert's clients. Loads only this client's meetings, packs and payments.
+ */
+export async function getClientDetail({
+  clerkUserId,
+  clientId,
+  now = new Date(),
+}: {
+  clerkUserId: string;
+  clientId: string;
+  now?: Date;
+}): Promise<{ client: ClientDetail; timezone: string } | null> {
+  // The id is a one-way hash of the normalized email: find which address it is.
+  const [emails, timezone] = await Promise.all([
+    loadClientEmails(clerkUserId),
+    getExpertTimezone(clerkUserId),
+  ]);
+  const client = findClientEmails(clerkUserId, clientId, emails);
+  if (!client) return null;
+
+  const [meetings, packs, transfers] = await Promise.all([
+    loadClientMeetings(clerkUserId, client.emails),
+    loadPacks(clerkUserId, client.emails),
+    db.query.PaymentTransferTable.findMany({
+      where: and(
+        eq(PaymentTransferTable.expertClerkUserId, clerkUserId),
+        or(
+          // Sessions of this client (the earnings rules take the meeting's email)…
+          inArray(
+            PaymentTransferTable.paymentIntentId,
+            db
+              .select({ paymentIntentId: MeetingTable.stripePaymentIntentId })
+              .from(MeetingTable)
+              .innerJoin(EventTable, eq(EventTable.id, MeetingTable.eventId))
+              .where(
+                and(
+                  eq(EventTable.clerkUserId, clerkUserId),
+                  inArray(MeetingTable.guestEmail, client.emails),
+                ),
+              ),
+          ),
+          // …and transfers whose meeting is gone, by the email saved on them.
+          inArray(PaymentTransferTable.guestEmail, client.emails),
+          sql`lower(trim(${PaymentTransferTable.guestEmail})) = ${client.key}`,
+        ),
+      ),
+    }),
+  ]);
+
+  const records = await loadClientEarningsRecords({
+    key: client.key,
+    meetings,
+    packs,
+    transfers,
+    timezone,
+    now,
+  });
+
+  return {
+    client: buildClientDetail(clerkUserId, { key: client.key, meetings, packs, records }, now),
     timezone,
   };
 }

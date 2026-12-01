@@ -20,17 +20,13 @@ export type ClientRow = {
 export type ClientFilter = 'all' | 'upcoming' | 'packs';
 export type ClientSort = 'next' | 'recent' | 'name' | 'paid';
 
-export const SORT_LABELS: Record<ClientSort, string> = {
-  next: 'Next session',
-  recent: 'Recent activity',
-  name: 'Name (A–Z)',
-  paid: 'Client paid',
-};
+/** In the order the sort menu shows them (labels in `app.clients.sort`). */
+export const CLIENT_SORTS: readonly ClientSort[] = ['next', 'recent', 'name', 'paid'];
 
 export function parseClientFilter(value: string | undefined): ClientFilter {
   return value === 'upcoming' || value === 'packs' ? value : 'all';
 }
 
 export function parseClientSort(value: string | undefined): ClientSort {
-  return value && value in SORT_LABELS ? (value as ClientSort) : 'next';
+  return CLIENT_SORTS.includes(value as ClientSort) ? (value as ClientSort) : 'next';
 }
