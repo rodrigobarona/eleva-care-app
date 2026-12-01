@@ -1,241 +1,495 @@
 'use client';
 
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Callout,
+  Panel,
+  PanelHeader,
+  StatusBadge,
+  type StatusTone,
+} from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Link } from '@/lib/i18n/navigation';
-import { AlertTriangle, BadgeCheck, Clock, Fingerprint, Info, Shield } from 'lucide-react';
-import { useTranslations } from 'next-intl';
-import React, { Suspense } from 'react';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Link as LocalizedLink } from '@/lib/i18n/navigation';
+import { loadStripe, type Stripe, type StripeConstructorOptions } from '@stripe/stripe-js';
+import { ShieldCheck } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-interface IdentityPageClientProps {
-  dbUser: {
-    id: string;
-    stripeIdentityVerificationId: string | null;
-  };
-  verificationStatus: {
-    status: 'unverified' | 'pending' | 'verified' | 'rejected';
-    lastUpdated: string | null;
-    details?: string;
-  } | null;
+// Constants for polling configuration
+const INITIAL_POLL_INTERVAL = Number(
+  process.env.NEXT_PUBLIC_VERIFICATION_INITIAL_POLL_INTERVAL || '5000',
+); // 5 seconds
+const MAX_POLL_INTERVAL = Number(process.env.NEXT_PUBLIC_VERIFICATION_MAX_POLL_INTERVAL || '30000'); // 30 seconds
+const BACKOFF_FACTOR = Number(process.env.NEXT_PUBLIC_VERIFICATION_BACKOFF_FACTOR || '1.5');
+const MAX_POLL_ATTEMPTS = Number(process.env.NEXT_PUBLIC_VERIFICATION_MAX_POLL_ATTEMPTS || '30'); // Stop polling after ~5 minutes with backoff
+
+const VERIFICATION_STATUSES = [
+  'not_started',
+  'requires_input',
+  'processing',
+  'verified',
+  'canceled',
+  'failed',
+] as const;
+
+type VerificationStatus = (typeof VERIFICATION_STATUSES)[number];
+
+const STATUS_TONES: Record<VerificationStatus, StatusTone> = {
+  not_started: 'neutral',
+  requires_input: 'warning',
+  processing: 'info',
+  verified: 'success',
+  canceled: 'neutral',
+  failed: 'danger',
+};
+
+/** Redirect targets accepted in `?redirectTo=` once the identity is verified. */
+const REDIRECTS: Record<string, string> = {
+  billing: '/account/billing',
+  connect: '/account/billing',
+  setup: '/setup',
+};
+
+const stripePromises = new Map<string, Promise<Stripe | null>>();
+
+/** Stripe.js for the in-page Identity modal, loaded once per locale. */
+function getStripe(locale: string): Promise<Stripe | null> {
+  const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+  if (!publishableKey) return Promise.resolve(null);
+  let promise = stripePromises.get(locale);
+  if (!promise) {
+    promise = loadStripe(publishableKey, {
+      locale: locale as StripeConstructorOptions['locale'],
+    });
+    stripePromises.set(locale, promise);
+  }
+  return promise;
 }
 
-function IdentityPageContent({ verificationStatus }: IdentityPageClientProps) {
-  const t = useTranslations('account.identity');
-  const [isStartingVerification, setIsStartingVerification] = React.useState(false);
-  const [isCheckingStatus, setIsCheckingStatus] = React.useState(false);
+/** Where `?redirectTo=` asks to go once verified (unknown values go to billing). */
+function getRedirectTarget(): { url: string; known: boolean } | null {
+  const redirectTo = new URLSearchParams(window.location.search).get('redirectTo');
+  if (redirectTo === null) return null;
+  const url = REDIRECTS[redirectTo];
+  if (!url) console.warn(`Unrecognized redirectTo parameter: ${redirectTo}`);
+  return { url: url ?? '/account/billing', known: Boolean(url) };
+}
 
-  const handleStartVerification = async () => {
+interface VerificationData {
+  expiresAt: string;
+  startedAt: string;
+}
+
+function getVerificationStarted(): VerificationData | null {
+  const data = localStorage.getItem('verification_started');
+  if (!data) return null;
+
+  try {
+    const parsed = JSON.parse(data);
+    // Validate that the parsed data has the expected properties
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'expiresAt' in parsed &&
+      'startedAt' in parsed
+    ) {
+      return parsed as VerificationData;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function setVerificationStarted() {
+  const expiresAt = new Date();
+  expiresAt.setMinutes(expiresAt.getMinutes() + 30); // 30 minute expiration
+
+  const verificationData: VerificationData = {
+    startedAt: new Date().toISOString(),
+    expiresAt: expiresAt.toISOString(),
+  };
+
+  localStorage.setItem('verification_started', JSON.stringify(verificationData));
+}
+
+function clearVerificationStarted() {
+  localStorage.removeItem('verification_started');
+  localStorage.removeItem('verification_timestamp');
+}
+
+/**
+ * Identity verification status and the button that starts Stripe Identity.
+ * Reads the status on mount and polls while a verification is in progress.
+ */
+export function IdentityVerification() {
+  const t = useTranslations('app.billing.identity');
+  const locale = useLocale();
+  const router = useRouter();
+  const [verificationStatus, setVerificationStatus] = useState<VerificationStatus>('not_started');
+  const [checking, setChecking] = useState(true);
+  const [starting, setStarting] = useState(false);
+  const pollAttempts = useRef(0);
+  const currentInterval = useRef(INITIAL_POLL_INTERVAL);
+
+  // Check verification status from database on initial load
+  useEffect(() => {
+    const checkInitialStatus = async () => {
+      try {
+        const response = await fetch('/api/stripe/identity/verification/status');
+        const data = await response.json();
+
+        if (data.verified) {
+          setVerificationStatus('verified');
+          // Clear any stale local storage data
+          clearVerificationStarted();
+
+          // If verified, continue to where the expert came from
+          const target = getRedirectTarget();
+          if (target) {
+            if (target.known) {
+              toast.success(t('toasts.alreadyVerifiedRedirect'), {
+                description: t('toasts.alreadyVerifiedRedirectDescription'),
+              });
+            } else {
+              toast.success(t('toasts.verified'), { description: t('toasts.verifiedDescription') });
+            }
+
+            // Short delay before redirect
+            setTimeout(() => router.push(target.url), 1500);
+          }
+        } else if (data.status) {
+          setVerificationStatus(data.status);
+          // If verification is in progress, setup polling
+          if (
+            data.status !== 'canceled' &&
+            data.status !== 'failed' &&
+            data.status !== 'not_started'
+          ) {
+            setVerificationStarted();
+          }
+        }
+      } catch (error) {
+        console.error('Error checking initial verification status:', error);
+        // Fall back to local storage check for offline usage
+        if (getVerificationStarted()) {
+          setVerificationStatus('processing');
+        }
+      } finally {
+        setChecking(false);
+      }
+    };
+
+    checkInitialStatus();
+  }, [router, t]);
+
+  // Check verification status with polling if verification was started
+  useEffect(() => {
+    // Only start polling if verification is in progress
+    if (!getVerificationStarted() || verificationStatus === 'verified') return;
+
+    const checkVerification = async () => {
+      // Only check status if verification was started and hasn't expired
+      if (!getVerificationStarted()) return false;
+
+      try {
+        const response = await fetch('/api/stripe/identity/verification/status');
+        const data = await response.json();
+
+        // Handle terminal states
+        if (data.verified || data.status === 'canceled' || data.status === 'failed') {
+          clearVerificationStarted();
+
+          if (data.verified) {
+            setVerificationStatus('verified');
+            toast.success(t('toasts.verified'), { description: t('toasts.verifiedDescription') });
+            // Verified in this tab (in-page modal): continue the setup flow.
+            const target = getRedirectTarget();
+            if (target) setTimeout(() => router.push(target.url), 1500);
+          } else {
+            setVerificationStatus(data.status);
+            toast.error(t('toasts.unsuccessful'), {
+              description: data.status === 'canceled' ? t('toasts.canceled') : t('toasts.failed'),
+            });
+          }
+          return true; // Signal completion for any terminal state
+        }
+
+        setVerificationStatus(data.status);
+        return false; // Continue polling for non-terminal states
+      } catch (error) {
+        console.error('Error checking verification status:', error);
+        return false;
+      }
+    };
+
+    const pollWithBackoff = () => {
+      if (pollAttempts.current >= MAX_POLL_ATTEMPTS) {
+        // Clear stale verification data if max attempts reached
+        clearVerificationStarted();
+        return;
+      }
+
+      pollAttempts.current++;
+      currentInterval.current = Math.min(
+        currentInterval.current * BACKOFF_FACTOR,
+        MAX_POLL_INTERVAL,
+      );
+
+      checkVerification().then((isComplete) => {
+        if (!isComplete) {
+          setTimeout(pollWithBackoff, currentInterval.current);
+        }
+      });
+    };
+
+    // Initial check
+    checkVerification().then((isComplete) => {
+      if (!isComplete) {
+        setTimeout(pollWithBackoff, INITIAL_POLL_INTERVAL);
+      }
+    });
+
+    return () => {
+      pollAttempts.current = MAX_POLL_ATTEMPTS; // Stop polling on unmount
+    };
+  }, [verificationStatus, t, router]);
+
+  /** Reads the status once (after the in-page modal closes). */
+  const refreshStatus = async () => {
     try {
-      setIsStartingVerification(true);
-      const response = await fetch('/api/stripe/identity/start-verification', {
+      const response = await fetch('/api/stripe/identity/verification/status');
+      const data = await response.json();
+      if (data.verified) {
+        clearVerificationStarted();
+        setVerificationStatus('verified');
+      } else if (data.status) {
+        setVerificationStatus(data.status);
+      }
+    } catch (error) {
+      console.error('Error refreshing verification status:', error);
+    }
+  };
+
+  /**
+   * Stripe Identity in a modal on this page. Returns false when Stripe.js
+   * couldn't load, so the caller can fall back to the hosted page.
+   */
+  const verifyInPage = async (clientSecret: string): Promise<boolean> => {
+    let stripe: Stripe | null = null;
+    try {
+      stripe = await getStripe(locale);
+    } catch (error) {
+      console.error('Stripe.js failed to load:', error);
+    }
+    if (!stripe) return false;
+
+    const { error } = await stripe.verifyIdentity(clientSecret);
+
+    if (!error) {
+      // Submitted: Stripe now processes it. Poll until it settles.
+      pollAttempts.current = 0;
+      currentInterval.current = INITIAL_POLL_INTERVAL;
+      setVerificationStarted();
+    } else if (error.code !== 'session_cancelled') {
+      console.error('Identity verification modal error:', error.code, error.message);
+      toast.error(t('toasts.startFailed'), { description: t('toasts.generic') });
+    }
+    // Closed or submitted: show the current status (the webhook updates it too).
+    await refreshStatus();
+    return true;
+  };
+
+  const startVerification = async () => {
+    setStarting(true);
+
+    // Check if there's an ongoing verification
+    const verificationData = getVerificationStarted();
+    if (verificationData) {
+      const now = Date.now();
+      const expiresAt = new Date(verificationData.expiresAt).getTime();
+
+      if (now < expiresAt) {
+        const minutesRemaining = Math.ceil((expiresAt - now) / (1000 * 60));
+        toast.error(t('toasts.inProgress'), {
+          description: t('toasts.inProgressDescription', { minutes: minutesRemaining }),
+        });
+        setStarting(false);
+        return;
+      }
+    }
+
+    let leavingPage = false;
+    try {
+      const response = await fetch('/api/stripe/identity/verification', {
         method: 'POST',
       });
 
+      if (!response.ok) {
+        const errorText = await response.text();
+        let errorMessage = t('toasts.generic');
+
+        try {
+          const errorData = JSON.parse(errorText);
+          if (response.status === 429 && errorData.cooldownRemaining) {
+            errorMessage = t('toasts.rateLimited', {
+              seconds: Number(errorData.cooldownRemaining),
+            });
+          }
+        } catch {
+          // Not JSON; keep the generic message.
+        }
+
+        if (response.status === 403) {
+          errorMessage = t('toasts.forbidden');
+        } else if (response.status === 500) {
+          errorMessage = t('toasts.serverError');
+        } else if (response.status === 503) {
+          errorMessage = t('toasts.unavailable');
+        }
+
+        console.error('Identity verification start failed:', response.status, errorText);
+        toast.error(t('toasts.startFailed'), { description: errorMessage });
+        return;
+      }
+
       const data = await response.json();
 
-      if (data.error) {
-        throw new Error(data.error);
+      // Preferred: Stripe's modal on this page. The hosted page (and its
+      // callback route) remains the fallback when Stripe.js can't load or
+      // the server returned no client secret.
+      if (data.clientSecret && (await verifyInPage(data.clientSecret))) {
+        return;
       }
 
-      if (data.url) {
-        // For external Stripe URLs, we need to use window.location
-        window.location.href = data.url;
-      }
-    } catch {
-      toast.error('Failed to start identity verification. Please try again.');
-    } finally {
-      setIsStartingVerification(false);
-    }
-  };
+      if (data.redirectUrl) {
+        // Reset polling state for new verification
+        pollAttempts.current = 0;
+        currentInterval.current = INITIAL_POLL_INTERVAL;
 
-  const handleCheckStatus = async () => {
-    try {
-      setIsCheckingStatus(true);
-      const response = await fetch('/api/stripe/identity/check-status', {
-        method: 'POST',
+        // Track that verification was started with expiration
+        setVerificationStarted();
+
+        // Redirect to Stripe's verification flow (external)
+        leavingPage = true;
+        window.location.href = data.redirectUrl;
+      } else if (data.success && data.status === 'verified') {
+        setVerificationStatus('verified');
+        toast.success(t('toasts.alreadyVerified'), {
+          description: t('toasts.alreadyVerifiedDescription'),
+        });
+      } else {
+        console.error('Identity verification start failed:', data.error);
+        toast.error(t('toasts.startFailed'), { description: t('toasts.generic') });
+      }
+    } catch (error) {
+      console.error('Error starting identity verification:', error);
+      toast.error(t('toasts.startFailed'), {
+        description: error instanceof TypeError ? t('toasts.network') : t('toasts.generic'),
       });
-
-      const data = await response.json();
-
-      if (data.error) {
-        throw new Error(data.error);
-      }
-
-      toast.success('Verification status updated successfully');
-
-      // Refresh the page to show updated status
-      window.location.reload();
-    } catch {
-      toast.error('Failed to check status. Please try again.');
     } finally {
-      setIsCheckingStatus(false);
+      if (!leavingPage) setStarting(false);
     }
   };
 
-  const renderStatusBadge = () => {
-    if (!verificationStatus) return null;
-
-    switch (verificationStatus.status) {
-      case 'verified':
-        return (
-          <div className="flex items-center gap-2 rounded-full bg-green-50 px-3 py-1 text-sm text-green-700">
-            <BadgeCheck className="h-4 w-4" />
-            <span>{t('status.verified')}</span>
-          </div>
-        );
-      case 'pending':
-        return (
-          <div className="flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1 text-sm text-amber-700">
-            <Clock className="h-4 w-4" />
-            <span>{t('status.pending')}</span>
-          </div>
-        );
-      case 'rejected':
-        return (
-          <div className="flex items-center gap-2 rounded-full bg-red-50 px-3 py-1 text-sm text-red-700">
-            <AlertTriangle className="h-4 w-4" />
-            <span>{t('status.rejected')}</span>
-          </div>
-        );
-      default:
-        return (
-          <div className="flex items-center gap-2 rounded-full bg-gray-50 px-3 py-1 text-sm text-gray-700">
-            <Fingerprint className="h-4 w-4" />
-            <span>{t('status.unverified')}</span>
-          </div>
-        );
-    }
-  };
+  const status = VERIFICATION_STATUSES.includes(verificationStatus)
+    ? verificationStatus
+    : 'not_started';
 
   return (
-    <div className="container py-8">
-      <h1 className="mb-6 text-2xl font-bold">{t('title')}</h1>
+    <div className="space-y-6">
+      <Panel className="space-y-5">
+        <PanelHeader
+          title={t('statusTitle')}
+          actions={
+            checking ? (
+              <Skeleton className="h-5 w-24 rounded-full" />
+            ) : (
+              <StatusBadge tone={STATUS_TONES[status]} dot>
+                {t(`status.${status}`)}
+              </StatusBadge>
+            )
+          }
+        />
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle>{t('subtitle')}</CardTitle>
-              <CardDescription>{t('description')}</CardDescription>
-            </div>
-            {renderStatusBadge()}
+        {checking ? (
+          <div className="space-y-3" aria-busy="true" aria-live="polite">
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-4 w-1/2" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-9 w-40" />
           </div>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {/* Privacy & Data Processing Notice */}
-          <Alert className="border-blue-200 bg-blue-50">
-            <Shield className="h-4 w-4 text-blue-600" />
-            <AlertTitle className="text-blue-900">Privacy & Data Protection</AlertTitle>
-            <AlertDescription className="space-y-2 text-blue-800">
-              <p>
-                {t('privacyNotice')}{' '}
-                <Link href="/legal/privacy" className="font-medium underline hover:text-blue-900">
-                  {t('privacyPolicy')}
-                </Link>{' '}
-                and{' '}
-                <Link href="/trust/dpa" className="font-medium underline hover:text-blue-900">
-                  {t('dataProcessing')}
-                </Link>
-                .
-              </p>
-              <p className="text-sm">{t('securityInfo')}</p>
-            </AlertDescription>
-          </Alert>
-
-          {/* Data Usage Information */}
-          <Alert>
-            <Info className="h-4 w-4" />
-            <AlertTitle>How We Use Your Identity Data</AlertTitle>
-            <AlertDescription>
-              <p className="mb-2">{t('dataUsage')}</p>
-              <ul className="ml-4 list-disc space-y-1 text-sm">
-                <li>{t('dataUsageItems.fraud')}</li>
-                <li>{t('dataUsageItems.compliance')}</li>
-                <li>{t('dataUsageItems.trust')}</li>
-                <li>{t('dataUsageItems.payments')}</li>
+        ) : (
+          <>
+            <div className="text-sm text-eleva-neutral-900/80">
+              <p>{t('needs')}</p>
+              <ul className="ml-5 mt-2 list-disc space-y-1">
+                <li>{t('needsId')}</li>
+                <li>{t('needsSelfie')}</li>
               </ul>
-            </AlertDescription>
-          </Alert>
-          {!verificationStatus || verificationStatus.status === 'unverified' ? (
-            <div>
-              <p className="mb-4">
-                Please complete identity verification to ensure security and compliance. This is a
-                quick process that requires a government-issued photo ID and a selfie.
-              </p>
-              <p className="mb-4 text-sm text-muted-foreground">
-                We use a specialized verification flow that ensures a smooth and secure verification
-                process.
-              </p>
-              <Button onClick={handleStartVerification} disabled={isStartingVerification}>
-                {isStartingVerification ? t('buttons.starting') : t('buttons.start')}
-              </Button>
             </div>
-          ) : verificationStatus.status === 'pending' ? (
-            <div>
-              <p className="mb-4">
-                Your identity verification is currently under review. This process typically takes
-                1-2 business days. You&apos;ll be notified once the review is complete.
-              </p>
-              <div className="flex gap-4">
-                <Button onClick={handleCheckStatus} disabled={isCheckingStatus} variant="outline">
-                  {isCheckingStatus ? t('buttons.checking') : t('buttons.checkStatus')}
-                </Button>
-                <Button onClick={handleStartVerification} disabled={isStartingVerification}>
-                  {isStartingVerification ? t('buttons.starting') : t('buttons.resume')}
-                </Button>
-              </div>
-              {verificationStatus.lastUpdated && (
-                <p className="mt-4 text-sm text-muted-foreground">
-                  Last updated: {new Date(verificationStatus.lastUpdated).toLocaleString()}
-                </p>
-              )}
-            </div>
-          ) : verificationStatus.status === 'verified' ? (
-            <div>
-              <p className="mb-4 text-green-700">
-                Your identity has been successfully verified. Thank you for completing this
-                important security step.
-              </p>
-              {verificationStatus.lastUpdated && (
-                <p className="mt-4 text-sm text-muted-foreground">
-                  Verified on: {new Date(verificationStatus.lastUpdated).toLocaleString()}
-                </p>
-              )}
-            </div>
-          ) : (
-            <div>
-              <p className="mb-4 text-red-700">
-                Your verification was not successful.{' '}
-                {verificationStatus.details || 'Please try again.'}
-              </p>
-              <Button onClick={handleStartVerification} disabled={isStartingVerification}>
-                {isStartingVerification ? t('buttons.starting') : t('buttons.tryAgain')}
-              </Button>
-              {verificationStatus.lastUpdated && (
-                <p className="mt-4 text-sm text-muted-foreground">
-                  Last attempted: {new Date(verificationStatus.lastUpdated).toLocaleString()}
-                </p>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
 
-export function IdentityPageClient(props: IdentityPageClientProps) {
-  return (
-    <Suspense
-      fallback={
-        <div className="container flex min-h-[400px] items-center justify-center">
-          <p className="text-muted-foreground">Loading identity verification...</p>
+            {status === 'verified' ? (
+              <Callout tone="success" title={t('verifiedTitle')}>
+                {t('verifiedDescription')}
+              </Callout>
+            ) : status === 'requires_input' ? (
+              <Callout tone="warning" title={t('requiresInput')} />
+            ) : status === 'processing' ? (
+              <Callout tone="info" title={t('processing')} />
+            ) : (
+              <Callout tone="info" title={t('pending')} />
+            )}
+
+            <div>
+              {status === 'verified' ? (
+                <Button onClick={() => router.push('/account/billing')}>{t('continue')}</Button>
+              ) : (
+                <Button onClick={startVerification} loading={starting}>
+                  {starting ? t('starting') : t('start')}
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+      </Panel>
+
+      <Callout tone="info" icon={ShieldCheck} title={t('privacy.title')}>
+        <div className="space-y-2">
+          <p>
+            {t.rich('privacy.notice', {
+              privacy: (chunks) => (
+                <LocalizedLink
+                  href="/legal/privacy"
+                  className="font-medium text-eleva-primary underline underline-offset-4"
+                >
+                  {chunks}
+                </LocalizedLink>
+              ),
+              dpa: (chunks) => (
+                <LocalizedLink
+                  href="/trust/dpa"
+                  className="font-medium text-eleva-primary underline underline-offset-4"
+                >
+                  {chunks}
+                </LocalizedLink>
+              ),
+            })}
+          </p>
+          <p>{t('privacy.security')}</p>
+          <div>
+            <p>{t('privacy.usage')}</p>
+            <ul className="ml-5 mt-1 list-disc space-y-0.5">
+              <li>{t('privacy.usageFraud')}</li>
+              <li>{t('privacy.usageCompliance')}</li>
+              <li>{t('privacy.usageTrust')}</li>
+              <li>{t('privacy.usagePayments')}</li>
+            </ul>
+          </div>
         </div>
-      }
-    >
-      <IdentityPageContent {...props} />
-    </Suspense>
+      </Callout>
+    </div>
   );
 }

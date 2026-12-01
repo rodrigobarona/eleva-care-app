@@ -29,6 +29,11 @@ export async function createIdentityVerification(
       status: string;
       verificationId: string;
       redirectUrl: string | null;
+      /**
+       * For Stripe.js `verifyIdentity` (in-page modal). Only for the signed-in
+       * owner of the session: never log or store it.
+       */
+      clientSecret?: string | null;
       message: string;
     }
   | {
@@ -93,6 +98,7 @@ export async function createIdentityVerification(
       status: verificationSession.status,
       verificationId: verificationSession.id,
       redirectUrl: verificationSession.url,
+      clientSecret: verificationSession.client_secret,
       message: 'Identity verification created successfully',
     };
   } catch (error) {

@@ -157,7 +157,7 @@ async function recordRateLimitAttempts(userId: string, clientIP: string) {
  * Creates or retrieves a Stripe Identity verification session
  * Enhanced with distributed Redis-based rate limiting
  *
- * @returns 200 - Success with redirect URL or verification status
+ * @returns 200 - Success with redirect URL and client secret (in-page modal), or verification status
  * @returns 400 - Error from verification creation
  * @returns 401 - Unauthorized if no user is authenticated
  * @returns 404 - User not found in database
@@ -261,6 +261,9 @@ export async function POST(request: NextRequest) {
                 status: verificationStatus.status,
                 verificationId: dbUser.stripeIdentityVerificationId,
                 redirectUrl: existingSession.url,
+                // The session id comes from this user's own record, so the
+                // secret only goes to its owner (for the in-page modal).
+                clientSecret: existingSession.client_secret,
                 message: `Continuing existing verification in status: ${verificationStatus.status}`,
               });
             }

@@ -1,1 +1,162 @@
-{}
+{
+  "billing": {
+    "title": "Faturação",
+    "description": "Ligue o Stripe para receber pelas suas sessões e gira os seus dados bancários e pagamentos.",
+    "account": {
+      "title": "Conta de recebimentos",
+      "description": "Os clientes pagam através do Stripe. A sua parte vai para a conta bancária que adicionar lá.",
+      "notConnected": "Ainda não ligou o Stripe. Ligue-o para começar a receber.",
+      "termsTitle": "Condições de pagamento",
+      "terms": "Ao ligar a sua conta de pagamento, aceita as nossas <link>Políticas de Pagamento</link>. Explicam as taxas, os reembolsos e os prazos de pagamento.",
+      "statusTitle": "Estado da conta",
+      "setup": "Configuração da conta",
+      "payments": "Pagamentos",
+      "payouts": "Transferências",
+      "complete": "Concluída",
+      "incomplete": "Incompleta",
+      "enabled": "Ativos",
+      "disabled": "Inativos",
+      "statusUnavailable": "Não foi possível carregar o estado da sua conta Stripe.",
+      "embeddedFailedTitle": "Não foi possível carregar o Stripe aqui",
+      "embeddedFailedDescription": "Abra as definições da sua conta no site do Stripe.",
+      "connect": "Ligar ao Stripe",
+      "connecting": "A ligar…",
+      "openStripe": "Abrir as definições de pagamento do Stripe",
+      "completeSetup": "Concluir a configuração do Stripe",
+      "opening": "A abrir o Stripe…",
+      "openEarnings": "Abrir ganhos",
+      "syncTitle": "O Stripe pode precisar de mais verificação",
+      "syncDescription": "Já verificou a sua identidade, mas a sua conta Stripe pode ainda precisar dela. Sincronize para concluir a configuração.",
+      "sync": "Sincronizar a verificação de identidade",
+      "syncing": "A sincronizar…"
+    },
+    "fees": {
+      "title": "Taxas",
+      "description": "O que recebe de cada marcação.",
+      "youReceive": "Recebe",
+      "platformFee": "Taxa da Eleva",
+      "ofBooking": "{percent} do valor da marcação"
+    },
+    "timing": {
+      "title": "Prazos de pagamento",
+      "description": "Quando o dinheiro de uma sessão chega ao seu banco.",
+      "intro": "Normalmente recebe 1–2 dias após a sessão. Depende de quando o cliente marcou e de onde está a sua conta.",
+      "howTitle": "Como funciona",
+      "steps": {
+        "paid": "Quando um cliente marca e paga, o pagamento começa logo a ser liquidado.",
+        "hold": "O Stripe retém os pagamentos durante {days, plural, one {# dia} other {# dias}} em {country} antes de os poder transferir.",
+        "early": "Se a sessão foi marcada com antecedência, o pagamento já está liquidado no dia da sessão.",
+        "nextDay": "Nesse caso, recebe um dia após a sessão.",
+        "lastMinute": "Nas marcações de última hora, espera os dias que faltam após a sessão."
+      },
+      "exampleTitle": "Exemplo para {country} ({days, plural, one {# dia} other {# dias}})",
+      "examples": {
+        "tenDays": "Marcada com 10 dias de antecedência: recebe 1 dia após a sessão",
+        "threeDays": "Marcada com 3 dias de antecedência: recebe {after, plural, one {# dia} other {# dias}} após a sessão",
+        "sameDay": "Marcada no próprio dia: recebe {after, plural, one {# dia} other {# dias}} após a sessão"
+      },
+      "note": "Vai receber uma notificação antes de cada transferência. Quando tiver histórico com o Stripe, os pagamentos podem ficar mais rápidos."
+    },
+    "earnings": {
+      "title": "Faturação e ganhos",
+      "description": "A Faturação serve para configurar o Stripe, os dados bancários e os pagamentos. Os Ganhos mostram o que cada cliente e cada sessão lhe pagou.",
+      "manageTitle": "O que gerir aqui",
+      "manageOnboarding": "Concluir o registo no Stripe e os passos de conformidade",
+      "manageBank": "Atualizar a sua conta bancária e as definições de pagamento",
+      "viewTitle": "Veja os seus ganhos",
+      "viewDescription": "Totais mensais e anuais, cada cliente, sessões, vendas de packs e o que está agendado ou já foi pago.",
+      "goToEarnings": "Ir para ganhos"
+    },
+    "toasts": {
+      "verificationCheckFailed": "Não foi possível confirmar a sua verificação de identidade",
+      "verificationCheckFailedDescription": "Vamos levá-lo à verificação de identidade.",
+      "verificationRequired": "Verifique primeiro a sua identidade",
+      "verificationRequiredDescription": "Precisa de uma identidade verificada para configurar os pagamentos.",
+      "preparing": "A preparar a sua conta",
+      "preparingDescription": "Pode demorar um momento.",
+      "countryNotSupported": "País não suportado",
+      "countryNotSupportedDescription": "O Stripe não suporta pagamentos em {country}. Sugerimos {suggested}.",
+      "confirmCountry": "O Stripe não suporta {country}. Quer configurar a sua conta com {suggested}?",
+      "connectFailed": "Não foi possível ligar ao Stripe",
+      "connectFailedDescription": "Tente novamente daqui a pouco. Se continuar a falhar, escreva para support@eleva.care.",
+      "dashboardFailed": "Não foi possível abrir o Stripe. Tente novamente.",
+      "syncSuccess": "Verificação de identidade sincronizada",
+      "syncFailed": "Não foi possível sincronizar a sua verificação de identidade. Tente novamente."
+    }
+  },
+  "identity": {
+    "title": "Identidade",
+    "description": "Verifique a sua identidade para poder receber. É exigido pela regulamentação financeira e protege a plataforma contra fraude.",
+    "statusTitle": "Verificação",
+    "status": {
+      "not_started": "Não verificada",
+      "requires_input": "Faltam dados",
+      "processing": "Em análise",
+      "verified": "Verificada",
+      "canceled": "Cancelada",
+      "failed": "Falhou"
+    },
+    "needs": "Demora apenas alguns minutos. Vai precisar de:",
+    "needsId": "Um documento de identificação com fotografia válido (passaporte, carta de condução ou cartão de cidadão)",
+    "needsSelfie": "Uma fotografia sua em tempo real",
+    "verifiedTitle": "A sua identidade está verificada",
+    "verifiedDescription": "Já pode configurar a sua conta de recebimentos.",
+    "requiresInput": "A sua verificação precisa de mais informação.",
+    "processing": "Estamos a analisar a sua verificação. Esta página atualiza-se sozinha.",
+    "pending": "Conclua a verificação de identidade para continuar.",
+    "start": "Iniciar verificação",
+    "starting": "A iniciar…",
+    "continue": "Continuar para a configuração de pagamentos",
+    "privacy": {
+      "title": "Os seus dados",
+      "notice": "Usamos o Stripe Identity para o verificar com segurança. Os seus dados são tratados de acordo com a nossa <privacy>Política de Privacidade</privacy> e o nosso <dpa>Acordo de Tratamento de Dados</dpa>.",
+      "security": "As suas informações de identidade são encriptadas e guardadas com segurança, de acordo com o RGPD, a LGPD e a HIPAA.",
+      "usage": "Só as usamos para:",
+      "usageFraud": "Prevenção de fraude e segurança",
+      "usageCompliance": "Cumprimento da regulamentação",
+      "usageTrust": "Criar confiança com os clientes",
+      "usagePayments": "Verificar a sua conta de recebimentos"
+    },
+    "toasts": {
+      "alreadyVerifiedRedirect": "Identidade já verificada",
+      "alreadyVerifiedRedirectDescription": "Vamos levá-lo de volta à configuração.",
+      "verified": "Identidade verificada",
+      "verifiedDescription": "A sua identidade foi verificada.",
+      "alreadyVerified": "Já verificada",
+      "alreadyVerifiedDescription": "A sua identidade já está verificada.",
+      "unsuccessful": "Verificação não concluída",
+      "canceled": "A verificação de identidade foi cancelada.",
+      "failed": "A verificação de identidade falhou. Tente novamente.",
+      "inProgress": "Verificação em curso",
+      "inProgressDescription": "Tem uma sessão de verificação aberta. Aguarde {minutes, plural, one {# minuto} other {# minutos}} antes de iniciar outra.",
+      "startFailed": "Não foi possível iniciar a verificação",
+      "rateLimited": "Demasiadas tentativas. Tente novamente daqui a {seconds, plural, one {# segundo} other {# segundos}}.",
+      "forbidden": "Não tem permissão para iniciar a verificação. Contacte o suporte.",
+      "serverError": "Algo correu mal do nosso lado. Tente mais tarde ou contacte o suporte se continuar a acontecer.",
+      "unavailable": "O serviço de verificação está indisponível. Tente mais tarde.",
+      "network": "Erro de rede. Verifique a sua ligação e tente novamente.",
+      "generic": "Não foi possível iniciar o processo de verificação. Tente novamente."
+    }
+  },
+  "callback": {
+    "description": "Estamos a confirmar a sua verificação com o Stripe.",
+    "checking": "A confirmar a sua verificação…",
+    "verified": "Identidade verificada!",
+    "requiresInput": "Precisamos de mais informação.",
+    "processing": "A sua verificação ainda está a ser processada.",
+    "failed": "A verificação falhou. Tente novamente.",
+    "unknown": "Não conseguimos ler o estado da sua verificação.",
+    "error": "Não foi possível confirmar o estado da sua verificação.",
+    "redirecting": "A redirecioná-lo agora…",
+    "retry": "Confirmar novamente",
+    "back": "Voltar à verificação de identidade"
+  },
+  "success": {
+    "description": "A seguir, configure a sua conta de recebimentos.",
+    "title": "Identidade verificada",
+    "body": "Obrigado por verificar a sua identidade. A seguir, configure a sua conta de recebimentos Stripe para que os pagamentos dos clientes cheguem ao seu banco.",
+    "setUp": "Configurar a conta de recebimentos",
+    "settingUp": "A configurar…",
+    "error": "Não foi possível configurar a sua conta de recebimentos. Tente novamente ou contacte o suporte se continuar a acontecer."
+  }
+}

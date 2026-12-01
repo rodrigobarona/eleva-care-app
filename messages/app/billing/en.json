@@ -1,1 +1,162 @@
-{}
+{
+  "billing": {
+    "title": "Billing",
+    "description": "Connect Stripe to get paid for your sessions, and manage your bank details and payouts.",
+    "account": {
+      "title": "Payout account",
+      "description": "Clients pay through Stripe. Your share goes to the bank account you add there.",
+      "notConnected": "You haven't connected Stripe yet. Connect it to start getting paid.",
+      "termsTitle": "Payment terms",
+      "terms": "By connecting your payment account, you agree to our <link>Payment Policies</link>. They explain fees, refunds and payout timing.",
+      "statusTitle": "Account status",
+      "setup": "Account setup",
+      "payments": "Payments",
+      "payouts": "Payouts",
+      "complete": "Complete",
+      "incomplete": "Incomplete",
+      "enabled": "On",
+      "disabled": "Off",
+      "statusUnavailable": "Couldn't load your account status from Stripe.",
+      "embeddedFailedTitle": "Stripe couldn't load here",
+      "embeddedFailedDescription": "Open your Stripe account settings on Stripe's site instead.",
+      "connect": "Connect with Stripe",
+      "connecting": "Connecting…",
+      "openStripe": "Open Stripe payout settings",
+      "completeSetup": "Complete Stripe setup",
+      "opening": "Opening Stripe…",
+      "openEarnings": "Open earnings",
+      "syncTitle": "Stripe may need more verification",
+      "syncDescription": "You've verified your identity, but your Stripe account may still need it. Sync it to finish setup.",
+      "sync": "Sync identity verification",
+      "syncing": "Syncing…"
+    },
+    "fees": {
+      "title": "Fees",
+      "description": "What you keep from each booking.",
+      "youReceive": "You receive",
+      "platformFee": "Eleva fee",
+      "ofBooking": "{percent} of the booking amount"
+    },
+    "timing": {
+      "title": "Payout timing",
+      "description": "When the money for a session reaches your bank.",
+      "intro": "You usually get paid 1–2 days after the session. It depends on when the client booked and where your account is.",
+      "howTitle": "How it works",
+      "steps": {
+        "paid": "When a client books and pays, the payment starts clearing straight away.",
+        "hold": "Stripe holds payments for {days, plural, one {# day} other {# days}} in {country} before they can be paid out.",
+        "early": "If the session was booked well ahead, the payment has already cleared by the session.",
+        "nextDay": "Then you're paid one day after the session.",
+        "lastMinute": "For last-minute bookings, you wait for the remaining days after the session."
+      },
+      "exampleTitle": "Example for {country} ({days, plural, one {# day} other {# days}})",
+      "examples": {
+        "tenDays": "Booked 10 days ahead: paid 1 day after the session",
+        "threeDays": "Booked 3 days ahead: paid {after, plural, one {# day} other {# days}} after the session",
+        "sameDay": "Booked the same day: paid {after, plural, one {# day} other {# days}} after the session"
+      },
+      "note": "You'll get a notification before each payout. Once you have a history with Stripe, payouts may get faster."
+    },
+    "earnings": {
+      "title": "Billing and earnings",
+      "description": "Billing is for Stripe setup, bank details and payouts. Earnings shows what each client and session paid you.",
+      "manageTitle": "Manage here",
+      "manageOnboarding": "Finish Stripe onboarding and compliance steps",
+      "manageBank": "Update your bank account and payout settings",
+      "viewTitle": "See your earnings",
+      "viewDescription": "Monthly and yearly totals, each client, sessions, pack sales, and what's scheduled or already paid out.",
+      "goToEarnings": "Go to earnings"
+    },
+    "toasts": {
+      "verificationCheckFailed": "Couldn't check your identity verification",
+      "verificationCheckFailedDescription": "Taking you to identity verification.",
+      "verificationRequired": "Verify your identity first",
+      "verificationRequiredDescription": "You need a verified identity before you can set up payments.",
+      "preparing": "Preparing your account",
+      "preparingDescription": "This can take a moment.",
+      "countryNotSupported": "Country not supported",
+      "countryNotSupportedDescription": "Stripe doesn't support payouts in {country}. We suggest {suggested}.",
+      "confirmCountry": "Stripe doesn't support {country}. Set up your account with {suggested} instead?",
+      "connectFailed": "Couldn't connect to Stripe",
+      "connectFailedDescription": "Try again in a moment. If it keeps failing, write to support@eleva.care.",
+      "dashboardFailed": "Couldn't open Stripe. Try again.",
+      "syncSuccess": "Identity verification synced",
+      "syncFailed": "Couldn't sync your identity verification. Try again."
+    }
+  },
+  "identity": {
+    "title": "Identity",
+    "description": "Verify your identity so you can get paid. Financial regulations require it, and it keeps the platform safe from fraud.",
+    "statusTitle": "Verification",
+    "status": {
+      "not_started": "Not verified",
+      "requires_input": "Needs more information",
+      "processing": "In review",
+      "verified": "Verified",
+      "canceled": "Canceled",
+      "failed": "Failed"
+    },
+    "needs": "It takes a few minutes. You'll need:",
+    "needsId": "A valid photo ID (passport, driving licence or ID card)",
+    "needsSelfie": "A live photo of yourself",
+    "verifiedTitle": "Your identity is verified",
+    "verifiedDescription": "You can now set up your payout account.",
+    "requiresInput": "Your verification needs more information.",
+    "processing": "We're reviewing your verification. This page updates on its own.",
+    "pending": "Complete identity verification to continue.",
+    "start": "Start verification",
+    "starting": "Starting…",
+    "continue": "Continue to payment setup",
+    "privacy": {
+      "title": "Your data",
+      "notice": "We use Stripe Identity to verify you securely. Your data is handled under our <privacy>Privacy Policy</privacy> and <dpa>Data Processing Agreement</dpa>.",
+      "security": "Your identity information is encrypted and stored securely, in line with GDPR, LGPD and HIPAA.",
+      "usage": "We only use it for:",
+      "usageFraud": "Fraud prevention and security",
+      "usageCompliance": "Regulatory compliance",
+      "usageTrust": "Building trust with clients",
+      "usagePayments": "Verifying your payment account"
+    },
+    "toasts": {
+      "alreadyVerifiedRedirect": "Identity already verified",
+      "alreadyVerifiedRedirectDescription": "Taking you back to your setup.",
+      "verified": "Identity verified",
+      "verifiedDescription": "Your identity has been verified.",
+      "alreadyVerified": "Already verified",
+      "alreadyVerifiedDescription": "Your identity is already verified.",
+      "unsuccessful": "Verification unsuccessful",
+      "canceled": "Identity verification was canceled.",
+      "failed": "Identity verification failed. Try again.",
+      "inProgress": "Verification in progress",
+      "inProgressDescription": "You have a verification session open. Wait {minutes, plural, one {# minute} other {# minutes}} before starting a new one.",
+      "startFailed": "Couldn't start verification",
+      "rateLimited": "Too many attempts. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+      "forbidden": "You don't have permission to start verification. Contact support.",
+      "serverError": "Something went wrong on our side. Try again later, or contact support if it keeps happening.",
+      "unavailable": "The verification service is unavailable. Try again later.",
+      "network": "Network error. Check your connection and try again.",
+      "generic": "Couldn't start the verification process. Try again."
+    }
+  },
+  "callback": {
+    "description": "We're checking your verification with Stripe.",
+    "checking": "Checking your verification…",
+    "verified": "Identity verified!",
+    "requiresInput": "We need more information.",
+    "processing": "Your verification is still being processed.",
+    "failed": "Verification failed. Try again.",
+    "unknown": "We couldn't read your verification status.",
+    "error": "Couldn't check your verification status.",
+    "redirecting": "Taking you there now…",
+    "retry": "Check again",
+    "back": "Back to identity verification"
+  },
+  "success": {
+    "description": "Next, set up your payout account.",
+    "title": "Identity verified",
+    "body": "Thanks for verifying your identity. Next, set up your Stripe payout account so client payments reach your bank.",
+    "setUp": "Set up payout account",
+    "settingUp": "Setting up…",
+    "error": "Couldn't set up your payout account. Try again, or contact support if it keeps happening."
+  }
+}

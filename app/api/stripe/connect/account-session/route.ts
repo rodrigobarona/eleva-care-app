@@ -48,6 +48,22 @@ export async function POST() {
         payouts_list: {
           enabled: true,
         },
+        // Billing page (/account/billing): onboarding, account details and
+        // requirement banners inside the app instead of Stripe-hosted pages.
+        // Express accounts: Stripe collects requirements and bank details, and
+        // asks the expert to sign in to Stripe (default authentication kept).
+        account_onboarding: {
+          enabled: true,
+          features: { external_account_collection: true },
+        },
+        account_management: {
+          enabled: true,
+          features: { external_account_collection: true },
+        },
+        notification_banner: {
+          enabled: true,
+          features: { external_account_collection: true },
+        },
       },
     });
 
