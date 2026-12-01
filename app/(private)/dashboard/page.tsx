@@ -131,6 +131,9 @@ async function OpenSlotsSection({
     return <SectionError title={t('openSlots.error')} />;
   }
   if (!data) return null;
+  // Without Google Calendar the times could clash with other plans; "Needs
+  // attention" already asks to reconnect it.
+  if (data.calendarError) return <SectionError title={t('openSlots.calendarError')} />;
   const format = createClientFormatter({ locale, timeZone: timezone, now });
   const view = buildOpenSlotsView(data, format, {
     bookingUrl: `${ENV_HELPERS.getBaseUrl()}/${username}/${data.event.slug}`,

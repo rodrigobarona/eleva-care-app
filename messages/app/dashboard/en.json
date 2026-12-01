@@ -122,6 +122,7 @@
     "copyLabel": "Copy a booking link for {time}",
     "more": "+{count} more",
     "hint": "Tap a time to copy a link that opens it ready to book. Send it to a client.",
-    "error": "Open times couldn't be loaded."
+    "error": "Open times couldn't be loaded.",
+    "calendarError": "Free times can't be shown until Google Calendar is connected again."
   }
 }

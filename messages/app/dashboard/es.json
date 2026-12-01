@@ -122,6 +122,7 @@
     "copyLabel": "Copiar un enlace de reserva para {time}",
     "more": "+{count} más",
     "hint": "Toca un horario para copiar un enlace que lo abre listo para reservar. Envíaselo a una clienta.",
-    "error": "No se pudieron cargar los horarios libres."
+    "error": "No se pudieron cargar los horarios libres.",
+    "calendarError": "No se pueden mostrar los horarios libres hasta que vuelvas a conectar Google Calendar."
   }
 }
