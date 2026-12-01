@@ -3,20 +3,28 @@
 import { PRACTITIONER_AGREEMENT_CONFIG } from '@/config/legal-agreements';
 import { db } from '@/drizzle/db';
 import { ProfileTable } from '@/drizzle/schema';
-import { hasRole } from '@/lib/auth/roles.server';
+import { isExpertRole } from '@/lib/auth/roles';
+import { getCachedUserById } from '@/lib/cache/clerk-cache';
 import { HOME_EXPERTS_CACHE_TAG } from '@/lib/constants/cache-tags';
 import { logAuditEvent } from '@/lib/utils/server/audit';
 import { getRequestMetadata } from '@/lib/utils/server/server-utils';
-import { checkExpertSetupStatus } from '@/server/actions/expert-setup';
 import { getIncompleteSetupSteps } from '@/server/expert-setup-steps';
 import {
   PRACTITIONER_AGREEMENT_ACCEPTED,
   PROFILE_PUBLISHED,
   PROFILE_UNPUBLISHED,
 } from '@/types/audit';
-import { auth, currentUser } from '@clerk/nextjs/server';
+import { auth } from '@clerk/nextjs/server';
 import { eq } from 'drizzle-orm';
 import { revalidatePath, revalidateTag } from 'next/cache';
+
+/** Why a toggle failed, for the UI to show a translated message. */
+export type ProfilePublicationError =
+  | 'not_authenticated'
+  | 'not_authorized'
+  | 'profile_not_found'
+  | 'setup_incomplete'
+  | 'update_failed';
 
 /**
  * Toggles the publication status of an expert profile.
@@ -24,16 +32,36 @@ import { revalidatePath, revalidateTag } from 'next/cache';
  */
 export async function toggleProfilePublication() {
   const { userId } = await auth();
-  const user = await currentUser();
 
-  if (!userId || !user) {
-    return { success: false, message: 'Not authenticated', isPublished: false };
+  if (!userId) {
+    return {
+      success: false,
+      message: 'Not authenticated',
+      isPublished: false,
+      error: 'not_authenticated' as ProfilePublicationError,
+    };
   }
 
-  // Check if user has expert role
-  const isExpert = (await hasRole('community_expert')) || (await hasRole('top_expert'));
-  if (!isExpert) {
-    return { success: false, message: 'Not authorized', isPublished: false };
+  // One (Redis-cached) Clerk lookup for the role, the setup steps and the
+  // name in the audit log. Every setup-step write invalidates the cache.
+  const user = await getCachedUserById(userId);
+
+  if (!user) {
+    return {
+      success: false,
+      message: 'Not authenticated',
+      isPublished: false,
+      error: 'not_authenticated' as ProfilePublicationError,
+    };
+  }
+
+  if (!isExpertRole(user.publicMetadata?.role)) {
+    return {
+      success: false,
+      message: 'Not authorized',
+      isPublished: false,
+      error: 'not_authorized' as ProfilePublicationError,
+    };
   }
 
   try {
@@ -43,7 +71,12 @@ export async function toggleProfilePublication() {
     });
 
     if (!profile) {
-      return { success: false, message: 'Profile not found', isPublished: false };
+      return {
+        success: false,
+        message: 'Profile not found',
+        isPublished: false,
+        error: 'profile_not_found' as ProfilePublicationError,
+      };
     }
 
     // Calculate the target publication status
@@ -51,18 +84,8 @@ export async function toggleProfilePublication() {
 
     // If trying to publish (not unpublish), check if all steps are complete
     if (targetPublishedStatus === true) {
-      // Fail closed: a failed lookup or a missing step blocks publishing.
-      const setupStatus = await checkExpertSetupStatus();
-      if (!setupStatus.success) {
-        return {
-          success: false,
-          message: 'Could not check your setup steps. Please try again.',
-          isPublished: false,
-        };
-      }
-
       const incompleteSteps = getIncompleteSetupSteps(
-        (setupStatus.setupStatus ?? {}) as Record<string, boolean>,
+        (user.unsafeMetadata?.expertSetup as Record<string, boolean> | undefined) ?? {},
       );
       if (incompleteSteps.length > 0) {
         return {
@@ -70,6 +93,7 @@ export async function toggleProfilePublication() {
           message: 'Cannot publish profile until all setup steps are complete',
           isPublished: false,
           incompleteSteps,
+          error: 'setup_incomplete' as ProfilePublicationError,
         };
       }
     }
@@ -165,6 +189,7 @@ export async function toggleProfilePublication() {
     revalidatePath('/booking/expert/[username]');
     revalidatePath('/account');
     revalidatePath('/booking/expert');
+    revalidatePath('/setup');
 
     return {
       success: true,
@@ -177,6 +202,7 @@ export async function toggleProfilePublication() {
       success: false,
       message: 'Failed to update profile publication status',
       isPublished: false,
+      error: 'update_failed' as ProfilePublicationError,
     };
   }
 }

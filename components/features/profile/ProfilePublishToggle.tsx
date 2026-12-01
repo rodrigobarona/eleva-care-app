@@ -1,8 +1,8 @@
 'use client';
 
+import { Callout, StatusBadge } from '@/components/shared/page';
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -10,16 +10,31 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Link } from '@/lib/i18n/navigation';
-import { toggleProfilePublication } from '@/server/actions/expert-profile';
+import {
+  type ProfilePublicationError,
+  toggleProfilePublication,
+} from '@/server/actions/expert-profile';
 import { checkExpertSetupStatus } from '@/server/actions/expert-setup';
-import { AlertTriangle, CheckCircle2, FileText, Info } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { toast } from 'sonner';
+
+const STEP_KEYS = [
+  'profile',
+  'availability',
+  'events',
+  'google_account',
+  'identity',
+  'payment',
+] as const;
+
+type DialogMode = 'publish' | 'unpublish' | 'incomplete';
 
 interface ProfilePublishToggleProps {
   initialPublishedStatus: boolean;
@@ -31,12 +46,14 @@ export function ProfilePublishToggle({
   initialPublishedStatus,
   onPublishedChange,
 }: ProfilePublishToggleProps) {
-  const t = useTranslations('profilePublish');
+  const t = useTranslations('app.profile.publish');
+  const tCommon = useTranslations('app.common');
   const [isPublished, setIsPublished] = useState(initialPublishedStatus);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isChecking, startChecking] = useTransition();
+  const [isSaving, startSaving] = useTransition();
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
   const [incompleteSteps, setIncompleteSteps] = useState<string[]>([]);
-  const [dialogMode, setDialogMode] = useState<'publish' | 'unpublish' | 'incomplete'>('publish');
+  const [dialogMode, setDialogMode] = useState<DialogMode>('publish');
   const [agreedToTerms, setAgreedToTerms] = useState(false);
 
   useEffect(() => {
@@ -51,198 +68,166 @@ export function ProfilePublishToggle({
     }
   }, [showConfirmDialog, dialogMode]);
 
-  async function checkCompletionStatus() {
-    try {
-      const setupStatus = await checkExpertSetupStatus();
-      if (!setupStatus.success) throw new Error(setupStatus.error);
-
-      const incomplete = setupStatus.incompleteSteps ?? [];
-      setIncompleteSteps(incomplete);
-
-      return incomplete.length === 0;
-    } catch (error) {
-      console.error('Error checking completion status:', error);
-      toast.error('Failed to check profile completion status');
-      return false;
-    }
-  }
-
-  const getStepName = (step: string): string => {
-    const stepNames: Record<string, string> = {
-      profile: 'Complete your profile',
-      availability: 'Set your availability',
-      events: 'Create at least one service',
-      identity: 'Verify your identity',
-      payment: 'Connect a payment account',
-      google_account: 'Connect your Google account',
-    };
-
-    return stepNames[step] || step;
+  const openDialog = (mode: DialogMode) => {
+    setDialogMode(mode);
+    setShowConfirmDialog(true);
   };
 
-  const handleToggleRequest = async () => {
+  const isStepKey = (step: string): step is (typeof STEP_KEYS)[number] =>
+    (STEP_KEYS as readonly string[]).includes(step);
+  const stepName = (step: string) => (isStepKey(step) ? t(`steps.${step}`) : step);
+
+  const handleToggleRequest = () => {
     if (isPublished) {
       // If currently published, confirm before unpublishing
-      setDialogMode('unpublish');
-      setShowConfirmDialog(true);
-    } else {
-      // If not published, check if all steps are complete before allowing publish
-      setIsLoading(true);
-      const isComplete = await checkCompletionStatus();
-      setIsLoading(false);
-
-      if (isComplete) {
-        setDialogMode('publish');
-        setShowConfirmDialog(true);
-      } else {
-        setDialogMode('incomplete');
-        setShowConfirmDialog(true);
-      }
+      openDialog('unpublish');
+      return;
     }
+
+    // If not published, check that all steps are complete before allowing publish
+    startChecking(async () => {
+      try {
+        const setupStatus = await checkExpertSetupStatus();
+        if (!setupStatus.success) throw new Error(setupStatus.error);
+
+        const incomplete = setupStatus.incompleteSteps ?? [];
+        setIncompleteSteps(incomplete);
+        openDialog(incomplete.length === 0 ? 'publish' : 'incomplete');
+      } catch (error) {
+        console.error('Error checking completion status:', error);
+        toast.error(t('toast.checkError'));
+      }
+    });
   };
 
-  const handleToggle = async () => {
-    setIsLoading(true);
-    try {
-      // If we're unpublishing, we can proceed directly with less validation
-      const result = await toggleProfilePublication();
+  const errorMessage = (error: ProfilePublicationError | undefined) =>
+    error === 'profile_not_found' ? t('toast.profileMissing') : t('toast.error');
 
-      if (result.success) {
-        setIsPublished(result.isPublished);
-        onPublishedChange?.(result.isPublished);
-        toast.success(result.message);
-        // Close the dialog on success
-        setShowConfirmDialog(false);
-      } else {
-        // If the toggle failed due to incomplete steps, show which steps are missing
-        if (result.incompleteSteps) {
+  const handleToggle = () => {
+    startSaving(async () => {
+      try {
+        const result = await toggleProfilePublication();
+
+        if (result.success) {
+          setIsPublished(result.isPublished);
+          onPublishedChange?.(result.isPublished);
+          toast.success(result.isPublished ? t('toast.published') : t('toast.unpublished'));
+          setShowConfirmDialog(false);
+        } else if (result.incompleteSteps) {
+          // The toggle failed because steps are missing: show which
           setIncompleteSteps(result.incompleteSteps);
-          setDialogMode('incomplete');
-          setShowConfirmDialog(true);
+          openDialog('incomplete');
         } else {
-          toast.error(result.message);
-          // Close the dialog on error
+          toast.error(errorMessage(result.error));
           setShowConfirmDialog(false);
         }
+      } catch (error) {
+        console.error('Error toggling profile publication:', error);
+        toast.error(t('toast.error'));
+        setShowConfirmDialog(false);
       }
-    } catch (error) {
-      console.error('Error toggling profile publication:', error);
-      toast.error('Failed to update publication status');
-      // Close the dialog on error
-      setShowConfirmDialog(false);
-    } finally {
-      setIsLoading(false);
-    }
+    });
   };
 
   return (
     <>
-      <div className="flex items-center space-x-2">
+      <div className="flex items-center gap-3">
         <Switch
           id="profile-published"
           checked={isPublished}
-          disabled={isLoading}
+          disabled={isChecking || isSaving}
           onCheckedChange={handleToggleRequest}
+          aria-label={t('label')}
         />
-        <Label htmlFor="profile-published" className="text-sm font-medium">
-          {isPublished ? (
-            <span className="flex items-center text-green-600">
-              <CheckCircle2 className="mr-1 h-4 w-4" />
+        <Label htmlFor="profile-published" className="flex items-center gap-2 text-sm">
+          {isChecking ? (
+            <span className="flex items-center gap-1.5 text-eleva-neutral-900/60">
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+              {t('checking')}
+            </span>
+          ) : isPublished ? (
+            <StatusBadge tone="success" dot>
               {t('status.published')}
-            </span>
+            </StatusBadge>
           ) : (
-            <span className="flex items-center text-muted-foreground">
-              <Info className="mr-1 h-4 w-4" />
+            <StatusBadge tone="neutral" dot>
               {t('status.notPublished')}
-            </span>
+            </StatusBadge>
           )}
         </Label>
       </div>
 
-      <AlertDialog open={showConfirmDialog} onOpenChange={setShowConfirmDialog}>
+      <AlertDialog
+        open={showConfirmDialog}
+        onOpenChange={(open) => {
+          // Stay open while the change is being saved
+          if (!isSaving) setShowConfirmDialog(open);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             {dialogMode === 'incomplete' ? (
               <>
-                <AlertDialogTitle className="flex items-center">
-                  <AlertTriangle className="mr-2 h-5 w-5 text-amber-500" />
-                  {t('incompleteDialog.title')}
-                </AlertDialogTitle>
+                <AlertDialogTitle>{t('incompleteDialog.title')}</AlertDialogTitle>
                 <AlertDialogDescription>{t('incompleteDialog.description')}</AlertDialogDescription>
-                <div className="mt-3">
-                  <ul className="list-disc space-y-1 pl-5">
-                    {incompleteSteps.map((step) => (
-                      <li key={step}>{getStepName(step)}</li>
-                    ))}
-                  </ul>
-                </div>
+                <ul className="list-disc space-y-1 pl-5 text-sm text-eleva-neutral-900">
+                  {incompleteSteps.map((step) => (
+                    <li key={step}>{stepName(step)}</li>
+                  ))}
+                </ul>
               </>
             ) : dialogMode === 'publish' ? (
               <>
-                <AlertDialogTitle className="flex items-center">
-                  <CheckCircle2 className="mr-2 h-5 w-5 text-green-600" />
-                  {t('publishDialog.title')}
-                </AlertDialogTitle>
-                <AlertDialogDescription className="space-y-4">
-                  <p>{t('publishDialog.description')}</p>
+                <AlertDialogTitle>{t('publishDialog.title')}</AlertDialogTitle>
+                <AlertDialogDescription>{t('publishDialog.description')}</AlertDialogDescription>
 
-                  {/* Legal Agreement Section */}
-                  <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950">
-                    <div className="mb-3 flex items-start">
-                      <FileText className="mr-2 mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600 dark:text-amber-400" />
-                      <p className="text-sm font-medium text-amber-900 dark:text-amber-100">
-                        {t('publishDialog.agreementRequired')}
-                      </p>
-                    </div>
-
-                    <div className="flex items-start space-x-2">
-                      <Checkbox
-                        id="agree-practitioner-terms"
-                        checked={agreedToTerms}
-                        onCheckedChange={(checked) => setAgreedToTerms(checked as boolean)}
-                        className="mt-0.5"
-                      />
-                      <Label
-                        htmlFor="agree-practitioner-terms"
-                        className="cursor-pointer text-sm leading-relaxed text-amber-900 dark:text-amber-100"
+                {/* Legal agreement */}
+                <Callout tone="warning" title={t('publishDialog.agreementRequired')}>
+                  <div className="mt-2 flex items-start gap-2">
+                    <Checkbox
+                      id="agree-practitioner-terms"
+                      checked={agreedToTerms}
+                      onCheckedChange={(checked) => setAgreedToTerms(checked === true)}
+                      className="mt-0.5"
+                    />
+                    <Label
+                      htmlFor="agree-practitioner-terms"
+                      className="cursor-pointer text-sm font-normal leading-relaxed text-eleva-neutral-900"
+                    >
+                      {t('publishDialog.agreementText')}{' '}
+                      <Link
+                        href="/legal/expert-agreement"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium text-eleva-primary underline underline-offset-2"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        {t('publishDialog.agreementText')}{' '}
-                        <Link
-                          href="/legal/expert-agreement"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold underline underline-offset-2 hover:text-amber-700 dark:hover:text-amber-300"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {t('publishDialog.expertAgreement')}
-                        </Link>
-                        , {t('publishDialog.agreementIncludes')}
-                      </Label>
-                    </div>
+                        {t('publishDialog.expertAgreement')}
+                      </Link>
+                      , {t('publishDialog.agreementIncludes')}
+                    </Label>
                   </div>
+                </Callout>
 
-                  <p className="text-xs text-muted-foreground">{t('publishDialog.disclaimer')}</p>
-                </AlertDialogDescription>
+                <p className="text-xs text-eleva-neutral-900/60">{t('publishDialog.disclaimer')}</p>
               </>
             ) : (
               <>
-                <AlertDialogTitle className="flex items-center">
-                  <AlertTriangle className="mr-2 h-5 w-5 text-amber-500" />
-                  {t('unpublishDialog.title')}
-                </AlertDialogTitle>
+                <AlertDialogTitle>{t('unpublishDialog.title')}</AlertDialogTitle>
                 <AlertDialogDescription>{t('unpublishDialog.description')}</AlertDialogDescription>
               </>
             )}
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t('buttons.cancel')}</AlertDialogCancel>
-            {dialogMode !== 'incomplete' && (
-              <AlertDialogAction
-                onClick={handleToggle}
-                disabled={isLoading || (dialogMode === 'publish' && !agreedToTerms)}
-              >
-                {dialogMode === 'publish' ? t('buttons.publish') : t('buttons.unpublish')}
-              </AlertDialogAction>
+            <AlertDialogCancel disabled={isSaving}>{tCommon('cancel')}</AlertDialogCancel>
+            {dialogMode === 'incomplete' ? null : dialogMode === 'publish' ? (
+              <Button onClick={handleToggle} loading={isSaving} disabled={!agreedToTerms}>
+                {isSaving ? t('buttons.publishing') : t('buttons.publish')}
+              </Button>
+            ) : (
+              <Button onClick={handleToggle} loading={isSaving}>
+                {isSaving ? t('buttons.unpublishing') : t('buttons.unpublish')}
+              </Button>
             )}
           </AlertDialogFooter>
         </AlertDialogContent>

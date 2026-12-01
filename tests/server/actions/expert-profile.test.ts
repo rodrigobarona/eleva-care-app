@@ -6,22 +6,32 @@ import { toggleProfilePublication } from '@/server/actions/expert-profile';
  * Demonstrates proper mocking of complex server dependencies
  */
 
+const ALL_STEPS_DONE = {
+  profile: true,
+  availability: true,
+  events: true,
+  identity: true,
+  payment: true,
+  google_account: true,
+};
+
+function expertUser(
+  expertSetup: Record<string, boolean> = ALL_STEPS_DONE,
+  role = 'community_expert',
+) {
+  return {
+    id: 'test-user-id',
+    firstName: 'Test',
+    lastName: 'Expert',
+    publicMetadata: { role },
+    unsafeMetadata: { expertSetup },
+  };
+}
+
 // Create reusable mocks
 const authMock = jest.fn(() => Promise.resolve({ userId: 'test-user-id' }));
-const currentUserMock = jest.fn(() => Promise.resolve({ id: 'test-user-id' }));
-const hasRoleMock = jest.fn(() => Promise.resolve(true));
-const checkExpertSetupStatusMock = jest.fn(() =>
-  Promise.resolve({
-    success: true,
-    setupStatus: {
-      profile: true,
-      availability: true,
-      events: true,
-      identity: true,
-      payment: true,
-      google_account: true,
-    },
-  }),
+const getCachedUserByIdMock = jest.fn((_userId: string) =>
+  Promise.resolve(expertUser() as ReturnType<typeof expertUser> | null),
 );
 const findFirstMock = jest.fn();
 const revalidatePathMock = jest.fn();
@@ -29,23 +39,11 @@ const revalidatePathMock = jest.fn();
 // Mock all dependencies before importing the function to test
 jest.mock('@clerk/nextjs/server', () => ({
   auth: jest.fn().mockImplementation((...args: Parameters<typeof authMock>) => authMock(...args)),
-  currentUser: jest
-    .fn()
-    .mockImplementation((...args: Parameters<typeof currentUserMock>) => currentUserMock(...args)),
 }));
 
-jest.mock('@/lib/auth/roles.server', () => ({
-  hasRole: jest
-    .fn()
-    .mockImplementation((...args: Parameters<typeof hasRoleMock>) => hasRoleMock(...args)),
-}));
-
-jest.mock('@/server/actions/expert-setup', () => ({
-  checkExpertSetupStatus: jest
-    .fn()
-    .mockImplementation((...args: Parameters<typeof checkExpertSetupStatusMock>) =>
-      checkExpertSetupStatusMock(...args),
-    ),
+// The one Clerk lookup (role, setup steps, audit name)
+jest.mock('@/lib/cache/clerk-cache', () => ({
+  getCachedUserById: (userId: string) => getCachedUserByIdMock(userId),
 }));
 
 // DB operations with chainable update mocks
@@ -108,23 +106,11 @@ describe('toggleProfilePublication', () => {
 
     // Set default mock behavior
     authMock.mockResolvedValue({ userId: 'test-user-id' });
-    currentUserMock.mockResolvedValue({ id: 'test-user-id' });
-    hasRoleMock.mockResolvedValue(true);
+    getCachedUserByIdMock.mockResolvedValue(expertUser());
     findFirstMock.mockResolvedValue({
       id: 1,
       clerkUserId: 'test-user-id',
       published: false, // Default to unpublished
-    });
-    checkExpertSetupStatusMock.mockResolvedValue({
-      success: true,
-      setupStatus: {
-        profile: true,
-        availability: true,
-        events: true,
-        identity: true,
-        payment: true,
-        google_account: true,
-      },
     });
   });
 
@@ -153,7 +139,7 @@ describe('toggleProfilePublication', () => {
         practitionerAgreementIpAddress: expect.any(String),
       }),
     );
-    expect(revalidatePathMock).toHaveBeenCalledTimes(5); // Revalidates multiple paths
+    expect(revalidatePathMock).toHaveBeenCalledTimes(6); // Revalidates multiple paths
   });
 
   it('should only record agreement data on first publish', async () => {
@@ -181,7 +167,7 @@ describe('toggleProfilePublication', () => {
     expect(updateSetMock).toHaveBeenCalledWith({
       published: true,
     });
-    expect(revalidatePathMock).toHaveBeenCalledTimes(5);
+    expect(revalidatePathMock).toHaveBeenCalledTimes(6);
   });
 
   it('should unpublish a profile when it is published', async () => {
@@ -204,14 +190,11 @@ describe('toggleProfilePublication', () => {
 
     // Verify the DB operations
     expect(updateSetMock).toHaveBeenCalledWith({ published: false });
-    // Verify setup status is NOT checked when unpublishing
-    expect(checkExpertSetupStatusMock).not.toHaveBeenCalled();
   });
 
   it('should return error if user is not authenticated', async () => {
     // Arrange - mock unauthenticated user
     authMock.mockResolvedValueOnce({ userId: null as any });
-    currentUserMock.mockResolvedValueOnce(null as any);
 
     // Act
     const result = await toggleProfilePublication();
@@ -221,6 +204,7 @@ describe('toggleProfilePublication', () => {
       success: false,
       message: 'Not authenticated',
       isPublished: false,
+      error: 'not_authenticated',
     });
 
     // Verify no DB operations
@@ -230,7 +214,7 @@ describe('toggleProfilePublication', () => {
 
   it('should return error if user is not an expert', async () => {
     // Arrange - mock non-expert user
-    hasRoleMock.mockResolvedValue(false);
+    getCachedUserByIdMock.mockResolvedValue(expertUser(ALL_STEPS_DONE, 'user'));
 
     // Act
     const result = await toggleProfilePublication();
@@ -240,6 +224,7 @@ describe('toggleProfilePublication', () => {
       success: false,
       message: 'Not authorized',
       isPublished: false,
+      error: 'not_authorized',
     });
 
     // Verify no DB operations
@@ -259,6 +244,7 @@ describe('toggleProfilePublication', () => {
       success: false,
       message: 'Profile not found',
       isPublished: false,
+      error: 'profile_not_found',
     });
 
     // Verify no update operations
@@ -267,16 +253,15 @@ describe('toggleProfilePublication', () => {
 
   it('should return error if expert setup is incomplete', async () => {
     // Arrange - mock incomplete setup
-    checkExpertSetupStatusMock.mockResolvedValue({
-      success: true,
-      setupStatus: {
+    getCachedUserByIdMock.mockResolvedValue(
+      expertUser({
         profile: true,
         availability: false, // Not complete
         events: true,
         identity: true,
         // payment and google_account missing: count as incomplete
-      },
-    });
+      }),
+    );
 
     // Act
     const result = await toggleProfilePublication();
@@ -287,19 +272,39 @@ describe('toggleProfilePublication', () => {
       message: 'Cannot publish profile until all setup steps are complete',
       isPublished: false,
       incompleteSteps: ['availability', 'payment', 'google_account'],
+      error: 'setup_incomplete',
     });
 
     // Verify no update operations
     expect(updateSetMock).not.toHaveBeenCalled();
   });
 
-  it('blocks publishing when the setup check fails', async () => {
-    checkExpertSetupStatusMock.mockResolvedValue({ success: false } as never);
+  it('blocks publishing when the user lookup fails', async () => {
+    getCachedUserByIdMock.mockResolvedValue(null);
 
     const result = await toggleProfilePublication();
 
     expect(result).toMatchObject({ success: false, isPublished: false });
     expect(updateSetMock).not.toHaveBeenCalled();
+  });
+
+  it('blocks publishing when the setup status is missing', async () => {
+    getCachedUserByIdMock.mockResolvedValue({
+      ...expertUser(),
+      unsafeMetadata: {} as never,
+    });
+
+    const result = await toggleProfilePublication();
+
+    expect(result).toMatchObject({ success: false, error: 'setup_incomplete' });
+    expect(updateSetMock).not.toHaveBeenCalled();
+  });
+
+  it('looks the user up once and refreshes the setup page', async () => {
+    await toggleProfilePublication();
+
+    expect(getCachedUserByIdMock).toHaveBeenCalledTimes(1);
+    expect(revalidatePathMock).toHaveBeenCalledWith('/setup');
   });
 
   it('should handle database errors gracefully', async () => {
@@ -322,6 +327,7 @@ describe('toggleProfilePublication', () => {
         success: false,
         message: 'Failed to update profile publication status',
         isPublished: false,
+        error: 'update_failed',
       });
 
       // Verify error is handled gracefully

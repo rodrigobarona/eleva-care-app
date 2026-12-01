@@ -66,9 +66,12 @@ export async function updateProfile(userId: string, data: ProfileFormValues) {
     // Transform and validate social media links
     const transformedData = {
       ...data,
+      // No second category: the form sends null (its "None" option)
+      secondaryCategoryId:
+        data.secondaryCategoryId && data.secondaryCategoryId !== 'none'
+          ? data.secondaryCategoryId
+          : '',
       socialLinks: data.socialLinks.map((link) => {
-        console.log('Raw input:', { name: link.name, url: link.url });
-
         // Handle empty or undefined URLs
         if (!link.url?.trim()) {
           return { name: link.name, url: '' };
@@ -117,7 +120,13 @@ export async function updateProfile(userId: string, data: ProfileFormValues) {
     };
 
     // Validate transformed data against schema
-    const validatedData = await expertProfileUpdateSchema.parseAsync(transformedData);
+    const parsedData = await expertProfileUpdateSchema.parseAsync(transformedData);
+    // An empty second category is saved as null (it's a uuid column), which
+    // also clears a previously chosen one.
+    const validatedData = {
+      ...parsedData,
+      secondaryCategoryId: parsedData.secondaryCategoryId || null,
+    };
 
     // Upsert the profile data
     await db

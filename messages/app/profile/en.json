@@ -1,1 +1,137 @@
-{}
+{
+  "title": "Profile",
+  "description": "What clients see on your public profile. Publish it when you're ready to take bookings.",
+  "sections": {
+    "photo": {
+      "title": "Photo and name",
+      "description": "Your photo, your name and the username in your profile link."
+    },
+    "about": {
+      "title": "Headline and bio",
+      "description": "How you introduce yourself to clients."
+    },
+    "categories": {
+      "title": "Categories",
+      "description": "Where clients find you when they browse experts."
+    },
+    "social": {
+      "title": "Social links",
+      "description": "Optional. Shown on your public profile."
+    }
+  },
+  "photo": {
+    "label": "Profile photo",
+    "alt": "Your profile photo",
+    "upload": "Upload photo",
+    "change": "Change photo",
+    "uploading": "Uploading…",
+    "reset": "Use account photo",
+    "help": "Up to 4.5 MB. A portrait (2:3) photo works best.",
+    "tooLarge": "The image must be smaller than 4.5 MB.",
+    "tooLargeHint": "Choose a smaller file.",
+    "processError": "That image couldn't be used. Try a different one.",
+    "uploadError": "Your photo couldn't be uploaded. Try again."
+  },
+  "fields": {
+    "firstName": "First name",
+    "firstNamePlaceholder": "Jane",
+    "lastName": "Last name",
+    "lastNamePlaceholder": "Doe",
+    "username": "Username",
+    "usernamePlaceholder": "username",
+    "usernameHelp": "Used in your profile link. Changing it changes the link.",
+    "headline": "Headline",
+    "headlinePlaceholder": "Women's health physiotherapist",
+    "headlineHelp": "One line about who you are and what you're known for.",
+    "shortBio": "Short intro",
+    "shortBioPlaceholder": "A short introduction",
+    "shortBioHelp": "Shown on cards and previews.",
+    "longBio": "About you",
+    "longBioPlaceholder": "Tell clients about yourself, your experience and how you work…",
+    "longBioHelp": "Shown on your public profile.",
+    "primaryCategory": "Main category",
+    "primaryCategoryPlaceholder": "Choose a category",
+    "primaryCategoryHelp": "The area that best describes your work.",
+    "secondaryCategory": "Second category",
+    "secondaryCategoryPlaceholder": "Choose a category (optional)",
+    "secondaryCategoryHelp": "Optional. Another area you work in.",
+    "secondaryCategoryNeedsPrimary": "Choose a main category first.",
+    "noCategory": "None",
+    "mainCategoryTag": "(main)",
+    "socialPlaceholder": "username",
+    "socialHelp": "Your username, without @."
+  },
+  "badges": {
+    "verified": "Verified",
+    "notVerified": "Not verified",
+    "verifiedInfoTitle": "Verified expert",
+    "verifiedInfo": "Eleva has checked this expert's credentials. The badge helps clients find trusted professionals.",
+    "topExpert": "Top Expert",
+    "communityExpert": "Community Expert",
+    "tierInfoTitle": "Top Expert",
+    "tierInfo": "Top Experts are recognised leaders in their field, chosen by Eleva for their work and engagement on the platform.",
+    "moreInfo": "About this badge"
+  },
+  "validation": {
+    "firstNameRequired": "Enter your first name.",
+    "lastNameRequired": "Enter your last name.",
+    "headlineTooShort": "Use at least 2 characters.",
+    "shortBioTooLong": "Use 160 characters or fewer.",
+    "longBioTooLong": "Use 2,000 characters or fewer.",
+    "primaryCategoryRequired": "Choose a main category.",
+    "invalidCategory": "Choose a category from the list.",
+    "invalidPhoto": "The photo link isn't valid. Upload the photo again.",
+    "invalidSocial": "Enter a username or a full link."
+  },
+  "toast": {
+    "saved": "Profile saved",
+    "saveError": "Your profile couldn't be saved. Try again.",
+    "usernameError": "Your username couldn't be changed"
+  },
+  "publish": {
+    "label": "Public profile",
+    "status": {
+      "published": "Published",
+      "notPublished": "Not published"
+    },
+    "checking": "Checking…",
+    "publishDialog": {
+      "title": "Publish your profile",
+      "description": "Clients will be able to find your profile and book your services. Your profile, services and availability become public.",
+      "agreementRequired": "Agreement required",
+      "agreementText": "I have read and agree to the",
+      "expertAgreement": "Expert Agreement",
+      "agreementIncludes": "including professional conduct standards, liability terms and platform obligations",
+      "disclaimer": "By publishing, you confirm that you are a licensed care professional and that you will follow all applicable laws and regulations."
+    },
+    "unpublishDialog": {
+      "title": "Unpublish your profile",
+      "description": "Your profile will be hidden. You won't appear in search results and clients can't book you until you publish again."
+    },
+    "incompleteDialog": {
+      "title": "Finish setup first",
+      "description": "You can publish your profile once these steps are done:"
+    },
+    "steps": {
+      "profile": "Complete your profile",
+      "availability": "Set your availability",
+      "events": "Create at least one service",
+      "google_account": "Connect your Google account",
+      "identity": "Verify your identity",
+      "payment": "Connect a payment account"
+    },
+    "buttons": {
+      "publish": "Publish profile",
+      "publishing": "Publishing…",
+      "unpublish": "Unpublish profile",
+      "unpublishing": "Unpublishing…"
+    },
+    "toast": {
+      "published": "Your profile is published",
+      "unpublished": "Your profile is unpublished",
+      "profileMissing": "Save your profile first, then publish it.",
+      "checkError": "Your setup steps couldn't be checked. Try again.",
+      "error": "The publication status couldn't be changed. Try again."
+    }
+  }
+}

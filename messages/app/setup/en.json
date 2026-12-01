@@ -1,1 +1,47 @@
-{}
+{
+  "metaTitle": "Setup Guide",
+  "metaDescription": "Finish setting up your expert profile.",
+  "title": "Setup",
+  "description": "Finish these steps to publish your profile and start taking bookings.",
+  "progress": "{done} of {total} done",
+  "done": "Done",
+  "steps": {
+    "profile": {
+      "title": "Fill out your expert profile",
+      "description": "Add your photo, your expertise and a short bio.",
+      "action": "Complete profile"
+    },
+    "availability": {
+      "title": "Set your availability",
+      "description": "Choose when you're available for sessions.",
+      "action": "Set hours"
+    },
+    "events": {
+      "title": "Create a service",
+      "description": "Create at least one service clients can book.",
+      "action": "Create service"
+    },
+    "google_account": {
+      "title": "Connect your Google account",
+      "description": "Link Google Calendar so bookings don't clash with your other plans.",
+      "action": "Connect"
+    },
+    "identity": {
+      "title": "Verify your identity",
+      "description": "Confirm who you are with a quick ID check.",
+      "action": "Verify"
+    },
+    "payment": {
+      "title": "Connect a payment account",
+      "description": "Set up Stripe Connect to receive your payouts.",
+      "action": "Set up payments",
+      "identityFirst": "Verify identity first"
+    }
+  },
+  "complete": {
+    "title": "Setup complete",
+    "published": "Your profile is published. Clients can find and book you.",
+    "notPublished": "Your profile is ready. Publish it so clients can find and book you.",
+    "preview": "View public profile"
+  }
+}

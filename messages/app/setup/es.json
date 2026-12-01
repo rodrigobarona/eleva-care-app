@@ -1,1 +1,47 @@
-{}
+{
+  "metaTitle": "Guía de configuración",
+  "metaDescription": "Termina de configurar tu perfil de experto.",
+  "title": "Configuración inicial",
+  "description": "Completa estos pasos para publicar tu perfil y empezar a recibir reservas.",
+  "progress": "{done} de {total} hechos",
+  "done": "Hecho",
+  "steps": {
+    "profile": {
+      "title": "Completa tu perfil de experto",
+      "description": "Añade tu foto, tu especialidad y una breve biografía.",
+      "action": "Completar perfil"
+    },
+    "availability": {
+      "title": "Define tu disponibilidad",
+      "description": "Elige cuándo estás disponible para sesiones.",
+      "action": "Definir horario"
+    },
+    "events": {
+      "title": "Crea un servicio",
+      "description": "Crea al menos un servicio que los clientes puedan reservar.",
+      "action": "Crear servicio"
+    },
+    "google_account": {
+      "title": "Conecta tu cuenta de Google",
+      "description": "Vincula Google Calendar para que las reservas no choquen con tus otros planes.",
+      "action": "Conectar"
+    },
+    "identity": {
+      "title": "Verifica tu identidad",
+      "description": "Confirma quién eres con una comprobación rápida de tu documento.",
+      "action": "Verificar"
+    },
+    "payment": {
+      "title": "Conecta una cuenta de pagos",
+      "description": "Configura Stripe Connect para recibir tus pagos.",
+      "action": "Configurar pagos",
+      "identityFirst": "Verifica tu identidad primero"
+    }
+  },
+  "complete": {
+    "title": "Configuración completada",
+    "published": "Tu perfil está publicado. Los clientes pueden encontrarte y reservar contigo.",
+    "notPublished": "Tu perfil está listo. Publícalo para que los clientes puedan encontrarte y reservar contigo.",
+    "preview": "Ver perfil público"
+  }
+}

@@ -1,1 +1,47 @@
-{}
+{
+  "metaTitle": "Guia de configuração",
+  "metaDescription": "Termine de configurar seu perfil de especialista.",
+  "title": "Configuração inicial",
+  "description": "Conclua estas etapas para publicar seu perfil e começar a receber agendamentos.",
+  "progress": "{done} de {total} concluídas",
+  "done": "Concluído",
+  "steps": {
+    "profile": {
+      "title": "Preencha seu perfil de especialista",
+      "description": "Adicione sua foto, sua especialidade e uma biografia curta.",
+      "action": "Completar perfil"
+    },
+    "availability": {
+      "title": "Defina sua disponibilidade",
+      "description": "Escolha quando você está disponível para sessões.",
+      "action": "Definir horários"
+    },
+    "events": {
+      "title": "Crie um serviço",
+      "description": "Crie pelo menos um serviço que os clientes possam agendar.",
+      "action": "Criar serviço"
+    },
+    "google_account": {
+      "title": "Conecte sua conta Google",
+      "description": "Conecte o Google Agenda para que os agendamentos não conflitem com seus outros compromissos.",
+      "action": "Conectar"
+    },
+    "identity": {
+      "title": "Verifique sua identidade",
+      "description": "Confirme quem você é com uma verificação rápida de documento.",
+      "action": "Verificar"
+    },
+    "payment": {
+      "title": "Conecte uma conta de pagamentos",
+      "description": "Configure o Stripe Connect para receber seus pagamentos.",
+      "action": "Configurar pagamentos",
+      "identityFirst": "Verifique a identidade primeiro"
+    }
+  },
+  "complete": {
+    "title": "Configuração concluída",
+    "published": "Seu perfil está publicado. Os clientes podem encontrar você e agendar.",
+    "notPublished": "Seu perfil está pronto. Publique para que os clientes possam encontrar você e agendar.",
+    "preview": "Ver perfil público"
+  }
+}

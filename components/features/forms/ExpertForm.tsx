@@ -1,8 +1,11 @@
 'use client';
 
-import type * as z from 'zod';
-import RichTextEditor from '@/components/shared/rich-text/RichTextEditor';
-import { Badge } from '@/components/ui/badge';
+import {
+  FloatingSaveButton,
+  SettingsSection,
+  SettingsStack,
+  StatusBadge,
+} from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
 import {
   Form,
@@ -22,54 +25,158 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { SOCIAL_MEDIA_LIST } from '@/lib/constants/social-media';
-import { cn } from '@/lib/utils';
 import { profileFormSchema } from '@/schema/profile';
 import { useUser } from '@clerk/nextjs';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { InfoCircledIcon } from '@radix-ui/react-icons';
+import { Info, RotateCcw, Upload } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import React, { useEffect, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
+import { z } from 'zod';
+
+/** Same shape as the editor (toolbar + 200px content), so nothing jumps when it loads. */
+function RichTextEditorSkeleton() {
+  return (
+    <div className="overflow-hidden rounded-md border border-eleva-neutral-200" aria-hidden>
+      <div className="flex gap-1 border-b border-eleva-neutral-200 p-2">
+        {Array.from({ length: 8 }, (_, index) => (
+          <Skeleton key={index} className="size-7" />
+        ))}
+      </div>
+      <div className="min-h-[200px] space-y-2 px-3 py-3">
+        <Skeleton className="h-4 w-3/4" />
+        <Skeleton className="h-4 w-1/2" />
+      </div>
+    </div>
+  );
+}
+
+// Tiptap and its extensions load only on the client, after the page.
+const RichTextEditor = dynamic(() => import('@/components/shared/rich-text/RichTextEditor'), {
+  ssr: false,
+  loading: () => <RichTextEditorSkeleton />,
+});
+
+const MAX_PHOTO_BYTES = 4.5 * 1024 * 1024;
+
+const SOCIAL_LABELS: Record<string, string> = {
+  instagram: 'Instagram',
+  twitter: 'X (Twitter)',
+  linkedin: 'LinkedIn',
+  youtube: 'YouTube',
+  tiktok: 'TikTok',
+};
+
+export type ExpertFormCategory = {
+  id: string;
+  name: string;
+  parentId: string | null;
+};
+
+/** The signed-in account, for defaults (name, photo, username). */
+export type ExpertFormAccount = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  imageUrl: string;
+  username: string;
+};
+
+/** The saved profile, or null before the first save. */
+export type ExpertFormInitialData = {
+  firstName: string;
+  lastName: string;
+  profilePicture: string;
+  headline?: string;
+  shortBio?: string;
+  longBio?: string;
+  primaryCategoryId?: string;
+  secondaryCategoryId?: string;
+  socialLinks: { name: string; url: string }[];
+  isVerified: boolean;
+  isTopExpert: boolean;
+};
 
 type ExpertFormValues = z.infer<typeof profileFormSchema> & {
-  isVerified?: boolean;
-  isTopExpert?: boolean;
   profilePicture: string;
   username?: string;
 };
 
-type Category = {
-  id: string;
-  name: string;
-  description: string | null;
-  image: string | null;
-  parentId: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-};
-
 interface ExpertFormProps {
-  initialData: ExpertFormValues | null;
+  initialData: ExpertFormInitialData | null;
+  categories: ExpertFormCategory[];
+  account: ExpertFormAccount;
 }
 
-export function ExpertForm({ initialData }: ExpertFormProps) {
-  const { user, isLoaded: isUserLoaded } = useUser();
+type Translate = ReturnType<typeof useTranslations>;
+
+/**
+ * The shared profile schema with translated messages. "None" is the second
+ * category's empty choice, and the username is kept (the shared schema would
+ * strip it).
+ */
+function createExpertFormSchema(t: Translate) {
+  const categoryId = z.string().uuid(t('validation.invalidCategory'));
+  return profileFormSchema.extend({
+    firstName: z.string().trim().min(1, t('validation.firstNameRequired')),
+    lastName: z.string().trim().min(1, t('validation.lastNameRequired')),
+    profilePicture: z
+      .string()
+      .refine((val) => !val || val.startsWith('http') || val.startsWith('blob:'), {
+        message: t('validation.invalidPhoto'),
+      })
+      .nullable()
+      .optional(),
+    headline: z.string().min(2, t('validation.headlineTooShort')).optional(),
+    shortBio: z.string().max(160, t('validation.shortBioTooLong')).optional(),
+    longBio: z.string().max(2000, t('validation.longBioTooLong')).optional(),
+    primaryCategoryId: categoryId.min(1, t('validation.primaryCategoryRequired')),
+    secondaryCategoryId: z.union([z.literal('none'), z.literal(''), categoryId]).optional(),
+    socialLinks: z.array(
+      z.object({
+        name: z.enum(['instagram', 'twitter', 'linkedin', 'youtube', 'tiktok']),
+        url: z.string().refine((val) => {
+          if (!val) return true;
+          if (val.startsWith('http')) {
+            try {
+              new URL(val);
+              return true;
+            } catch {
+              return false;
+            }
+          }
+          return /^[a-zA-Z0-9._-]*$/.test(val.replace(/^@/, '').trim());
+        }, t('validation.invalidSocial')),
+      }),
+    ),
+    username: z.string().optional(),
+  });
+}
+
+export function ExpertForm({ initialData, categories, account }: ExpertFormProps) {
+  const t = useTranslations('app.profile');
+  const { user } = useUser();
   const router = useRouter();
-  const [isLoading, setIsLoading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
-  const [categories, setCategories] = useState<Category[]>([]);
+
+  const schema = useMemo(() => createExpertFormSchema(t), [t]);
 
   const form = useForm<ExpertFormValues>({
-    resolver: zodResolver(profileFormSchema),
+    resolver: zodResolver(schema),
     defaultValues: {
-      firstName: initialData?.firstName || user?.firstName || '',
-      lastName: initialData?.lastName || user?.lastName || '',
-      profilePicture: initialData?.profilePicture || user?.imageUrl || '',
+      firstName: initialData?.firstName || account.firstName,
+      lastName: initialData?.lastName || account.lastName,
+      profilePicture: initialData?.profilePicture || account.imageUrl,
+      username: account.username,
       headline: initialData?.headline || '',
       shortBio: initialData?.shortBio || '',
       longBio: initialData?.longBio || '',
@@ -85,20 +192,14 @@ export function ExpertForm({ initialData }: ExpertFormProps) {
     },
   });
 
-  React.useEffect(() => {
-    if (isUserLoaded && user) {
-      // Set values if there's no initialData or if the fields are empty
-      if (!initialData?.firstName || form.getValues('firstName') === '') {
-        form.setValue('firstName', user.firstName || '');
-      }
-      if (!initialData?.lastName || form.getValues('lastName') === '') {
-        form.setValue('lastName', user.lastName || '');
-      }
-    }
-  }, [isUserLoaded, user, form, initialData]);
+  const { isDirty, isSubmitting } = form.formState;
+  const primaryCategoryId = form.watch('primaryCategoryId');
+  const mainCategories = categories.filter((category) => !category.parentId);
+  const subcategoriesOf = (parentId: string) =>
+    categories.filter((category) => category.parentId === parentId);
 
   // Helper function to safely clean up blob URLs
-  const cleanupBlobUrl = React.useCallback((url: string) => {
+  const cleanupBlobUrl = React.useCallback((url: string | null | undefined) => {
     try {
       if (url?.startsWith('blob:')) {
         URL.revokeObjectURL(url);
@@ -108,72 +209,47 @@ export function ExpertForm({ initialData }: ExpertFormProps) {
     }
   }, []);
 
-  // Fetch categories on component mount
-  useEffect(() => {
-    async function fetchCategories() {
-      try {
-        const response = await fetch('/api/categories');
-        if (!response.ok) throw new Error('Failed to fetch categories');
-        const data = await response.json();
-        setCategories(data);
-      } catch (error) {
-        console.error('Error fetching categories:', error);
-        toast.error('Failed to load categories');
-      }
-    }
-    fetchCategories();
-  }, []);
-
-  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     // Clear the input value so the same file can be selected again
     e.target.value = '';
 
-    console.log('File size:', file.size / (1024 * 1024), 'MB');
-
-    if (file.size > 4.5 * 1024 * 1024) {
-      console.log('File too large, showing error');
-      toast.error('Image must be less than 4.5MB', {
-        description: 'Please choose a smaller image file.',
-      });
+    if (file.size > MAX_PHOTO_BYTES) {
+      toast.error(t('photo.tooLarge'), { description: t('photo.tooLargeHint') });
       return;
     }
 
-    setIsUploading(true);
     try {
       // Clean up any existing blob URL before creating a new one
-      const currentProfilePicture = form.getValues('profilePicture');
-      cleanupBlobUrl(currentProfilePicture);
+      cleanupBlobUrl(form.getValues('profilePicture'));
 
       setSelectedFile(file);
-      const previewUrl = URL.createObjectURL(file);
-      form.setValue('profilePicture', previewUrl);
+      form.setValue('profilePicture', URL.createObjectURL(file), { shouldDirty: true });
     } catch (error) {
       console.error('Error processing image:', error);
-      toast.error('Failed to process image', {
-        description: 'Please try again with a different image.',
-      });
-    } finally {
-      setIsUploading(false);
+      toast.error(t('photo.processError'));
     }
+  };
+
+  const resetToAccountPhoto = () => {
+    cleanupBlobUrl(form.getValues('profilePicture'));
+    form.setValue('profilePicture', account.imageUrl, { shouldDirty: true });
+    setSelectedFile(null);
   };
 
   async function onSubmit(data: ExpertFormValues) {
     try {
-      setIsLoading(true);
-
       // Update username in Clerk if it has changed
-      if (data.username && data.username !== user?.username) {
+      const username = data.username?.trim();
+      if (username && username !== (user?.username ?? account.username)) {
         try {
-          await user?.update({
-            username: data.username,
-          });
+          await user?.update({ username });
         } catch (error) {
           console.error('Failed to update Clerk username:', error);
-          toast.error('Failed to update username', {
-            description: error instanceof Error ? error.message : 'Please try again',
+          toast.error(t('toast.usernameError'), {
+            description: error instanceof Error ? error.message : undefined,
           });
           return;
         }
@@ -182,18 +258,22 @@ export function ExpertForm({ initialData }: ExpertFormProps) {
       // Transform usernames to full URLs
       const transformedData = {
         ...data,
+        username: undefined,
         // Convert 'none' to null for secondaryCategoryId
-        secondaryCategoryId: data.secondaryCategoryId === 'none' ? null : data.secondaryCategoryId,
+        secondaryCategoryId:
+          !data.secondaryCategoryId || data.secondaryCategoryId === 'none'
+            ? null
+            : data.secondaryCategoryId,
         socialLinks: data.socialLinks.map((link) => {
           const platform = SOCIAL_MEDIA_LIST.find((p) => p.name === link.name);
           if (!platform) return link;
 
-          const username = link.url?.trim();
-          if (!username) return { name: link.name, url: '' };
+          const socialUsername = link.url?.trim();
+          if (!socialUsername) return { name: link.name, url: '' };
 
           return {
             name: link.name,
-            url: `${platform.baseUrl}${username.replace(/^@/, '')}`,
+            url: `${platform.baseUrl}${socialUsername.replace(/^@/, '')}`,
           };
         }),
       };
@@ -201,490 +281,479 @@ export function ExpertForm({ initialData }: ExpertFormProps) {
       let profilePictureUrl = transformedData.profilePicture;
       if (selectedFile) {
         setIsUploading(true);
-        // Create a Safari-friendly filename without special characters
-        const timestamp = Date.now();
-        // Remove any problematic characters that might cause Safari issues
-        const sanitizedName = selectedFile.name
-          .replace(/[^a-zA-Z0-9.-]/g, '-') // Replace special chars with hyphens
-          .replace(/-+/g, '-') // Replace multiple hyphens with single
-          .replace(/^-|-$/g, ''); // Remove leading/trailing hyphens
+        try {
+          // Create a Safari-friendly filename without special characters
+          const sanitizedName = selectedFile.name
+            .replace(/[^a-zA-Z0-9.-]/g, '-') // Replace special chars with hyphens
+            .replace(/-+/g, '-') // Replace multiple hyphens with single
+            .replace(/^-|-$/g, ''); // Remove leading/trailing hyphens
 
-        const filename = `${user?.id}-${timestamp}-${sanitizedName}`;
-        const response = await fetch(
-          `/api/upload?filename=${encodeURIComponent(filename)}&folder=profiles`,
-          {
-            method: 'POST',
-            body: selectedFile,
-          },
-        );
+          const filename = `${account.id}-${Date.now()}-${sanitizedName}`;
+          const response = await fetch(
+            `/api/upload?filename=${encodeURIComponent(filename)}&folder=profiles`,
+            { method: 'POST', body: selectedFile },
+          );
+          const upload = response.ok ? await response.json() : null;
+          if (!upload?.success) {
+            console.error('Profile photo upload failed:', upload?.error ?? response.status);
+            toast.error(t('photo.uploadError'));
+            return;
+          }
 
-        if (!response.ok) {
-          throw new Error('Failed to upload image');
+          profilePictureUrl = upload.url;
+          // The server deletes the replaced picture once the profile is saved.
+        } finally {
+          setIsUploading(false);
         }
-
-        const data = await response.json();
-        if (!data.success) {
-          throw new Error(data.error || 'Failed to upload image');
-        }
-
-        profilePictureUrl = data.url;
-        // The server deletes the replaced picture once the profile is saved.
       }
 
       // Ensure we never save a temporary blob URL to the database
       if (profilePictureUrl?.startsWith('blob:')) {
-        throw new Error('Cannot save temporary blob URL. Please try uploading the image again.');
+        toast.error(t('photo.uploadError'));
+        return;
       }
 
       const response = await fetch('/api/profile', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          ...transformedData,
-          profilePicture: profilePictureUrl,
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...transformedData, profilePicture: profilePictureUrl }),
       });
 
       if (!response.ok) {
-        throw new Error((await response.text()) || 'Failed to update profile');
+        console.error('Failed to update profile:', await response.text());
+        toast.error(t('toast.saveError'));
+        return;
       }
 
-      toast.success('Profile updated successfully');
+      toast.success(t('toast.saved'));
 
       setSelectedFile(null);
-      // The saved picture is the new baseline (no stale blob/initial URL).
-      form.reset({ ...form.getValues(), profilePicture: profilePictureUrl });
+      // The saved values (and picture) are the new baseline.
+      form.reset({ ...form.getValues(), profilePicture: profilePictureUrl ?? '' });
       router.refresh();
     } catch (error) {
-      console.error(error);
-      toast.error(error instanceof Error ? error.message : 'Something went wrong');
-    } finally {
-      setIsUploading(false);
-      setIsLoading(false);
+      console.error('Failed to save profile:', error);
+      toast.error(t('toast.saveError'));
     }
   }
 
   React.useEffect(() => {
     return () => {
       // Cleanup blob URLs when component unmounts
-      const profilePicture = form.getValues('profilePicture');
-      cleanupBlobUrl(profilePicture);
+      cleanupBlobUrl(form.getValues('profilePicture'));
     };
   }, [form, cleanupBlobUrl]);
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-        <fieldset className="space-y-4 rounded-lg border p-4">
-          <legend className="px-2 text-lg font-medium">Basic Information</legend>
-
-          <FormField
-            control={form.control}
-            name="profilePicture"
-            render={({ field }) => (
-              <FormItem className="col-span-full">
-                <FormLabel>Profile Picture</FormLabel>
-                <div className="space-y-4">
-                  <div className="flex items-center gap-8">
-                    {field.value && (
-                      <div className="relative h-96 w-64 overflow-hidden rounded-lg border-2 border-border">
-                        <Image
-                          src={field.value}
-                          alt="Profile picture"
-                          fill
-                          className="object-cover"
-                          priority
-                          onError={(_e) => {
-                            console.warn('Image failed to load:', field.value);
-                            // If blob URL fails, try to clean it up and reset to Clerk image
-                            if (field.value?.startsWith('blob:')) {
-                              cleanupBlobUrl(field.value);
-                              if (user?.imageUrl) {
-                                form.setValue('profilePicture', user.imageUrl);
-                                setSelectedFile(null);
-                              }
-                            }
-                          }}
-                        />
-                      </div>
-                    )}
-                    <FormControl>
-                      <div className="flex flex-col gap-2">
-                        <label
-                          htmlFor="picture-upload"
-                          className={cn(
-                            'flex h-9 cursor-pointer items-center justify-center rounded-md border border-input bg-background px-3 text-sm font-medium ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-                            isUploading && 'pointer-events-none opacity-50',
-                          )}
-                        >
-                          {field.value ? 'Change picture' : 'Upload picture'}
-                        </label>
-                        <Input
-                          id="picture-upload"
-                          type="file"
-                          accept="image/*"
-                          onChange={handleImageChange}
-                          className="hidden"
-                          disabled={isUploading}
-                        />
-                        {field.value && isUserLoaded && field.value !== user?.imageUrl && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              // Clean up blob URL before resetting to Clerk image
-                              const currentProfilePicture = form.getValues('profilePicture');
-                              cleanupBlobUrl(currentProfilePicture);
-
-                              form.setValue('profilePicture', user?.imageUrl || '');
-                              setSelectedFile(null);
-                            }}
-                            className={cn(
-                              'flex h-9 items-center justify-center rounded-md border border-destructive bg-destructive/10 px-3 text-sm font-medium text-destructive transition-colors hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-                              isUploading && 'pointer-events-none opacity-50',
-                            )}
-                            disabled={isUploading}
-                          >
-                            Reset to Account Picture
-                          </button>
-                        )}
-                        {isUploading && (
-                          <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                            <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                            Uploading...
-                          </span>
-                        )}
-                      </div>
-                    </FormControl>
-                  </div>
-                  <FormDescription>
-                    Upload a profile picture (max 4.5MB). A portrait (2:3) image is recommended.
-                  </FormDescription>
-                  <FormMessage />
-                </div>
-              </FormItem>
-            )}
-          />
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <FormField
-              control={form.control}
-              name="firstName"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>First Name</FormLabel>
-                  <FormControl>
-                    <Input placeholder="John" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="lastName"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Last Name</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Doe" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </div>
-
-          <FormField
-            control={form.control}
-            name="username"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Username</FormLabel>
-                <FormControl>
-                  <Input placeholder="username" {...field} defaultValue={user?.username || ''} />
-                </FormControl>
-                <FormDescription>Choose a unique username for your profile</FormDescription>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <div className="flex items-center gap-4 pt-2">
-            <div className="flex items-center gap-2">
-              <Badge
-                variant={initialData?.isVerified ? 'default' : 'secondary'}
-                className="cursor-default"
-              >
-                {initialData?.isVerified ? 'Verified' : 'Unverified'}
-              </Badge>
-              <Popover>
-                <PopoverTrigger>
-                  <InfoCircledIcon className="h-4 w-4 text-muted-foreground transition-colors hover:text-foreground" />
-                </PopoverTrigger>
-                <PopoverContent className="w-80">
-                  <div className="space-y-2">
-                    <h4 className="font-medium">Verified Expert Status</h4>
-                    <p className="text-sm text-muted-foreground">
-                      Verified experts have had their credentials and expertise validated by our
-                      team. This badge helps users identify trusted professionals on our platform.
-                    </p>
-                  </div>
-                </PopoverContent>
-              </Popover>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Badge
-                variant={initialData?.isTopExpert ? 'default' : 'secondary'}
-                className="cursor-default"
-              >
-                {initialData?.isTopExpert ? 'Top Expert' : 'Community Expert'}
-              </Badge>
-              <Popover>
-                <PopoverTrigger>
-                  <InfoCircledIcon className="h-4 w-4 text-muted-foreground transition-colors hover:text-foreground" />
-                </PopoverTrigger>
-                <PopoverContent className="w-80">
-                  <div className="space-y-2">
-                    <h4 className="font-medium">Top Expert Status</h4>
-                    <p className="text-sm text-muted-foreground">
-                      Top Experts are recognized leaders in their field with exceptional
-                      contributions and engagement on our platform. This status is awarded to our
-                      most distinguished members.
-                    </p>
-                  </div>
-                </PopoverContent>
-              </Popover>
-            </div>
-          </div>
-        </fieldset>
-
-        <fieldset className="space-y-4 rounded-lg border p-4">
-          <legend className="px-2 text-lg font-medium">Professional Profile</legend>
-
-          <FormField
-            control={form.control}
-            name="headline"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Headline</FormLabel>
-                <FormControl>
-                  <Input placeholder="Women's Health Expert & Researcher" {...field} />
-                </FormControl>
-                <FormDescription>
-                  In one line, describe who you are, what you are best know for, or expertise.
-                </FormDescription>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="shortBio"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Brief Introduction</FormLabel>
-                <FormControl>
-                  <Textarea
-                    placeholder="Brief introduction (100 characters)"
-                    maxLength={100}
-                    {...field}
-                  />
-                </FormControl>
-                <FormDescription className="flex justify-between">
-                  <span>This will be displayed in cards and previews</span>
-                  <span>{field.value?.length || 0}/100</span>
-                </FormDescription>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="longBio"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>About Me</FormLabel>
-                <FormControl>
-                  <RichTextEditor
-                    variant="full"
-                    value={field.value || ''}
-                    onChange={field.onChange}
-                    placeholder="Tell potential clients about yourself, your expertise, and what makes you unique..."
-                    features={{
-                      images: true,
-                      tables: true,
-                      colors: true,
-                      alignment: true,
-                      typography: true,
-                      links: true,
-                    }}
-                  />
-                </FormControl>
-                <FormDescription>
-                  You can use Markdown formatting to style your text. Add links, lists, and basic
-                  formatting.
-                </FormDescription>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        </fieldset>
-
-        <fieldset className="space-y-4 rounded-lg border p-4">
-          <legend className="px-2 text-lg font-medium">Categories & Expertise</legend>
-          <div className="space-y-4">
-            <FormField
-              control={form.control}
-              name="primaryCategoryId"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Primary Category</FormLabel>
-                  <FormControl>
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select your primary category" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {/* Main Categories */}
-                        {categories
-                          .filter((cat) => !cat.parentId)
-                          .map((category) => (
-                            <React.Fragment key={category.id}>
-                              <SelectItem value={category.id}>{category.name}</SelectItem>
-                              {/* Subcategories */}
-                              {categories
-                                .filter((subcat) => subcat.parentId === category.id)
-                                .map((subcategory) => (
-                                  <SelectItem
-                                    key={subcategory.id}
-                                    value={subcategory.id}
-                                    className="pl-6 text-sm"
-                                  >
-                                    {subcategory.name}
-                                  </SelectItem>
-                                ))}
-                            </React.Fragment>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                  </FormControl>
-                  <FormDescription>
-                    Choose the main category or subcategory that best describes your expertise
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="secondaryCategoryId"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Secondary Category</FormLabel>
-                  <FormControl>
-                    <Select
-                      value={field.value}
-                      onValueChange={field.onChange}
-                      disabled={!form.getValues('primaryCategoryId')}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select your secondary category (optional)" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">None</SelectItem>
-                        {/* Main Categories */}
-                        {categories
-                          .filter((cat) => !cat.parentId)
-                          .map((category) => (
-                            <React.Fragment key={category.id}>
-                              {/* Display primary category as disabled instead of hiding it */}
-                              <SelectItem
-                                value={category.id}
-                                disabled={category.id === form.getValues('primaryCategoryId')}
-                              >
-                                {category.name}
-                                {category.id === form.getValues('primaryCategoryId') &&
-                                  ' (Primary)'}
-                              </SelectItem>
-                              {/* Subcategories */}
-                              {categories
-                                .filter((subcat) => subcat.parentId === category.id)
-                                .map((subcategory) => (
-                                  <SelectItem
-                                    key={subcategory.id}
-                                    value={subcategory.id}
-                                    className="pl-6 text-sm"
-                                    disabled={
-                                      subcategory.id === form.getValues('primaryCategoryId')
-                                    }
-                                  >
-                                    {subcategory.name}
-                                    {subcategory.id === form.getValues('primaryCategoryId') &&
-                                      ' (Primary)'}
-                                  </SelectItem>
-                                ))}
-                            </React.Fragment>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                  </FormControl>
-                  <FormDescription>
-                    {!form.getValues('primaryCategoryId')
-                      ? 'Please select a primary category first'
-                      : 'Optionally choose another category or subcategory to highlight additional expertise'}
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </div>
-        </fieldset>
-
-        <fieldset className="space-y-4 rounded-lg border p-4">
-          <legend className="px-2 text-lg font-medium">Social Media Links</legend>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {SOCIAL_MEDIA_LIST.map((platform, index) => (
+      <form onSubmit={form.handleSubmit(onSubmit)}>
+        <SettingsStack>
+          <SettingsSection
+            id="photo"
+            title={t('sections.photo.title')}
+            description={t('sections.photo.description')}
+          >
+            <div className="space-y-6">
               <FormField
-                key={platform.name}
                 control={form.control}
-                name={`socialLinks.${index}.url` as const}
+                name="profilePicture"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>
-                      {platform.name.charAt(0).toUpperCase() + platform.name.slice(1)}
-                    </FormLabel>
-                    <div className="flex w-full items-center overflow-hidden rounded-md border">
-                      <div className="flex h-full items-center bg-muted px-3 py-2 text-sm text-muted-foreground">
-                        {platform.baseUrl.replace(/^https?:\/\//, '')}
+                    <FormLabel>{t('photo.label')}</FormLabel>
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+                      {field.value ? (
+                        <div className="relative aspect-[2/3] w-40 overflow-hidden rounded-lg border border-eleva-neutral-200">
+                          <Image
+                            src={field.value}
+                            alt={t('photo.alt')}
+                            fill
+                            sizes="160px"
+                            className="object-cover"
+                            priority
+                            onError={() => {
+                              // A broken preview: fall back to the account photo
+                              if (field.value?.startsWith('blob:')) {
+                                cleanupBlobUrl(field.value);
+                                if (account.imageUrl) {
+                                  form.setValue('profilePicture', account.imageUrl);
+                                  setSelectedFile(null);
+                                }
+                              }
+                            }}
+                          />
+                        </div>
+                      ) : null}
+                      <div className="flex flex-wrap gap-2">
+                        <FormControl>
+                          <input
+                            ref={fileInputRef}
+                            id="picture-upload"
+                            type="file"
+                            accept="image/*"
+                            onChange={handleImageChange}
+                            className="sr-only"
+                            tabIndex={-1}
+                            disabled={isUploading || isSubmitting}
+                          />
+                        </FormControl>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          loading={isUploading}
+                          disabled={isSubmitting}
+                          onClick={() => fileInputRef.current?.click()}
+                        >
+                          {isUploading ? null : <Upload aria-hidden />}
+                          {isUploading
+                            ? t('photo.uploading')
+                            : field.value
+                              ? t('photo.change')
+                              : t('photo.upload')}
+                        </Button>
+                        {field.value && account.imageUrl && field.value !== account.imageUrl ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            disabled={isUploading || isSubmitting}
+                            onClick={resetToAccountPhoto}
+                          >
+                            <RotateCcw aria-hidden />
+                            {t('photo.reset')}
+                          </Button>
+                        ) : null}
                       </div>
-                      <div className="w-px self-stretch bg-border" />
-                      <FormControl>
-                        <Input
-                          placeholder="username"
-                          {...field}
-                          className="flex-1 border-0 bg-background focus-visible:ring-0 focus-visible:ring-offset-0"
-                        />
-                      </FormControl>
                     </div>
-                    <FormDescription>Username without @ symbol</FormDescription>
+                    <FormDescription>{t('photo.help')}</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
               />
-            ))}
-          </div>
-        </fieldset>
 
-        <Button type="submit" disabled={isLoading || isUploading}>
-          {isLoading || isUploading ? 'Saving...' : 'Save Changes'}
-        </Button>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField
+                  control={form.control}
+                  name="firstName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t('fields.firstName')}</FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder={t('fields.firstNamePlaceholder')}
+                          autoComplete="given-name"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="lastName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t('fields.lastName')}</FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder={t('fields.lastNamePlaceholder')}
+                          autoComplete="family-name"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <FormField
+                control={form.control}
+                name="username"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('fields.username')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder={t('fields.usernamePlaceholder')}
+                        autoComplete="username"
+                        {...field}
+                        value={field.value ?? ''}
+                      />
+                    </FormControl>
+                    <FormDescription>{t('fields.usernameHelp')}</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="flex flex-wrap items-center gap-4">
+                <BadgeWithInfo
+                  label={initialData?.isVerified ? t('badges.verified') : t('badges.notVerified')}
+                  tone={initialData?.isVerified ? 'success' : 'neutral'}
+                  infoTitle={t('badges.verifiedInfoTitle')}
+                  info={t('badges.verifiedInfo')}
+                  infoLabel={t('badges.moreInfo')}
+                />
+                <BadgeWithInfo
+                  label={
+                    initialData?.isTopExpert ? t('badges.topExpert') : t('badges.communityExpert')
+                  }
+                  tone={initialData?.isTopExpert ? 'info' : 'neutral'}
+                  infoTitle={t('badges.tierInfoTitle')}
+                  info={t('badges.tierInfo')}
+                  infoLabel={t('badges.moreInfo')}
+                />
+              </div>
+            </div>
+          </SettingsSection>
+
+          <SettingsSection
+            id="about"
+            title={t('sections.about.title')}
+            description={t('sections.about.description')}
+          >
+            <div className="space-y-6">
+              <FormField
+                control={form.control}
+                name="headline"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('fields.headline')}</FormLabel>
+                    <FormControl>
+                      <Input placeholder={t('fields.headlinePlaceholder')} {...field} />
+                    </FormControl>
+                    <FormDescription>{t('fields.headlineHelp')}</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="shortBio"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('fields.shortBio')}</FormLabel>
+                    <FormControl>
+                      <Textarea
+                        placeholder={t('fields.shortBioPlaceholder')}
+                        maxLength={100}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormDescription className="flex justify-between gap-4">
+                      <span>{t('fields.shortBioHelp')}</span>
+                      <span className="tabular-nums">{field.value?.length || 0}/100</span>
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="longBio"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('fields.longBio')}</FormLabel>
+                    <FormControl>
+                      <RichTextEditor
+                        variant="full"
+                        value={field.value || ''}
+                        onChange={field.onChange}
+                        placeholder={t('fields.longBioPlaceholder')}
+                        features={{
+                          images: true,
+                          tables: true,
+                          colors: true,
+                          alignment: true,
+                          typography: true,
+                          links: true,
+                        }}
+                      />
+                    </FormControl>
+                    <FormDescription>{t('fields.longBioHelp')}</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+          </SettingsSection>
+
+          <SettingsSection
+            id="categories"
+            title={t('sections.categories.title')}
+            description={t('sections.categories.description')}
+          >
+            <div className="space-y-6">
+              <FormField
+                control={form.control}
+                name="primaryCategoryId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('fields.primaryCategory')}</FormLabel>
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder={t('fields.primaryCategoryPlaceholder')} />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {mainCategories.map((category) => (
+                          <React.Fragment key={category.id}>
+                            <SelectItem value={category.id}>{category.name}</SelectItem>
+                            {subcategoriesOf(category.id).map((subcategory) => (
+                              <SelectItem
+                                key={subcategory.id}
+                                value={subcategory.id}
+                                className="pl-6 text-sm"
+                              >
+                                {subcategory.name}
+                              </SelectItem>
+                            ))}
+                          </React.Fragment>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>{t('fields.primaryCategoryHelp')}</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="secondaryCategoryId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('fields.secondaryCategory')}</FormLabel>
+                    <Select
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      disabled={!primaryCategoryId}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder={t('fields.secondaryCategoryPlaceholder')} />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="none">{t('fields.noCategory')}</SelectItem>
+                        {mainCategories.map((category) => (
+                          <React.Fragment key={category.id}>
+                            {/* The main category is shown, but can't be picked twice */}
+                            <SelectItem
+                              value={category.id}
+                              disabled={category.id === primaryCategoryId}
+                            >
+                              {category.name}
+                              {category.id === primaryCategoryId
+                                ? ` ${t('fields.mainCategoryTag')}`
+                                : null}
+                            </SelectItem>
+                            {subcategoriesOf(category.id).map((subcategory) => (
+                              <SelectItem
+                                key={subcategory.id}
+                                value={subcategory.id}
+                                className="pl-6 text-sm"
+                                disabled={subcategory.id === primaryCategoryId}
+                              >
+                                {subcategory.name}
+                                {subcategory.id === primaryCategoryId
+                                  ? ` ${t('fields.mainCategoryTag')}`
+                                  : null}
+                              </SelectItem>
+                            ))}
+                          </React.Fragment>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>
+                      {primaryCategoryId
+                        ? t('fields.secondaryCategoryHelp')
+                        : t('fields.secondaryCategoryNeedsPrimary')}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+          </SettingsSection>
+
+          <SettingsSection
+            id="social"
+            title={t('sections.social.title')}
+            description={t('sections.social.description')}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              {SOCIAL_MEDIA_LIST.map((platform, index) => (
+                <FormField
+                  key={platform.name}
+                  control={form.control}
+                  name={`socialLinks.${index}.url` as const}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{SOCIAL_LABELS[platform.name] ?? platform.name}</FormLabel>
+                      <div className="flex w-full items-center overflow-hidden rounded-md border border-input">
+                        <span className="flex items-center self-stretch border-r border-input bg-eleva-neutral-900/5 px-3 text-sm text-eleva-neutral-900/60">
+                          {platform.baseUrl.replace(/^https?:\/\//, '')}
+                        </span>
+                        <FormControl>
+                          <Input
+                            placeholder={t('fields.socialPlaceholder')}
+                            {...field}
+                            className="flex-1 rounded-none border-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                          />
+                        </FormControl>
+                      </div>
+                      <FormDescription>{t('fields.socialHelp')}</FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              ))}
+            </div>
+          </SettingsSection>
+        </SettingsStack>
+
+        <FloatingSaveButton
+          visible={isDirty || selectedFile !== null}
+          saving={isSubmitting || isUploading}
+        />
       </form>
     </Form>
+  );
+}
+
+function BadgeWithInfo({
+  label,
+  tone,
+  infoTitle,
+  info,
+  infoLabel,
+}: {
+  label: string;
+  tone: 'success' | 'info' | 'neutral';
+  infoTitle: string;
+  info: string;
+  infoLabel: string;
+}) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <StatusBadge tone={tone}>{label}</StatusBadge>
+      <Popover>
+        <PopoverTrigger
+          type="button"
+          aria-label={`${infoLabel}: ${label}`}
+          className="rounded-full text-eleva-neutral-900/50 transition-colors hover:text-eleva-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-eleva-primary/40"
+        >
+          <Info className="size-4" aria-hidden />
+        </PopoverTrigger>
+        <PopoverContent className="w-80">
+          <p className="text-sm font-medium text-eleva-neutral-900">{infoTitle}</p>
+          <p className="mt-1 text-sm text-eleva-neutral-900/70">{info}</p>
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }

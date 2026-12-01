@@ -10,12 +10,14 @@ import {
   type ExpertSetupStep,
   getIncompleteSetupSteps,
   hasExpertRole,
+  isExpertSetupStep,
+  revalidateSetupPaths,
   updateSetupCompleteFlag,
   updateSetupStepForUser,
+  withSetupStep,
 } from '@/server/expert-setup-steps';
 import { auth, clerkClient, currentUser } from '@clerk/nextjs/server';
 import { eq } from 'drizzle-orm';
-import { revalidatePath } from 'next/cache';
 
 export type { ExpertSetupStep } from '@/server/expert-setup-steps';
 
@@ -26,63 +28,60 @@ type ActionResult<T = void> = {
   data?: T;
 };
 
+const INVALID_STEP = 'Invalid setup step';
+
 /**
- * Safely marks a step as complete in the expert setup process without revalidation
- * This version is safe to call during server component rendering
+ * Sets one step for the signed-in expert. One fresh Clerk read (not the
+ * cache: `unsafeMetadata` is written back as a whole, so a stale copy could
+ * undo other changes) and at most one write, which also keeps
+ * `setupComplete` in sync.
+ */
+async function setStepForSignedInExpert(
+  step: ExpertSetupStep,
+  completed: boolean,
+  { requireExpert }: { requireExpert: boolean },
+) {
+  const user = await currentUser();
+  if (!user) {
+    return { success: false as const, error: 'User not authenticated' };
+  }
+
+  if (requireExpert && !hasExpertRole(user)) {
+    return { success: false as const, error: 'User is not an expert' };
+  }
+
+  const currentSetup = (user.unsafeMetadata?.expertSetup as Record<string, boolean>) || {};
+  const flagInSync = user.unsafeMetadata?.setupComplete === areAllStepsCompleted(currentSetup);
+
+  // Already at the wanted status (and the flag in sync): nothing to write
+  if (currentSetup[step] === completed && flagInSync) {
+    return { success: true as const, setupStatus: currentSetup };
+  }
+
+  const { expertSetup, unsafeMetadata } = withSetupStep(user.unsafeMetadata, step, completed);
+  const clerk = await clerkClient();
+  await clerk.users.updateUser(user.id, { unsafeMetadata });
+
+  // Invalidate cache after updating user metadata
+  await invalidateUserCache(user.id);
+
+  return { success: true as const, setupStatus: expertSetup };
+}
+
+/**
+ * Marks a step as complete in the expert setup process without revalidating
+ * any page.
  *
  * @param step The setup step to mark as complete
  * @returns Object containing success status and updated setup status
  */
 export async function markStepCompleteNoRevalidate(step: ExpertSetupStep) {
+  if (!isExpertSetupStep(step)) {
+    return { success: false, error: INVALID_STEP };
+  }
+
   try {
-    // Get current user and verify authentication
-    const user = await currentUser();
-    if (!user) {
-      return { success: false, error: 'User not authenticated' };
-    }
-
-    // Check if user has an expert role
-    const isExpert = hasExpertRole(user);
-
-    if (!isExpert) {
-      return { success: false, error: 'User is not an expert' };
-    }
-
-    // Get current setup status
-    const currentSetup = (user.unsafeMetadata?.expertSetup as Record<string, boolean>) || {};
-
-    // If step is already marked as complete, don't do anything
-    if (currentSetup[step]) {
-      return {
-        success: true,
-        setupStatus: currentSetup,
-      };
-    }
-
-    // Mark the step as complete
-    const updatedSetup = {
-      ...currentSetup,
-      [step]: true,
-    };
-
-    // Initialize Clerk client
-    const clerk = await clerkClient();
-
-    // Update the user metadata
-    await clerk.users.updateUser(user.id, {
-      unsafeMetadata: {
-        ...user.unsafeMetadata,
-        expertSetup: updatedSetup,
-      },
-    });
-
-    // Invalidate cache after updating user metadata
-    await invalidateUserCache(user.id);
-
-    return {
-      success: true,
-      setupStatus: updatedSetup,
-    };
+    return await setStepForSignedInExpert(step, true, { requireExpert: true });
   } catch (error) {
     console.error('Failed to mark step complete:', error);
     return {
@@ -93,8 +92,8 @@ export async function markStepCompleteNoRevalidate(step: ExpertSetupStep) {
 }
 
 /**
- * Marks a step as complete in the expert setup process
- * This version calls revalidatePath and should NOT be used during server component rendering
+ * Marks a step as complete in the expert setup process and refreshes the
+ * pages that show setup progress.
  *
  * @param step The setup step to mark as complete
  * @returns Object containing success status and updated setup status
@@ -102,18 +101,8 @@ export async function markStepCompleteNoRevalidate(step: ExpertSetupStep) {
 export async function markStepComplete(step: ExpertSetupStep) {
   const result = await markStepCompleteNoRevalidate(step);
 
-  // Only revalidate if the operation was successful
   if (result.success) {
-    // Update setupComplete flag if needed
-    if (result.setupStatus) {
-      const user = await currentUser();
-      if (user) {
-        await updateSetupCompleteFlag(user.id, result.setupStatus);
-      }
-    }
-
-    // Revalidate the layout path to update the UI
-    revalidatePath('/(private)/layout');
+    revalidateSetupPaths();
   }
 
   return result;
@@ -126,8 +115,25 @@ export async function markStepComplete(step: ExpertSetupStep) {
  */
 export async function checkExpertSetupStatus() {
   try {
-    // Get the current user
-    const user = await currentUser();
+    const { userId } = await auth();
+    if (!userId) {
+      return {
+        success: false,
+        error: 'User not authenticated',
+      };
+    }
+
+    // The user (Redis-cached; every setup write invalidates it) and the
+    // published status from the database (single source of truth), together.
+    const [user, profile] = await Promise.all([
+      getCachedUserById(userId),
+      db.query.ProfileTable.findFirst({
+        where: eq(ProfileTable.clerkUserId, userId),
+        columns: {
+          published: true,
+        },
+      }),
+    ]);
     if (!user) {
       return {
         success: false,
@@ -136,32 +142,24 @@ export async function checkExpertSetupStatus() {
     }
 
     // Get the setup status from metadata
-    const setupStatus = user.unsafeMetadata?.expertSetup || {};
-
-    // Get the published status directly from the database (single source of truth)
-    const profile = await db.query.ProfileTable.findFirst({
-      where: eq(ProfileTable.clerkUserId, user.id),
-      columns: {
-        published: true,
-      },
-    });
+    const setupStatus = (user.unsafeMetadata?.expertSetup as Record<string, boolean>) || {};
     const isPublished = profile?.published ?? false;
 
     // Check if the setupComplete flag is out of sync and update if needed
     const isSetupComplete = user.unsafeMetadata?.setupComplete === true;
-    const allStepsComplete = areAllStepsCompleted(setupStatus as Record<string, boolean>);
+    const allStepsComplete = areAllStepsCompleted(setupStatus);
 
     if (isSetupComplete !== allStepsComplete) {
-      await updateSetupCompleteFlag(user.id, setupStatus as Record<string, boolean>);
+      await updateSetupCompleteFlag(userId, setupStatus);
     }
 
     // Fix any inconsistencies in the metadata
-    await fixInconsistentMetadata(user.id);
+    await fixInconsistentMetadata(userId);
 
     return {
       success: true,
       setupStatus,
-      incompleteSteps: getIncompleteSetupSteps(setupStatus as Record<string, boolean>),
+      incompleteSteps: getIncompleteSetupSteps(setupStatus),
       isPublished,
       isSetupComplete: isSetupComplete || allStepsComplete,
       revalidatePath: '/setup',
@@ -183,43 +181,22 @@ export async function checkExpertSetupStatus() {
  * @returns Object containing success status and updated setup status
  */
 export async function updateSetupStepStatus(stepId: string, completed: boolean) {
+  if (!isExpertSetupStep(stepId)) {
+    return { success: false, error: INVALID_STEP };
+  }
+
   try {
-    // Get the current user
-    const user = await currentUser();
-    if (!user) {
-      return {
-        success: false,
-        error: 'User not authenticated',
-      };
-    }
-
-    // Get the current metadata
-    const currentMetadata = { ...user.unsafeMetadata };
-
-    // Ensure expertSetup object exists
-    if (!currentMetadata.expertSetup) {
-      currentMetadata.expertSetup = {};
-    }
-
-    // Update the step status
-    const expertSetup = currentMetadata.expertSetup as Record<string, boolean>;
-    expertSetup[stepId] = completed;
-
-    // Save the updated metadata
-    const clerk = await clerkClient();
-    await clerk.users.updateUser(user.id, {
-      unsafeMetadata: currentMetadata,
+    const result = await setStepForSignedInExpert(stepId, completed === true, {
+      requireExpert: false,
     });
+    if (!result.success) return result;
 
-    // Invalidate cache after updating user metadata
-    await invalidateUserCache(user.id);
-
-    revalidatePath('/setup');
+    revalidateSetupPaths();
 
     return {
       success: true,
       stepId,
-      completed,
+      completed: completed === true,
     };
   } catch (error) {
     console.error(`Error updating setup step ${stepId}:`, error);
@@ -235,7 +212,8 @@ export async function updateSetupStepStatus(stepId: string, completed: boolean) 
  */
 export async function checkSetupSequence() {
   try {
-    const user = await currentUser();
+    const { userId } = await auth();
+    const user = userId ? await getCachedUserById(userId) : null;
     if (!user) {
       return {
         success: false,
@@ -357,20 +335,15 @@ export async function handleGoogleAccountConnection(): Promise<ActionResult<bool
       expertSetup?: Record<ExpertSetupStep, boolean>;
     };
 
-    // Update the expertSetup metadata
-    const expertSetup = {
-      ...(currentMetadata?.expertSetup || {}),
-      google_account: hasVerifiedGoogleAccount,
-    };
-
     // Only update if the status has changed
     if (currentMetadata?.expertSetup?.google_account !== hasVerifiedGoogleAccount) {
-      await clerk.users.updateUser(userId, {
-        unsafeMetadata: {
-          ...currentMetadata,
-          expertSetup,
-        },
-      });
+      // The step and the setupComplete flag in one update
+      const { unsafeMetadata } = withSetupStep(
+        user.unsafeMetadata,
+        'google_account',
+        hasVerifiedGoogleAccount,
+      );
+      await clerk.users.updateUser(userId, { unsafeMetadata });
 
       // Invalidate cache after updating user metadata
       await invalidateUserCache(userId);
@@ -378,9 +351,6 @@ export async function handleGoogleAccountConnection(): Promise<ActionResult<bool
       console.log(
         `✅ Updated Google account connection status to ${hasVerifiedGoogleAccount} for expert user ${userId}`,
       );
-
-      // Check if all steps are completed and update setupComplete flag
-      await updateSetupCompleteFlag(userId, expertSetup);
     } else {
       console.log(`ℹ️ Google account status already up to date for user ${userId}`);
     }

@@ -1,1 +1,137 @@
-{}
+{
+  "title": "Perfil",
+  "description": "Lo que ven los clientes en tu perfil público. Publícalo cuando estés listo para recibir reservas.",
+  "sections": {
+    "photo": {
+      "title": "Foto y nombre",
+      "description": "Tu foto, tu nombre y el nombre de usuario del enlace a tu perfil."
+    },
+    "about": {
+      "title": "Titular y biografía",
+      "description": "Cómo te presentas a los clientes."
+    },
+    "categories": {
+      "title": "Categorías",
+      "description": "Dónde te encuentran los clientes al buscar expertos."
+    },
+    "social": {
+      "title": "Redes sociales",
+      "description": "Opcional. Se muestran en tu perfil público."
+    }
+  },
+  "photo": {
+    "label": "Foto de perfil",
+    "alt": "Tu foto de perfil",
+    "upload": "Subir foto",
+    "change": "Cambiar foto",
+    "uploading": "Subiendo…",
+    "reset": "Usar la foto de la cuenta",
+    "help": "Hasta 4,5 MB. Una foto vertical (2:3) queda mejor.",
+    "tooLarge": "La imagen debe pesar menos de 4,5 MB.",
+    "tooLargeHint": "Elige un archivo más pequeño.",
+    "processError": "No se ha podido usar esa imagen. Prueba con otra.",
+    "uploadError": "No se ha podido subir tu foto. Inténtalo de nuevo."
+  },
+  "fields": {
+    "firstName": "Nombre",
+    "firstNamePlaceholder": "Ana",
+    "lastName": "Apellidos",
+    "lastNamePlaceholder": "García",
+    "username": "Nombre de usuario",
+    "usernamePlaceholder": "usuario",
+    "usernameHelp": "Se usa en el enlace a tu perfil. Si lo cambias, cambia el enlace.",
+    "headline": "Titular",
+    "headlinePlaceholder": "Fisioterapeuta de salud de la mujer",
+    "headlineHelp": "Una línea sobre quién eres y por qué se te conoce.",
+    "shortBio": "Presentación breve",
+    "shortBioPlaceholder": "Una presentación breve",
+    "shortBioHelp": "Se muestra en tarjetas y vistas previas.",
+    "longBio": "Sobre ti",
+    "longBioPlaceholder": "Cuéntales a los clientes sobre ti, tu experiencia y cómo trabajas…",
+    "longBioHelp": "Se muestra en tu perfil público.",
+    "primaryCategory": "Categoría principal",
+    "primaryCategoryPlaceholder": "Elige una categoría",
+    "primaryCategoryHelp": "El área que mejor describe tu trabajo.",
+    "secondaryCategory": "Segunda categoría",
+    "secondaryCategoryPlaceholder": "Elige una categoría (opcional)",
+    "secondaryCategoryHelp": "Opcional. Otra área en la que trabajas.",
+    "secondaryCategoryNeedsPrimary": "Primero elige una categoría principal.",
+    "noCategory": "Ninguna",
+    "mainCategoryTag": "(principal)",
+    "socialPlaceholder": "usuario",
+    "socialHelp": "Tu nombre de usuario, sin @."
+  },
+  "badges": {
+    "verified": "Verificado",
+    "notVerified": "Sin verificar",
+    "verifiedInfoTitle": "Experto verificado",
+    "verifiedInfo": "Eleva ha comprobado las credenciales de este experto. La insignia ayuda a los clientes a encontrar profesionales de confianza.",
+    "topExpert": "Top Expert",
+    "communityExpert": "Community Expert",
+    "tierInfoTitle": "Top Expert",
+    "tierInfo": "Los Top Experts son referentes en su campo, elegidos por Eleva por su trabajo y su participación en la plataforma.",
+    "moreInfo": "Sobre esta insignia"
+  },
+  "validation": {
+    "firstNameRequired": "Escribe tu nombre.",
+    "lastNameRequired": "Escribe tus apellidos.",
+    "headlineTooShort": "Usa al menos 2 caracteres.",
+    "shortBioTooLong": "Usa 160 caracteres o menos.",
+    "longBioTooLong": "Usa 2000 caracteres o menos.",
+    "primaryCategoryRequired": "Elige una categoría principal.",
+    "invalidCategory": "Elige una categoría de la lista.",
+    "invalidPhoto": "El enlace de la foto no es válido. Vuelve a subir la foto.",
+    "invalidSocial": "Escribe un nombre de usuario o un enlace completo."
+  },
+  "toast": {
+    "saved": "Perfil guardado",
+    "saveError": "No se ha podido guardar tu perfil. Inténtalo de nuevo.",
+    "usernameError": "No se ha podido cambiar tu nombre de usuario"
+  },
+  "publish": {
+    "label": "Perfil público",
+    "status": {
+      "published": "Publicado",
+      "notPublished": "Sin publicar"
+    },
+    "checking": "Comprobando…",
+    "publishDialog": {
+      "title": "Publicar tu perfil",
+      "description": "Los clientes podrán encontrar tu perfil y reservar tus servicios. Tu perfil, tus servicios y tu disponibilidad serán públicos.",
+      "agreementRequired": "Acuerdo obligatorio",
+      "agreementText": "He leído y acepto el",
+      "expertAgreement": "Acuerdo de Expertos",
+      "agreementIncludes": "que incluye las normas de conducta profesional, los términos de responsabilidad y las obligaciones de la plataforma",
+      "disclaimer": "Al publicar, confirmas que eres un profesional de la salud con licencia y que cumplirás todas las leyes y normas aplicables."
+    },
+    "unpublishDialog": {
+      "title": "Despublicar tu perfil",
+      "description": "Tu perfil quedará oculto. No aparecerás en las búsquedas y los clientes no podrán reservar contigo hasta que lo vuelvas a publicar."
+    },
+    "incompleteDialog": {
+      "title": "Primero termina la configuración",
+      "description": "Podrás publicar tu perfil cuando completes estos pasos:"
+    },
+    "steps": {
+      "profile": "Completa tu perfil",
+      "availability": "Define tu disponibilidad",
+      "events": "Crea al menos un servicio",
+      "google_account": "Conecta tu cuenta de Google",
+      "identity": "Verifica tu identidad",
+      "payment": "Conecta una cuenta de pagos"
+    },
+    "buttons": {
+      "publish": "Publicar perfil",
+      "publishing": "Publicando…",
+      "unpublish": "Despublicar perfil",
+      "unpublishing": "Despublicando…"
+    },
+    "toast": {
+      "published": "Tu perfil está publicado",
+      "unpublished": "Tu perfil ya no está publicado",
+      "profileMissing": "Primero guarda tu perfil y después publícalo.",
+      "checkError": "No se han podido comprobar tus pasos de configuración. Inténtalo de nuevo.",
+      "error": "No se ha podido cambiar el estado de publicación. Inténtalo de nuevo."
+    }
+  }
+}

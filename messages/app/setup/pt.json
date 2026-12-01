@@ -1,1 +1,47 @@
-{}
+{
+  "metaTitle": "Guia de configuração",
+  "metaDescription": "Termine a configuração do seu perfil de especialista.",
+  "title": "Configuração inicial",
+  "description": "Conclua estes passos para publicar o seu perfil e começar a receber marcações.",
+  "progress": "{done} de {total} concluídos",
+  "done": "Concluído",
+  "steps": {
+    "profile": {
+      "title": "Preencha o seu perfil de especialista",
+      "description": "Adicione a sua fotografia, a sua especialidade e uma biografia curta.",
+      "action": "Completar perfil"
+    },
+    "availability": {
+      "title": "Defina a sua disponibilidade",
+      "description": "Escolha quando está disponível para sessões.",
+      "action": "Definir horário"
+    },
+    "events": {
+      "title": "Crie um serviço",
+      "description": "Crie pelo menos um serviço que os clientes possam marcar.",
+      "action": "Criar serviço"
+    },
+    "google_account": {
+      "title": "Ligue a sua conta Google",
+      "description": "Ligue o Google Calendar para que as marcações não coincidam com os seus outros compromissos.",
+      "action": "Ligar"
+    },
+    "identity": {
+      "title": "Verifique a sua identidade",
+      "description": "Confirme quem é com uma verificação rápida do documento.",
+      "action": "Verificar"
+    },
+    "payment": {
+      "title": "Ligue uma conta de pagamentos",
+      "description": "Configure o Stripe Connect para receber os seus pagamentos.",
+      "action": "Configurar pagamentos",
+      "identityFirst": "Verifique primeiro a identidade"
+    }
+  },
+  "complete": {
+    "title": "Configuração concluída",
+    "published": "O seu perfil está publicado. Os clientes podem encontrá-lo e fazer marcações.",
+    "notPublished": "O seu perfil está pronto. Publique-o para que os clientes o possam encontrar e fazer marcações.",
+    "preview": "Ver perfil público"
+  }
+}

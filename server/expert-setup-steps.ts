@@ -20,6 +20,55 @@ export type ExpertSetupStep =
   | 'payment'
   | 'google_account';
 
+/** Every setup step, in the order the setup page shows them. */
+export const EXPERT_SETUP_STEPS: readonly ExpertSetupStep[] = [
+  'profile',
+  'availability',
+  'events',
+  'google_account',
+  'identity',
+  'payment',
+];
+
+/** Server actions take the step from the client: accept only known steps. */
+export function isExpertSetupStep(value: unknown): value is ExpertSetupStep {
+  return typeof value === 'string' && (EXPERT_SETUP_STEPS as readonly string[]).includes(value);
+}
+
+/**
+ * Pages that show setup progress. (`/(private)/layout` is a route group, not
+ * a URL, so revalidating it did nothing.)
+ */
+export function revalidateSetupPaths() {
+  revalidatePath('/setup');
+  revalidatePath('/dashboard');
+}
+
+/**
+ * The user's `unsafeMetadata` with one step set, and `setupComplete` kept in
+ * sync, so both are saved in a single Clerk update (Clerk replaces
+ * `unsafeMetadata` as a whole).
+ */
+export function withSetupStep(
+  unsafeMetadata: Record<string, unknown> | undefined,
+  step: ExpertSetupStep,
+  completed: boolean,
+) {
+  const metadata = unsafeMetadata ?? {};
+  const expertSetup = {
+    ...((metadata.expertSetup as Record<string, boolean> | undefined) ?? {}),
+    [step]: completed,
+  };
+  return {
+    expertSetup,
+    unsafeMetadata: {
+      ...metadata,
+      expertSetup,
+      setupComplete: areAllStepsCompleted(expertSetup),
+    },
+  };
+}
+
 // Helper function to check if a user has an expert role
 export function hasExpertRole(user: { publicMetadata?: Record<string, unknown> }): boolean {
   return isExpertRole(user.publicMetadata?.role);
@@ -61,11 +110,11 @@ export async function updateSetupCompleteFlag(
   setupStatus: Record<string, boolean>,
 ) {
   try {
-    // Initialize Clerk client
     const clerk = await clerkClient();
 
-    // Get user by ID using cached lookup
-    const user = await getCachedUserById(userId);
+    // Fresh, not cached: `unsafeMetadata` is written back as a whole, so a
+    // stale copy would undo changes made since it was cached.
+    const user = await clerk.users.getUser(userId).catch(() => null);
 
     if (!user) {
       console.error('User not found when updating setup complete flag');
@@ -131,28 +180,18 @@ export async function markStepCompleteForUser(step: ExpertSetupStep, userId: str
       };
     }
 
-    // Mark the step as complete
-    const updatedSetup = {
-      ...currentSetup,
-      [step]: true,
-    };
-
-    // Update the user metadata
-    await clerk.users.updateUser(user.id, {
-      unsafeMetadata: {
-        ...user.unsafeMetadata,
-        expertSetup: updatedSetup,
-      },
-    });
+    // Mark the step and sync `setupComplete` in one update
+    const { expertSetup: updatedSetup, unsafeMetadata } = withSetupStep(
+      user.unsafeMetadata,
+      step,
+      true,
+    );
+    await clerk.users.updateUser(user.id, { unsafeMetadata });
 
     // Invalidate cache after updating user metadata
     await invalidateUserCache(userId);
 
-    // Check if all steps are completed and update the setupComplete flag
-    await updateSetupCompleteFlag(userId, updatedSetup);
-
-    // Revalidate the layout path to update the UI when needed
-    revalidatePath('/(private)/layout');
+    revalidateSetupPaths();
 
     return {
       success: true,
@@ -210,28 +249,18 @@ export async function updateSetupStepForUser(
       };
     }
 
-    // Update the step status
-    const updatedSetup = {
-      ...currentSetup,
-      [step]: completed,
-    };
-
-    // Update the user metadata
-    await clerk.users.updateUser(user.id, {
-      unsafeMetadata: {
-        ...user.unsafeMetadata,
-        expertSetup: updatedSetup,
-      },
-    });
+    // Set the step and sync `setupComplete` in one update
+    const { expertSetup: updatedSetup, unsafeMetadata } = withSetupStep(
+      user.unsafeMetadata,
+      step,
+      completed,
+    );
+    await clerk.users.updateUser(user.id, { unsafeMetadata });
 
     // Invalidate cache after updating user metadata
     await invalidateUserCache(userId);
 
-    // Check if all steps are completed and update the setupComplete flag
-    await updateSetupCompleteFlag(userId, updatedSetup);
-
-    // Revalidate the layout path to update the UI when needed
-    revalidatePath('/(private)/layout');
+    revalidateSetupPaths();
 
     return {
       success: true,

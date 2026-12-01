@@ -1,285 +1,127 @@
-'use client';
-
-import * as React from 'react';
+import { RefreshWhenVisible } from '@/components/features/expert-setup/RefreshWhenVisible';
 import { SetupCompletePublishCard } from '@/components/features/expert-setup/SetupCompletePublishCard';
+import { SetupConfetti } from '@/components/features/expert-setup/SetupConfetti';
+import { PageContainer, PageHeader, Panel, PanelRow, StatusBadge } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
-import { checkExpertSetupStatus } from '@/server/actions/expert-setup';
-import { useUser } from '@clerk/nextjs';
-import { CheckCircle2 } from 'lucide-react';
+import { db } from '@/drizzle/db';
+import { ProfileTable } from '@/drizzle/schema';
+import { getCachedUserById } from '@/lib/cache/clerk-cache';
+import { getPrivateLocale } from '@/lib/i18n/private-locale';
+import { cn } from '@/lib/utils';
+import { EXPERT_SETUP_STEPS, type ExpertSetupStep } from '@/server/expert-setup-steps';
+import { auth } from '@clerk/nextjs/server';
+import { eq } from 'drizzle-orm';
+import { Check } from 'lucide-react';
+import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
-import ReactConfetti from 'react-confetti';
+import { redirect } from 'next/navigation';
 
-// Generate unique IDs for skeleton items
-const skeletonIds = [
-  'profile-skeleton',
-  'settings-skeleton',
-  'business-skeleton',
-  'identity-skeleton',
-  'security-skeleton',
-  'product-skeleton',
-  'discount-skeleton',
-  'bank-skeleton',
-];
-
-// Step type definition
-type SetupStep = {
-  id: string;
-  name: string;
-  description: string;
-  href: string;
-  completed: boolean;
-  position: number;
+/** Where each step is done. */
+const STEP_HREFS: Record<ExpertSetupStep, string> = {
+  profile: '/booking/expert',
+  availability: '/booking/schedule',
+  events: '/booking/events',
+  google_account: '/account/security',
+  identity: '/account/identity',
+  payment: '/account/billing',
 };
 
-export default function ExpertSetupPage() {
-  const { isLoaded, user } = useUser();
-  const [showConfetti, setShowConfetti] = useState(false);
-  const [isProfilePublished, setIsProfilePublished] = useState(false);
-  // Bumped on every publish toggle so an in-flight status refresh that started
-  // before the toggle can't overwrite the newer value.
-  const publishVersionRef = useRef(0);
-  const confettiShownRef = useRef(false);
+export default async function ExpertSetupPage() {
+  const { userId } = await auth();
+  if (!userId) redirect('/sign-in');
 
-  // Button text mapping by step ID
-  const buttonTextMap: Record<string, string> = {
-    google_account: 'Configure',
-    discount: 'Add Discount',
-    payment: 'Setup Payments',
-    // Default for other steps is 'Complete'
-  };
-
-  const [steps, setSteps] = useState<SetupStep[]>([
-    {
-      id: 'profile',
-      name: 'Fill out your expert profile',
-      description: 'Complete your profile with your expertise, bio, and profile picture',
-      href: '/booking/expert',
-      completed: false,
-      position: 1,
-    },
-    {
-      id: 'availability',
-      name: 'Set your availability',
-      description: "Define when you're available for consultations",
-      href: '/booking/schedule',
-      completed: false,
-      position: 2,
-    },
-    {
-      id: 'events',
-      name: 'Create a service',
-      description: 'Create at least one service to offer to clients',
-      href: '/booking/events',
-      completed: false,
-      position: 3,
-    },
-    {
-      id: 'google_account',
-      name: 'Connect Google account',
-      description: 'Connect your Google account for calendar integration',
-      href: '/account/security',
-      completed: false,
-      position: 4,
-    },
-    {
-      id: 'identity',
-      name: 'Verify your identity',
-      description: 'Complete identity verification for your account',
-      href: '/account/identity',
-      completed: false,
-      position: 5,
-    },
-    {
-      id: 'payment',
-      name: 'Connect payment account',
-      description: 'Set up Stripe Connect to receive payments',
-      href: '/account/billing',
-      completed: false,
-      position: 6,
-    },
+  // Read only: steps are marked by the actions and webhooks that complete
+  // them. The user is Redis-cached (and shared with the layout).
+  const [user, profile, locale] = await Promise.all([
+    getCachedUserById(userId),
+    db.query.ProfileTable.findFirst({
+      where: eq(ProfileTable.clerkUserId, userId),
+      columns: { published: true },
+    }),
+    getPrivateLocale(),
   ]);
+  const t = await getTranslations({ locale, namespace: 'app.setup' });
 
-  // Load setup status on component mount and when user changes
-  useEffect(() => {
-    const loadSetupStatus = async () => {
-      if (!isLoaded || !user) return;
-
-      try {
-        const result = await checkExpertSetupStatus();
-        if (result.success && result.setupStatus) {
-          // Update completed steps
-          setSteps((prev) =>
-            prev.map((step) => ({
-              ...step,
-              completed: !!result.setupStatus?.[step.id as keyof typeof result.setupStatus],
-            })),
-          );
-
-          // Celebrate once per visit, not every time the confetti ends.
-          if (result.isSetupComplete && !confettiShownRef.current) {
-            confettiShownRef.current = true;
-            setShowConfetti(true);
-          }
-
-          // Update the profile published status (now reading from database)
-          if (result.isPublished !== undefined) {
-            setIsProfilePublished(Boolean(result.isPublished));
-          }
-        }
-      } catch (error) {
-        console.error('Failed to load setup status:', error);
-      }
-    };
-
-    loadSetupStatus();
-  }, [isLoaded, user]);
-
-  useEffect(() => {
-    if (!showConfetti) return;
-    const timer = setTimeout(() => setShowConfetti(false), 8000);
-    return () => clearTimeout(timer);
-  }, [showConfetti]);
-
-  // Refresh status when the page gains focus (user comes back from another tab)
-  useEffect(() => {
-    const handleVisibilityChange = async () => {
-      if (!document.hidden && isLoaded && user) {
-        try {
-          const versionAtStart = publishVersionRef.current;
-          const result = await checkExpertSetupStatus();
-          if (publishVersionRef.current !== versionAtStart) return;
-          if (result.success && result.isPublished !== undefined) {
-            setIsProfilePublished(Boolean(result.isPublished));
-          }
-        } catch (error) {
-          console.error('Failed to refresh setup status:', error);
-        }
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [isLoaded, user]);
-
-  // Check if all steps are completed
-  const allStepsCompleted = steps.every((step) => step.completed);
-
-  // Render button with appropriate link and handling for each step
-  const renderStepButton = (step: SetupStep) => {
-    if (step.completed) {
-      return <CheckCircle2 className="h-8 w-8 text-green-500" />;
-    }
-
-    // Special handling for payment step - ensure identity is verified first
-    if (step.id === 'payment') {
-      const identityStep = steps.find((s) => s.id === 'identity');
-      if (identityStep && !identityStep.completed) {
-        return (
-          <Button asChild>
-            <Link href="/account/identity?redirectTo=billing">Complete Identity First</Link>
-          </Button>
-        );
-      }
-    }
-
-    // Get button text from mapping, fallback to 'Complete' if not found
-    const buttonText = buttonTextMap[step.id] || 'Complete';
-
-    return (
-      <Button asChild>
-        <Link href={step.href}>{buttonText}</Link>
-      </Button>
-    );
-  };
-
-  if (!isLoaded) {
-    return <SetupSkeleton />;
-  }
+  const status = (user?.unsafeMetadata?.expertSetup as Record<string, boolean> | undefined) ?? {};
+  const steps = EXPERT_SETUP_STEPS.map((id, index) => ({
+    id,
+    number: index + 1,
+    completed: status[id] === true,
+  }));
+  const doneCount = steps.filter((step) => step.completed).length;
+  const allComplete = doneCount === steps.length;
+  const identityDone = status.identity === true;
 
   return (
-    <div className="container py-10">
-      {showConfetti && (
-        <ReactConfetti
-          recycle={false}
-          numberOfPieces={500}
-          wind={0.01}
-          gravity={0.3}
-          initialVelocityY={20}
-          tweenDuration={100}
+    <PageContainer width="narrow">
+      <RefreshWhenVisible />
+      <SetupConfetti active={allComplete} />
+
+      <PageHeader
+        title={t('title')}
+        description={t('description')}
+        actions={
+          <StatusBadge tone={allComplete ? 'success' : 'neutral'}>
+            {t('progress', { done: doneCount, total: steps.length })}
+          </StatusBadge>
+        }
+      />
+
+      {allComplete ? (
+        <SetupCompletePublishCard
+          isPublished={profile?.published ?? false}
+          username={user?.username}
         />
-      )}
-      <div className="mx-auto max-w-3xl">
-        <div className="mb-8 text-center">
-          <h1 className="text-3xl font-bold">Welcome to Eleva Care!</h1>
-          <p className="mt-2 text-muted-foreground">
-            Complete these steps to set up your expert profile and start helping others
-          </p>
-        </div>
+      ) : null}
 
-        {allStepsCompleted ? (
-          <SetupCompletePublishCard
-            isPublished={isProfilePublished}
-            onPublishStatusChange={(newStatus) => {
-              publishVersionRef.current += 1;
-              setIsProfilePublished(newStatus);
-            }}
-          />
-        ) : null}
+      <Panel variant="list">
+        {steps.map((step) => {
+          // Payouts need a verified identity first
+          const needsIdentity = step.id === 'payment' && !identityDone;
+          const href = needsIdentity ? '/account/identity?redirectTo=billing' : STEP_HREFS[step.id];
 
-        <div className="space-y-6">
-          {steps.map((step) => (
-            <div key={step.id} className="flex items-start gap-6">
-              <div className="relative flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-muted text-xl">
-                {step.position}
-                {step.completed && (
-                  <div className="absolute -right-1 -top-1 rounded-full bg-white p-0.5">
-                    <CheckCircle2 className="h-5 w-5 text-green-500" />
-                  </div>
+          return (
+            <PanelRow
+              key={step.id}
+              className="flex-col items-start py-4 sm:flex-row sm:items-center"
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-4">
+                <span
+                  className={cn(
+                    'flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-medium',
+                    step.completed
+                      ? 'bg-eleva-success/10 text-eleva-success'
+                      : 'bg-eleva-neutral-900/5 text-eleva-neutral-900/70',
+                  )}
+                >
+                  {step.completed ? <Check className="size-4" aria-hidden /> : step.number}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-eleva-neutral-900">
+                    {t(`steps.${step.id}.title`)}
+                  </p>
+                  <p className="mt-0.5 text-sm text-eleva-neutral-900/60">
+                    {t(`steps.${step.id}.description`)}
+                  </p>
+                </div>
+              </div>
+              <div className="shrink-0 pl-12 sm:pl-0">
+                {step.completed ? (
+                  <StatusBadge tone="success">{t('done')}</StatusBadge>
+                ) : (
+                  <Button asChild size="sm" variant={needsIdentity ? 'outline' : 'default'}>
+                    <Link href={href}>
+                      {needsIdentity
+                        ? t('steps.payment.identityFirst')
+                        : t(`steps.${step.id}.action`)}
+                    </Link>
+                  </Button>
                 )}
               </div>
-
-              <div className="flex flex-1 items-center justify-between">
-                <div className="space-y-1">
-                  <h3 className="text-lg font-medium">{step.name}</h3>
-                  <p className="text-sm text-muted-foreground">{step.description}</p>
-                </div>
-
-                {renderStepButton(step)}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function SetupSkeleton() {
-  return (
-    <div className="container py-10">
-      <div className="mx-auto max-w-3xl">
-        <div className="mb-8 text-center">
-          <Skeleton className="mx-auto h-10 w-64" />
-          <Skeleton className="mx-auto mt-2 h-5 w-80" />
-        </div>
-
-        <div className="space-y-6">
-          {skeletonIds.map((id) => (
-            <div key={id} className="flex items-start gap-6">
-              <Skeleton className="h-10 w-10 rounded-full" />
-              <div className="flex flex-1 items-center justify-between">
-                <div className="w-3/4 space-y-1">
-                  <Skeleton className="h-6 w-48" />
-                  <Skeleton className="h-4 w-64" />
-                </div>
-                <Skeleton className="h-9 w-24 rounded-md" />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
+            </PanelRow>
+          );
+        })}
+      </Panel>
+    </PageContainer>
   );
 }

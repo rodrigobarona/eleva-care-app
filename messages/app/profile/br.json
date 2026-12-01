@@ -1,1 +1,137 @@
-{}
+{
+  "title": "Perfil",
+  "description": "O que os clientes veem no seu perfil público. Publique quando estiver pronto para receber agendamentos.",
+  "sections": {
+    "photo": {
+      "title": "Foto e nome",
+      "description": "Sua foto, seu nome e o nome de usuário do link do seu perfil."
+    },
+    "about": {
+      "title": "Título e biografia",
+      "description": "Como você se apresenta aos clientes."
+    },
+    "categories": {
+      "title": "Categorias",
+      "description": "Onde os clientes encontram você ao buscar especialistas."
+    },
+    "social": {
+      "title": "Redes sociais",
+      "description": "Opcional. Aparecem no seu perfil público."
+    }
+  },
+  "photo": {
+    "label": "Foto de perfil",
+    "alt": "Sua foto de perfil",
+    "upload": "Enviar foto",
+    "change": "Trocar foto",
+    "uploading": "Enviando…",
+    "reset": "Usar a foto da conta",
+    "help": "Até 4,5 MB. Uma foto vertical (2:3) fica melhor.",
+    "tooLarge": "A imagem precisa ter menos de 4,5 MB.",
+    "tooLargeHint": "Escolha um arquivo menor.",
+    "processError": "Não foi possível usar essa imagem. Tente outra.",
+    "uploadError": "Não foi possível enviar sua foto. Tente novamente."
+  },
+  "fields": {
+    "firstName": "Nome",
+    "firstNamePlaceholder": "Ana",
+    "lastName": "Sobrenome",
+    "lastNamePlaceholder": "Silva",
+    "username": "Nome de usuário",
+    "usernamePlaceholder": "usuario",
+    "usernameHelp": "É usado no link do seu perfil. Se você mudar, o link muda.",
+    "headline": "Título",
+    "headlinePlaceholder": "Fisioterapeuta em saúde da mulher",
+    "headlineHelp": "Uma linha sobre quem você é e pelo que é conhecido.",
+    "shortBio": "Apresentação curta",
+    "shortBioPlaceholder": "Uma apresentação curta",
+    "shortBioHelp": "Aparece em cards e prévias.",
+    "longBio": "Sobre você",
+    "longBioPlaceholder": "Conte aos clientes sobre você, sua experiência e como você trabalha…",
+    "longBioHelp": "Aparece no seu perfil público.",
+    "primaryCategory": "Categoria principal",
+    "primaryCategoryPlaceholder": "Escolha uma categoria",
+    "primaryCategoryHelp": "A área que melhor descreve o seu trabalho.",
+    "secondaryCategory": "Segunda categoria",
+    "secondaryCategoryPlaceholder": "Escolha uma categoria (opcional)",
+    "secondaryCategoryHelp": "Opcional. Outra área em que você atua.",
+    "secondaryCategoryNeedsPrimary": "Escolha uma categoria principal primeiro.",
+    "noCategory": "Nenhuma",
+    "mainCategoryTag": "(principal)",
+    "socialPlaceholder": "usuario",
+    "socialHelp": "Seu nome de usuário, sem @."
+  },
+  "badges": {
+    "verified": "Verificado",
+    "notVerified": "Não verificado",
+    "verifiedInfoTitle": "Especialista verificado",
+    "verifiedInfo": "A Eleva conferiu as credenciais deste especialista. O selo ajuda os clientes a encontrar profissionais de confiança.",
+    "topExpert": "Top Expert",
+    "communityExpert": "Community Expert",
+    "tierInfoTitle": "Top Expert",
+    "tierInfo": "Os Top Experts são referências na sua área, escolhidos pela Eleva pelo seu trabalho e participação na plataforma.",
+    "moreInfo": "Sobre este selo"
+  },
+  "validation": {
+    "firstNameRequired": "Digite seu nome.",
+    "lastNameRequired": "Digite seu sobrenome.",
+    "headlineTooShort": "Use pelo menos 2 caracteres.",
+    "shortBioTooLong": "Use 160 caracteres ou menos.",
+    "longBioTooLong": "Use 2.000 caracteres ou menos.",
+    "primaryCategoryRequired": "Escolha uma categoria principal.",
+    "invalidCategory": "Escolha uma categoria da lista.",
+    "invalidPhoto": "O link da foto não é válido. Envie a foto novamente.",
+    "invalidSocial": "Digite um nome de usuário ou um link completo."
+  },
+  "toast": {
+    "saved": "Perfil salvo",
+    "saveError": "Não foi possível salvar seu perfil. Tente novamente.",
+    "usernameError": "Não foi possível alterar seu nome de usuário"
+  },
+  "publish": {
+    "label": "Perfil público",
+    "status": {
+      "published": "Publicado",
+      "notPublished": "Não publicado"
+    },
+    "checking": "Verificando…",
+    "publishDialog": {
+      "title": "Publicar seu perfil",
+      "description": "Os clientes vão poder encontrar seu perfil e agendar seus serviços. Seu perfil, serviços e disponibilidade ficam públicos.",
+      "agreementRequired": "Acordo obrigatório",
+      "agreementText": "Li e concordo com o",
+      "expertAgreement": "Acordo de Especialistas",
+      "agreementIncludes": "incluindo os padrões de conduta profissional, os termos de responsabilidade e as obrigações da plataforma",
+      "disclaimer": "Ao publicar, você confirma que é um profissional de saúde habilitado e que vai cumprir todas as leis e regulamentos aplicáveis."
+    },
+    "unpublishDialog": {
+      "title": "Despublicar seu perfil",
+      "description": "Seu perfil fica oculto. Você não aparece nas buscas e os clientes não podem agendar com você até que publique de novo."
+    },
+    "incompleteDialog": {
+      "title": "Termine a configuração primeiro",
+      "description": "Você pode publicar seu perfil quando concluir estas etapas:"
+    },
+    "steps": {
+      "profile": "Complete seu perfil",
+      "availability": "Defina sua disponibilidade",
+      "events": "Crie pelo menos um serviço",
+      "google_account": "Conecte sua conta Google",
+      "identity": "Verifique sua identidade",
+      "payment": "Conecte uma conta de pagamentos"
+    },
+    "buttons": {
+      "publish": "Publicar perfil",
+      "publishing": "Publicando…",
+      "unpublish": "Despublicar perfil",
+      "unpublishing": "Despublicando…"
+    },
+    "toast": {
+      "published": "Seu perfil está publicado",
+      "unpublished": "Seu perfil não está mais publicado",
+      "profileMissing": "Salve seu perfil primeiro e depois publique.",
+      "checkError": "Não foi possível verificar as etapas de configuração. Tente novamente.",
+      "error": "Não foi possível alterar o status de publicação. Tente novamente."
+    }
+  }
+}
