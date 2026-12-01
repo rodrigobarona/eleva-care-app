@@ -24,3 +24,13 @@ export function countCompletedSetupSteps(expertSetup: unknown): number {
   const status = expertSetup as Record<string, unknown>;
   return EXPERT_SETUP_STEPS.filter((step) => status[step] === true).length;
 }
+
+/** Where each step is done. */
+export const SETUP_STEP_HREFS: Record<ExpertSetupStep, string> = {
+  profile: '/booking/expert',
+  availability: '/booking/schedule',
+  events: '/booking/events',
+  google_account: '/account/security',
+  identity: '/account/identity',
+  payment: '/account/billing',
+};

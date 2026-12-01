@@ -19,9 +19,6 @@
     "sendPrivateLink": "Enviar enlace privado"
   },
   "setup": {
-    "finishTitle": "Termina de configurar tu cuenta",
-    "finishDescription": "Completa tu perfil, tu disponibilidad y los pagos para empezar a recibir reservas.",
-    "continue": "Continuar la configuración",
     "readyTitle": "Configuración completa. ¿Todo listo para publicar?",
     "readyDescription": "Publica tu perfil para que los clientes puedan encontrarte y reservar contigo.",
     "publish": "Publicar tu perfil"
@@ -62,5 +59,69 @@
     "expected": "previsto el {date}",
     "dateToConfirm": "fecha por confirmar",
     "error": "No se pudieron cargar las ganancias de este mes."
+  },
+  "setupCard": {
+    "title": "Termina la configuración",
+    "description": "Unos pocos pasos y los clientes podrán reservar contigo.",
+    "next": "Siguiente paso"
+  },
+  "attention": {
+    "label": "Requiere tu atención",
+    "calendar": {
+      "title": "Google Calendar no está conectado",
+      "description": "Las nuevas reservas no tendrán enlace de Google Meet y los clientes podrían reservar sobre tus otros planes.",
+      "action": "Volver a conectar"
+    },
+    "stripeInfo": {
+      "title": "Stripe necesita información tuya",
+      "description": "Añádela para seguir recibiendo tus pagos.",
+      "descriptionBy": "Añádela antes del {date} para seguir recibiendo tus pagos.",
+      "action": "Abrir facturación"
+    },
+    "payoutsPaused": {
+      "title": "Tus pagos están en pausa",
+      "description": "Stripe dejó de enviar dinero a tu banco hasta que actualices los datos de tu cuenta.",
+      "action": "Abrir facturación"
+    },
+    "noAvailability": {
+      "title": "Sin horarios libres en las próximas 2 semanas",
+      "description": "Los clientes no pueden reservar {service} ahora. Añade horas o envía un enlace privado para un horario fuera de ellas.",
+      "action": "Abrir calendario"
+    }
+  },
+  "firstBooking": {
+    "title": "Consigue tu primera reserva",
+    "description": "Tu perfil está publicado. Esto atrae a los primeros clientes.",
+    "copied": "Enlace de reserva copiado",
+    "copyFailed": "No se pudo copiar el enlace",
+    "share": {
+      "title": "Comparte tu enlace de reserva",
+      "description": "Añádelo a la bio de Instagram, tu web y WhatsApp.",
+      "action": "Copiar enlace"
+    },
+    "invite": {
+      "title": "Invita a una clienta que ya atiendes",
+      "description": "Envía un enlace privado para un horario que le venga bien.",
+      "action": "Enviar enlace privado"
+    },
+    "pack": {
+      "title": "Ofrece un pack de sesiones",
+      "description": "Quien compra varias sesiones vuelve.",
+      "action": "Crear un pack",
+      "done": "Pack creado"
+    }
+  },
+  "openSlots": {
+    "title": "Libre esta semana",
+    "calendar": "Calendario",
+    "openDays": "Horarios libres en {open} de los próximos {days} días",
+    "fullyBooked": "Completo los próximos {days} días. Próximo horario libre: {date}.",
+    "none": "Sin horarios libres en las próximas 2 semanas.",
+    "copied": "Enlace para {time} copiado",
+    "copyFailed": "No se pudo copiar el enlace",
+    "copyLabel": "Copiar un enlace de reserva para {time}",
+    "more": "+{count} más",
+    "hint": "Toca un horario para copiar un enlace que lo abre listo para reservar. Envíaselo a una clienta.",
+    "error": "No se pudieron cargar los horarios libres."
   }
 }

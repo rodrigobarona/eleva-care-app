@@ -2,16 +2,28 @@ import { createClientFormatter } from '@/components/features/clients/client-form
 import {
   buildAgendaView,
   buildMonthView,
+  buildOpenSlotsView,
   type DashboardTranslator,
   greetingFor,
 } from '@/components/features/dashboard/dashboard-view';
-import { DashboardQuickActions } from '@/components/features/dashboard/DashboardQuickActions';
+import {
+  NeedsAttention,
+  SetupChecklistCard,
+} from '@/components/features/dashboard/DashboardGuides';
+import {
+  type DashboardBookingLinks,
+  DashboardQuickActions,
+} from '@/components/features/dashboard/DashboardQuickActions';
 import {
   AgendaCard,
   AgendaCardSkeleton,
+  DashboardSection,
   MonthCard,
   MonthCardSkeleton,
+  OpenSlotsCardSkeleton,
 } from '@/components/features/dashboard/ExpertDashboard';
+import { FirstBookingCard } from '@/components/features/dashboard/FirstBookingCard';
+import { OpenSlotsCard } from '@/components/features/dashboard/OpenSlotsCard';
 import { SectionError } from '@/components/features/dashboard/SectionError';
 import { createEarningsFormatter } from '@/components/features/earnings/earnings-format';
 import { Callout, PageContainer, PageHeader } from '@/components/shared/page';
@@ -21,9 +33,20 @@ import { db } from '@/drizzle/db';
 import { ProfileTable } from '@/drizzle/schema';
 import { isExpertRole } from '@/lib/auth/roles';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
+import {
+  countCompletedSetupSteps,
+  EXPERT_SETUP_STEPS,
+  type ExpertSetupStep,
+} from '@/lib/expert-setup-steps';
 import { getPrivateLocale } from '@/lib/i18n/private-locale';
 import { getBookableEvents } from '@/server/clients';
 import { getExpertAgenda, getMonthEarnings } from '@/server/dashboard';
+import {
+  getFirstBookingStatus,
+  getNeedsAttention,
+  getOpenSlots,
+  OPEN_SLOTS_DAYS,
+} from '@/server/dashboard-insights';
 import { getExpertTimezone } from '@/server/earnings';
 import { auth } from '@clerk/nextjs/server';
 import { eq } from 'drizzle-orm';
@@ -83,47 +106,64 @@ async function MonthSection({ userId, timezone, locale, now, t }: SectionProps) 
   return <MonthCard month={buildMonthView(data, format, earningsFormat, t)} t={t} />;
 }
 
-/** Until the setup checklist is live (next step), the existing prompts. */
-function SetupPrompts({
-  setupCompleted,
-  profilePublished,
+/** Problems that would cost bookings or payouts; nothing when all is well. */
+async function AttentionSection({ userId, timezone, locale, now, t }: SectionProps) {
+  const items = await load('Needs attention', () => getNeedsAttention(userId, now.toISOString()));
+  if (!items?.length) return null;
+  const format = createClientFormatter({ locale, timeZone: timezone, now });
+  return <NeedsAttention items={items} t={t} formatDay={format.shortDay} />;
+}
+
+/** The next free times for the main service, each copyable as a booking link. */
+async function OpenSlotsSection({
+  userId,
+  timezone,
+  locale,
+  now,
   t,
-}: {
-  setupCompleted: boolean;
-  profilePublished: boolean;
-  t: DashboardTranslator;
-}) {
-  if (!setupCompleted) {
-    return (
-      <Callout
-        title={t('setup.finishTitle')}
-        action={
-          <Button asChild size="sm">
-            <Link href="/setup">{t('setup.continue')}</Link>
-          </Button>
-        }
-      >
-        {t('setup.finishDescription')}
-      </Callout>
-    );
+  username,
+}: SectionProps & { username: string }) {
+  let data: Awaited<ReturnType<typeof getOpenSlots>>;
+  try {
+    data = await getOpenSlots(userId, now.toISOString());
+  } catch (error) {
+    console.error('[dashboard] Open slots failed to load:', error);
+    return <SectionError title={t('openSlots.error')} />;
   }
-  if (!profilePublished) {
-    return (
-      <Callout
-        tone="success"
-        icon={Rocket}
-        title={t('setup.readyTitle')}
-        action={
-          <Button asChild size="sm">
-            <Link href="/booking/expert">{t('setup.publish')}</Link>
-          </Button>
-        }
-      >
-        {t('setup.readyDescription')}
-      </Callout>
-    );
-  }
-  return null;
+  if (!data) return null;
+  const format = createClientFormatter({ locale, timeZone: timezone, now });
+  const view = buildOpenSlotsView(data, format, {
+    bookingUrl: `${ENV_HELPERS.getBaseUrl()}/${username}/${data.event.slug}`,
+    timeZone: timezone,
+    windowDays: OPEN_SLOTS_DAYS,
+  });
+  return (
+    <DashboardSection
+      id="dashboard-open-slots"
+      title={t('openSlots.title')}
+      link={{ href: '/booking/schedule', label: t('openSlots.calendar') }}
+    >
+      <OpenSlotsCard view={view} />
+    </DashboardSection>
+  );
+}
+
+/** Setup done, profile not published yet. */
+function PublishPrompt({ t }: { t: DashboardTranslator }) {
+  return (
+    <Callout
+      tone="success"
+      icon={Rocket}
+      title={t('setup.readyTitle')}
+      action={
+        <Button asChild size="sm">
+          <Link href="/booking/expert">{t('setup.publish')}</Link>
+        </Button>
+      }
+    >
+      {t('setup.readyDescription')}
+    </Callout>
+  );
 }
 
 export default async function DashboardPage() {
@@ -147,52 +187,70 @@ export default async function DashboardPage() {
   }
 
   const now = new Date();
-  const [timezone, profile, events] = await Promise.all([
+  const [timezone, profile, events, firstBooking, tSetup] = await Promise.all([
     getExpertTimezone(userId),
     db.query.ProfileTable.findFirst({
       where: eq(ProfileTable.clerkUserId, userId),
       columns: { published: true },
     }),
     getBookableEvents(userId),
+    getFirstBookingStatus(userId),
+    getTranslations({ locale, namespace: 'app.setup' }),
   ]);
   const format = createClientFormatter({ locale, timeZone: timezone, now });
 
-  const expertSetup = user?.unsafeMetadata?.expertSetup as Record<string, boolean> | undefined;
+  const expertSetup = (user?.unsafeMetadata?.expertSetup ?? {}) as Partial<
+    Record<ExpertSetupStep, boolean>
+  >;
+  // Every step must be done (not just the steps recorded so far).
   const setupCompleted =
     user?.unsafeMetadata?.setupComplete === true ||
-    Boolean(expertSetup && Object.values(expertSetup).every(Boolean));
+    countCompletedSetupSteps(expertSetup) === EXPERT_SETUP_STEPS.length;
+  const published = profile?.published ?? false;
   const username = user?.username ?? userId;
   const sectionProps: SectionProps = { userId, timezone, locale, now, t };
+  const links: DashboardBookingLinks = {
+    profileUrl: `${ENV_HELPERS.getBaseUrl()}/${username}`,
+    username,
+    events,
+  };
 
   return (
     <PageContainer>
       <PageHeader
         title={greetingFor(format.hourOf(now), firstName, t)}
         description={format.longDay(now)}
-        actions={
-          <DashboardQuickActions
-            links={{
-              profileUrl: `${ENV_HELPERS.getBaseUrl()}/${username}`,
-              username,
-              events,
-            }}
-          />
-        }
+        actions={<DashboardQuickActions links={links} />}
       />
 
-      <SetupPrompts
-        setupCompleted={setupCompleted}
-        profilePublished={profile?.published ?? false}
-        t={t}
-      />
+      {setupCompleted && (
+        <Suspense fallback={null}>
+          <AttentionSection {...sectionProps} />
+        </Suspense>
+      )}
+
+      {!setupCompleted ? (
+        <SetupChecklistCard status={expertSetup} t={t} tSetup={tSetup} />
+      ) : !published ? (
+        <PublishPrompt t={t} />
+      ) : !firstBooking.hasBooking ? (
+        <FirstBookingCard links={links} hasPack={firstBooking.hasPack} />
+      ) : null}
 
       <div className="grid items-start gap-8 lg:grid-cols-3">
         <Suspense fallback={<AgendaCardSkeleton />}>
           <AgendaSection {...sectionProps} />
         </Suspense>
-        <Suspense fallback={<MonthCardSkeleton />}>
-          <MonthSection {...sectionProps} />
-        </Suspense>
+        <div className="min-w-0 space-y-8">
+          <Suspense fallback={<MonthCardSkeleton />}>
+            <MonthSection {...sectionProps} />
+          </Suspense>
+          {setupCompleted && (
+            <Suspense fallback={<OpenSlotsCardSkeleton />}>
+              <OpenSlotsSection {...sectionProps} username={username} />
+            </Suspense>
+          )}
+        </div>
       </div>
     </PageContainer>
   );

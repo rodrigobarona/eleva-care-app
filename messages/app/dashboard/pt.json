@@ -19,9 +19,6 @@
     "sendPrivateLink": "Enviar link privado"
   },
   "setup": {
-    "finishTitle": "Termine a configuração da sua conta",
-    "finishDescription": "Complete o perfil, a disponibilidade e os pagamentos para começar a receber marcações.",
-    "continue": "Continuar configuração",
     "readyTitle": "Configuração concluída. Tudo pronto para publicar?",
     "readyDescription": "Publique o seu perfil para que os clientes o encontrem e marquem consigo.",
     "publish": "Publicar o perfil"
@@ -62,5 +59,69 @@
     "expected": "previsto para {date}",
     "dateToConfirm": "data por confirmar",
     "error": "Não foi possível carregar os ganhos deste mês."
+  },
+  "setupCard": {
+    "title": "Termine a configuração",
+    "description": "Faltam poucos passos para os clientes poderem marcar consigo.",
+    "next": "Próximo passo"
+  },
+  "attention": {
+    "label": "Precisa da sua atenção",
+    "calendar": {
+      "title": "O Google Calendar não está ligado",
+      "description": "As novas marcações não terão link do Google Meet e os clientes podem marcar por cima de outros compromissos.",
+      "action": "Voltar a ligar"
+    },
+    "stripeInfo": {
+      "title": "O Stripe precisa de informação sua",
+      "description": "Adicione-a para continuar a receber os seus pagamentos.",
+      "descriptionBy": "Adicione-a até {date} para continuar a receber os seus pagamentos.",
+      "action": "Abrir faturação"
+    },
+    "payoutsPaused": {
+      "title": "Os seus pagamentos estão em pausa",
+      "description": "O Stripe deixou de enviar dinheiro para o seu banco até atualizar os dados da conta.",
+      "action": "Abrir faturação"
+    },
+    "noAvailability": {
+      "title": "Sem horários livres nas próximas 2 semanas",
+      "description": "Os clientes não conseguem marcar {service} agora. Adicione horas ou envie um link privado para um horário fora delas.",
+      "action": "Abrir calendário"
+    }
+  },
+  "firstBooking": {
+    "title": "Consiga a sua primeira marcação",
+    "description": "O seu perfil está publicado. Isto traz os primeiros clientes.",
+    "copied": "Link de marcação copiado",
+    "copyFailed": "Não foi possível copiar o link",
+    "share": {
+      "title": "Partilhe o seu link de marcação",
+      "description": "Adicione-o à bio do Instagram, ao seu site e ao WhatsApp.",
+      "action": "Copiar link"
+    },
+    "invite": {
+      "title": "Convide uma cliente que já acompanha",
+      "description": "Envie um link privado para um horário que lhe dê jeito.",
+      "action": "Enviar link privado"
+    },
+    "pack": {
+      "title": "Ofereça um pack de sessões",
+      "description": "Quem compra várias sessões volta.",
+      "action": "Criar um pack",
+      "done": "Pack criado"
+    }
+  },
+  "openSlots": {
+    "title": "Livre esta semana",
+    "calendar": "Calendário",
+    "openDays": "Horários livres em {open} dos próximos {days} dias",
+    "fullyBooked": "Sem vagas nos próximos {days} dias. Próximo horário livre: {date}.",
+    "none": "Sem horários livres nas próximas 2 semanas.",
+    "copied": "Link para {time} copiado",
+    "copyFailed": "Não foi possível copiar o link",
+    "copyLabel": "Copiar um link de marcação para {time}",
+    "more": "+{count}",
+    "hint": "Toque num horário para copiar um link que o abre pronto a marcar. Envie-o a uma cliente.",
+    "error": "Não foi possível carregar os horários livres."
   }
 }

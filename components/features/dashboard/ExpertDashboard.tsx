@@ -40,7 +40,7 @@ export type AgendaView = {
 };
 
 /** A dashboard column: serif heading with a link on the right, then a panel. */
-function DashboardSection({
+export function DashboardSection({
   id,
   title,
   description,
@@ -380,6 +380,28 @@ export function AgendaCardSkeleton() {
               <Skeleton className="h-3 w-1/2" />
             </div>
             <Skeleton className="h-8 w-20" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Open slots card while it loads (Google Calendar is read live). */
+export function OpenSlotsCardSkeleton() {
+  return (
+    <div className="min-w-0 space-y-3" aria-hidden>
+      <SectionHeadingSkeleton />
+      <div className="space-y-3 rounded-lg border border-eleva-neutral-200 p-4 sm:p-5">
+        <Skeleton className="h-4 w-40" />
+        {[0, 1].map((row) => (
+          <div key={row} className="space-y-1.5">
+            <Skeleton className="h-3 w-20" />
+            <div className="flex gap-1.5">
+              <Skeleton className="h-8 w-14" />
+              <Skeleton className="h-8 w-14" />
+              <Skeleton className="h-8 w-14" />
+            </div>
           </div>
         ))}
       </div>

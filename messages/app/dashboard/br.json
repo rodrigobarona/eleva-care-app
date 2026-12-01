@@ -19,9 +19,6 @@
     "sendPrivateLink": "Enviar link privado"
   },
   "setup": {
-    "finishTitle": "Termine de configurar sua conta",
-    "finishDescription": "Complete seu perfil, sua disponibilidade e os pagamentos para começar a receber agendamentos.",
-    "continue": "Continuar configuração",
     "readyTitle": "Configuração concluída. Tudo pronto para publicar?",
     "readyDescription": "Publique seu perfil para que os clientes possam encontrá-lo e agendar com você.",
     "publish": "Publicar seu perfil"
@@ -62,5 +59,69 @@
     "expected": "previsto para {date}",
     "dateToConfirm": "data a confirmar",
     "error": "Não foi possível carregar os ganhos deste mês."
+  },
+  "setupCard": {
+    "title": "Termine a configuração",
+    "description": "Faltam poucos passos para os clientes poderem agendar com você.",
+    "next": "Próximo passo"
+  },
+  "attention": {
+    "label": "Precisa da sua atenção",
+    "calendar": {
+      "title": "O Google Agenda não está conectado",
+      "description": "Os novos agendamentos não terão link do Google Meet e os clientes podem agendar por cima de outros compromissos.",
+      "action": "Reconectar"
+    },
+    "stripeInfo": {
+      "title": "O Stripe precisa de informações suas",
+      "description": "Adicione-as para continuar recebendo seus pagamentos.",
+      "descriptionBy": "Adicione-as até {date} para continuar recebendo seus pagamentos.",
+      "action": "Abrir faturamento"
+    },
+    "payoutsPaused": {
+      "title": "Seus pagamentos estão pausados",
+      "description": "O Stripe parou de enviar dinheiro para o seu banco até você atualizar os dados da conta.",
+      "action": "Abrir faturamento"
+    },
+    "noAvailability": {
+      "title": "Sem horários livres nas próximas 2 semanas",
+      "description": "Os clientes não conseguem agendar {service} agora. Adicione horários ou envie um link privado para um horário fora deles.",
+      "action": "Abrir calendário"
+    }
+  },
+  "firstBooking": {
+    "title": "Consiga seu primeiro agendamento",
+    "description": "Seu perfil está publicado. Isso traz os primeiros clientes.",
+    "copied": "Link de agendamento copiado",
+    "copyFailed": "Não foi possível copiar o link",
+    "share": {
+      "title": "Compartilhe seu link de agendamento",
+      "description": "Adicione à bio do Instagram, ao seu site e ao WhatsApp.",
+      "action": "Copiar link"
+    },
+    "invite": {
+      "title": "Convide uma cliente que você já atende",
+      "description": "Envie um link privado para um horário que funcione para ela.",
+      "action": "Enviar link privado"
+    },
+    "pack": {
+      "title": "Ofereça um pacote de sessões",
+      "description": "Quem compra várias sessões volta.",
+      "action": "Criar um pacote",
+      "done": "Pacote criado"
+    }
+  },
+  "openSlots": {
+    "title": "Livre esta semana",
+    "calendar": "Agenda",
+    "openDays": "Horários livres em {open} dos próximos {days} dias",
+    "fullyBooked": "Sem vagas nos próximos {days} dias. Próximo horário livre: {date}.",
+    "none": "Sem horários livres nas próximas 2 semanas.",
+    "copied": "Link para {time} copiado",
+    "copyFailed": "Não foi possível copiar o link",
+    "copyLabel": "Copiar um link de agendamento para {time}",
+    "more": "+{count}",
+    "hint": "Toque em um horário para copiar um link que o abre pronto para agendar. Envie para uma cliente.",
+    "error": "Não foi possível carregar os horários livres."
   }
 }

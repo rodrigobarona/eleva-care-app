@@ -19,9 +19,6 @@
     "sendPrivateLink": "Send private link"
   },
   "setup": {
-    "finishTitle": "Finish setting up your account",
-    "finishDescription": "Complete your profile, availability and payments to start receiving bookings.",
-    "continue": "Continue setup",
     "readyTitle": "Setup complete. Ready to go live?",
     "readyDescription": "Publish your profile so clients can find and book you.",
     "publish": "Publish your profile"
@@ -62,5 +59,69 @@
     "expected": "expected {date}",
     "dateToConfirm": "date to be confirmed",
     "error": "This month's earnings couldn't be loaded."
+  },
+  "setupCard": {
+    "title": "Finish setting up",
+    "description": "A few steps and clients can book you.",
+    "next": "Next step"
+  },
+  "attention": {
+    "label": "Needs your attention",
+    "calendar": {
+      "title": "Google Calendar isn't connected",
+      "description": "New bookings won't get a Google Meet link, and clients could book over your other plans.",
+      "action": "Reconnect"
+    },
+    "stripeInfo": {
+      "title": "Stripe needs information from you",
+      "description": "Add it so your payouts keep arriving.",
+      "descriptionBy": "Add it by {date} so your payouts keep arriving.",
+      "action": "Open billing"
+    },
+    "payoutsPaused": {
+      "title": "Your payouts are paused",
+      "description": "Stripe stopped sending money to your bank until your account details are updated.",
+      "action": "Open billing"
+    },
+    "noAvailability": {
+      "title": "No free times in the next 2 weeks",
+      "description": "Clients can't book {service} right now. Add hours, or send a private link for a time outside them.",
+      "action": "Open calendar"
+    }
+  },
+  "firstBooking": {
+    "title": "Get your first booking",
+    "description": "Your profile is live. These bring in the first clients.",
+    "copied": "Booking link copied",
+    "copyFailed": "Couldn't copy the link",
+    "share": {
+      "title": "Share your booking link",
+      "description": "Add it to your Instagram bio, website and WhatsApp.",
+      "action": "Copy link"
+    },
+    "invite": {
+      "title": "Invite a client you already see",
+      "description": "Send a private link for a time that suits them.",
+      "action": "Send private link"
+    },
+    "pack": {
+      "title": "Offer a session pack",
+      "description": "Clients who buy several sessions come back.",
+      "action": "Create a pack",
+      "done": "Pack created"
+    }
+  },
+  "openSlots": {
+    "title": "Open this week",
+    "calendar": "Calendar",
+    "openDays": "Free times on {open} of the next {days} days",
+    "fullyBooked": "Fully booked for the next {days} days. Next free time: {date}.",
+    "none": "No free times in the next 2 weeks.",
+    "copied": "Link to {time} copied",
+    "copyFailed": "Couldn't copy the link",
+    "copyLabel": "Copy a booking link for {time}",
+    "more": "+{count} more",
+    "hint": "Tap a time to copy a link that opens it ready to book. Send it to a client.",
+    "error": "Open times couldn't be loaded."
   }
 }

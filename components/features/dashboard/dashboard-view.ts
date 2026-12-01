@@ -1,9 +1,12 @@
 import type { ClientFormatter } from '@/components/features/clients/client-format';
 import type { EarningsFormatter } from '@/components/features/earnings/earnings-format';
 import type { AgendaItem, ExpertAgenda, MonthEarnings } from '@/server/dashboard';
+import type { OpenSlots } from '@/server/dashboard-insights';
+import { formatInTimeZone } from 'date-fns-tz';
 import type { getTranslations } from 'next-intl/server';
 
 import type { AgendaItemView, AgendaView, MonthView } from './ExpertDashboard';
+import type { OpenSlotsView } from './OpenSlotsCard';
 
 /** Turns dashboard data into display strings (on the server, in the expert's timezone). */
 
@@ -142,5 +145,50 @@ export function buildMonthView(
     }),
     onItsWay: notInBank > 0 ? money(notInBank) : null,
     nextPayout,
+  };
+}
+
+/* ---------- Open slots ---------- */
+
+const SLOT_DAYS_SHOWN = 4;
+const SLOTS_PER_DAY_SHOWN = 4;
+
+/**
+ * Groups open times by day (expert's timezone) for the open-slots card. Each
+ * time links to the booking page on that time, at the details step.
+ */
+export function buildOpenSlotsView(
+  data: OpenSlots,
+  format: ClientFormatter,
+  {
+    bookingUrl,
+    timeZone,
+    windowDays,
+  }: { bookingUrl: string; timeZone: string; windowDays: number },
+): OpenSlotsView {
+  const byDay = new Map<string, Date[]>();
+  for (const slot of data.slots) {
+    const key = formatInTimeZone(slot, timeZone, 'yyyy-MM-dd');
+    byDay.set(key, [...(byDay.get(key) ?? []), slot]);
+  }
+  const days = [...byDay.entries()].slice(0, SLOT_DAYS_SHOWN).map(([dayKey, slots]) => ({
+    label: format.shortDay(slots[0]),
+    slots: slots.slice(0, SLOTS_PER_DAY_SHOWN).map((slot) => {
+      const params = new URLSearchParams({ s: '2', d: dayKey, t: slot.toISOString() });
+      return {
+        iso: slot.toISOString(),
+        label: format.time(slot),
+        fullLabel: format.dateTime(slot),
+        url: `${bookingUrl}?${params.toString()}`,
+      };
+    }),
+    more: Math.max(slots.length - SLOTS_PER_DAY_SHOWN, 0),
+  }));
+  return {
+    serviceName: data.event.name,
+    days,
+    openDays: byDay.size,
+    windowDays,
+    nextOpening: data.nextOpening ? format.shortDay(data.nextOpening) : null,
   };
 }

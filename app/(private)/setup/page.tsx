@@ -6,25 +6,15 @@ import { Button } from '@/components/ui/button';
 import { db } from '@/drizzle/db';
 import { ProfileTable } from '@/drizzle/schema';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
+import { EXPERT_SETUP_STEPS, SETUP_STEP_HREFS } from '@/lib/expert-setup-steps';
 import { getPrivateLocale } from '@/lib/i18n/private-locale';
 import { cn } from '@/lib/utils';
-import { EXPERT_SETUP_STEPS, type ExpertSetupStep } from '@/server/expert-setup-steps';
 import { auth } from '@clerk/nextjs/server';
 import { eq } from 'drizzle-orm';
 import { Check } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-
-/** Where each step is done. */
-const STEP_HREFS: Record<ExpertSetupStep, string> = {
-  profile: '/booking/expert',
-  availability: '/booking/schedule',
-  events: '/booking/events',
-  google_account: '/account/security',
-  identity: '/account/identity',
-  payment: '/account/billing',
-};
 
 export default async function ExpertSetupPage() {
   const { userId } = await auth();
@@ -78,7 +68,9 @@ export default async function ExpertSetupPage() {
         {steps.map((step) => {
           // Payouts need a verified identity first
           const needsIdentity = step.id === 'payment' && !identityDone;
-          const href = needsIdentity ? '/account/identity?redirectTo=billing' : STEP_HREFS[step.id];
+          const href = needsIdentity
+            ? '/account/identity?redirectTo=billing'
+            : SETUP_STEP_HREFS[step.id];
 
           return (
             <PanelRow
