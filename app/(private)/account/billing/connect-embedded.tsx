@@ -30,7 +30,11 @@ const APPEARANCE = {
 };
 
 async function fetchClientSecret(): Promise<string> {
-  const response = await fetch('/api/stripe/connect/account-session', { method: 'POST' });
+  const response = await fetch('/api/stripe/connect/account-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scope: 'billing' }),
+  });
   const payload = await response.json();
   if (!response.ok || !payload.clientSecret) {
     throw new Error(payload.error || 'Failed to create a Stripe account session');

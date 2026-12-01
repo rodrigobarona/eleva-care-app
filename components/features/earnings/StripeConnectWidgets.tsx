@@ -66,6 +66,8 @@ export function StripeConnectWidgets({ enabled }: StripeConnectWidgetsProps) {
           fetchClientSecret: async () => {
             const response = await fetch('/api/stripe/connect/account-session', {
               method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ scope: 'earnings' }),
             });
 
             const payload = await response.json();
