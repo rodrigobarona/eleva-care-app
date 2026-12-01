@@ -263,9 +263,8 @@ Traditional API routes follow REST conventions with specific responsibilities:
 
 **Booking Endpoints:**
 
-- `GET /api/appointments`: Lists user appointments
-- `GET /api/appointments/:id`: Gets appointment details
-- `POST /api/appointments`: Creates new appointments
+- Bookings are loaded on the server (`server/bookings.ts`), not through an API route.
+- `GET/POST /api/appointments/:meetingId/records`: Session notes for a booking
 
 **Implementation Pattern Example:**
 

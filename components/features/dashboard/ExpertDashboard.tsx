@@ -32,6 +32,8 @@ export type AgendaItemView = {
 };
 
 export type AgendaView = {
+  /** The expert's timezone, for the notes dialog's date. */
+  timeZone?: string;
   today: AgendaItemView[];
   upcomingDays: Array<{ label: string; items: AgendaItemView[] }>;
   later: (AgendaItemView & { dayLabel: string }) | null;
@@ -83,7 +85,15 @@ function DashboardSection({
  * locale is read from its cookie there, not from the request).
  */
 
-function AgendaToday({ item, t }: { item: AgendaItemView; t: DashboardTranslator }) {
+function AgendaToday({
+  item,
+  timeZone,
+  t,
+}: {
+  item: AgendaItemView;
+  timeZone?: string;
+  t: DashboardTranslator;
+}) {
   const done = item.state === 'done';
   const live = item.state === 'now' || item.state === 'next';
   return (
@@ -146,6 +156,7 @@ function AgendaToday({ item, t }: { item: AgendaItemView; t: DashboardTranslator
             guestName={item.clientName}
             guestEmail={item.clientEmail}
             appointmentDate={item.startTime}
+            timeZone={timeZone}
           />
         </div>
       )}
@@ -241,7 +252,7 @@ export function AgendaCard({
         ) : (
           <ol className="divide-y divide-eleva-neutral-200">
             {agenda.today.map((item) => (
-              <AgendaToday key={item.id} item={item} t={t} />
+              <AgendaToday key={item.id} item={item} timeZone={agenda.timeZone} t={t} />
             ))}
           </ol>
         )}

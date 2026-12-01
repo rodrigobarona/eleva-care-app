@@ -1,5 +1,4 @@
 // Mock for next-intl/server to prevent ESM parsing issues in Jest
-
 // Same English messages as the client mock (see ./next-intl.ts).
 import { useTranslations as clientTranslations } from './next-intl';
 

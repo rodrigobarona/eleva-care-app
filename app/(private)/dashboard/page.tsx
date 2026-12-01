@@ -62,7 +62,7 @@ async function AgendaSection({ userId, timezone, locale, now, t }: SectionProps)
   const format = createClientFormatter({ locale, timeZone: timezone, now });
   return (
     <AgendaCard
-      agenda={buildAgendaView(agenda, format, now, t)}
+      agenda={{ ...buildAgendaView(agenda, format, now, t), timeZone: timezone }}
       todayHeading={format.dayHeading(now)}
       t={t}
     />
