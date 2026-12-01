@@ -1,5 +1,9 @@
 import { getProfileAccessData, ProfileAccessControl } from '@/components/auth/ProfileAccessControl';
 import { BookingLoadingSkeleton } from '@/components/features/booking/BookingLoadingSkeleton';
+import {
+  BookingRequestDialog,
+  BookingRequestForm,
+} from '@/components/features/booking/BookingRequestForm';
 import { MeetingForm } from '@/components/features/forms/MeetingForm';
 import { Button } from '@/components/ui/button';
 import { CardContent } from '@/components/ui/card';
@@ -311,8 +315,9 @@ async function CalendarWithAvailability({
         eventName={event.name}
         expertName={expertName}
         title={t('unavailable.title')}
-        description={t('unavailable.description', { expert: expertName })}
-        action={<OtherServicesButton username={username} label={t('noSlots.cta')} />}
+        description={t('unavailable.requestDescription', { expert: expertName })}
+        request={<BookingRequestForm eventId={eventId} expertName={expertName} />}
+        action={<OtherServicesButton username={username} label={t('noSlots.cta')} subtle />}
       />
     );
   }
@@ -335,8 +340,9 @@ async function CalendarWithAvailability({
           eventName={event.name}
           expertName={expertName}
           title={t('slotTaken.title')}
-          description={t('slotTaken.description', { expert: expertName })}
-          action={<OtherServicesButton username={username} label={t('noSlots.cta')} />}
+          description={t('slotTaken.requestDescription', { expert: expertName })}
+          request={<BookingRequestForm eventId={eventId} expertName={expertName} />}
+          action={<OtherServicesButton username={username} label={t('noSlots.cta')} subtle />}
         />
       );
     }
@@ -488,8 +494,9 @@ async function CalendarWithAvailability({
         eventName={event.name}
         expertName={expertName}
         title={t('noSlots.title')}
-        description={t('noSlots.description', { expert: expertName })}
-        action={<OtherServicesButton username={username} label={t('noSlots.cta')} />}
+        description={t('noSlots.requestDescription', { expert: expertName })}
+        request={<BookingRequestForm eventId={eventId} expertName={expertName} />}
+        action={<OtherServicesButton username={username} label={t('noSlots.cta')} subtle />}
       />
     );
   }
@@ -499,24 +506,28 @@ async function CalendarWithAvailability({
 
   // Enhanced MeetingForm with better metadata and buffer times
   return (
-    <MeetingForm
-      validTimes={validTimes}
-      eventId={eventId}
-      clerkUserId={userId}
-      price={price}
-      username={username}
-      eventSlug={eventSlug}
-      expertName={expertName}
-      expertImageUrl={expertImageUrl}
-      eventTitle={event.name}
-      eventDescription={event.description || t('defaultEventDescription')}
-      eventDuration={event.durationInMinutes}
-      eventLocation="Google Meet"
-      locale={locale}
-      beforeEventBuffer={beforeEventBuffer}
-      afterEventBuffer={afterEventBuffer}
-      blockedDates={blockedDates}
-    />
+    <>
+      <MeetingForm
+        validTimes={validTimes}
+        eventId={eventId}
+        clerkUserId={userId}
+        price={price}
+        username={username}
+        eventSlug={eventSlug}
+        expertName={expertName}
+        expertImageUrl={expertImageUrl}
+        eventTitle={event.name}
+        eventDescription={event.description || t('defaultEventDescription')}
+        eventDuration={event.durationInMinutes}
+        eventLocation="Google Meet"
+        locale={locale}
+        beforeEventBuffer={beforeEventBuffer}
+        afterEventBuffer={afterEventBuffer}
+        blockedDates={blockedDates}
+      />
+      {/* None of the open times suit: ask the expert for another one. */}
+      <BookingRequestDialog eventId={eventId} expertName={expertName} />
+    </>
   );
 }
 
@@ -525,9 +536,18 @@ function CalendarLoadingSkeleton() {
   return <BookingLoadingSkeleton />;
 }
 
-function OtherServicesButton({ username, label }: { username: string; label: string }) {
+function OtherServicesButton({
+  username,
+  label,
+  subtle,
+}: {
+  username: string;
+  label: string;
+  /** Secondary to the request form. */
+  subtle?: boolean;
+}) {
   return (
-    <Button asChild>
+    <Button asChild variant={subtle ? 'ghost' : 'default'}>
       <Link href={{ pathname: '/[username]', params: { username } }}>{label}</Link>
     </Button>
   );
@@ -543,12 +563,15 @@ function BookingUnavailable({
   expertName,
   title,
   description,
+  request,
   action,
 }: {
   eventName: string;
   expertName: string;
   title: string;
   description: string;
+  /** "Ask for a time" form, so the page isn't a dead end. */
+  request?: ReactNode;
   action: ReactNode;
 }) {
   return (
@@ -562,7 +585,10 @@ function BookingUnavailable({
       </div>
       <h2 className="mt-4 text-lg font-medium text-eleva-neutral-900">{title}</h2>
       <p className="mt-2 text-eleva-neutral-900/70">{description}</p>
-      <div className="mt-6 flex justify-center">{action}</div>
+      {request && <div className="mt-6 border-t border-eleva-neutral-200 pt-6">{request}</div>}
+      <div className={request ? 'mt-4 flex justify-center' : 'mt-6 flex justify-center'}>
+        {action}
+      </div>
     </section>
   );
 }

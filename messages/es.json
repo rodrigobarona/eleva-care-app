@@ -1265,16 +1265,19 @@
       "title": "Las reservas en línea no están disponibles temporalmente",
       "description": "{expert} no acepta reservas en línea en este momento. Vuelve a consultarlo pronto.",
       "descriptionNoName": "Esta experta no acepta reservas en línea en este momento. Vuelve a consultarlo pronto.",
-      "error": "No hemos podido cargar la disponibilidad. Inténtalo de nuevo en unos minutos."
+      "error": "No hemos podido cargar la disponibilidad. Inténtalo de nuevo en unos minutos.",
+      "requestDescription": "{expert} no está aceptando reservas online ahora mismo. Dile qué días y momentos te vienen bien y te enviará por correo un enlace privado para reservar."
     },
     "noSlots": {
       "title": "No hay horarios disponibles ahora",
       "description": "{expert} no tiene horarios disponibles para este servicio en este momento. Se abren nuevos horarios con frecuencia, así que vuelve a consultarlo pronto o echa un vistazo a sus otros servicios.",
-      "cta": "Ver otros servicios"
+      "cta": "Ver otros servicios",
+      "requestDescription": "{expert} no tiene horarios libres para este servicio ahora mismo. Dile qué días y momentos te vienen bien y te enviará por correo un enlace privado para reservar."
     },
     "slotTaken": {
       "title": "Este horario ya no está disponible",
-      "description": "El horario de este enlace de reserva privado acaba de ser ocupado. Pide a {expert} un nuevo enlace o echa un vistazo a sus otros servicios."
+      "description": "El horario de este enlace de reserva privado acaba de ser ocupado. Pide a {expert} un nuevo enlace o echa un vistazo a sus otros servicios.",
+      "requestDescription": "El horario de este enlace privado acaba de ocuparse. Dile a {expert} qué días y momentos te vienen bien y te enviará un enlace nuevo."
     },
     "layout": {
       "viewDescription": "Ver la descripción del servicio",
@@ -1345,5 +1348,35 @@
       "tooManyAttempts": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
       "generic": "Algo ha salido mal. Vuelve a intentarlo."
     }
+  },
+  "BookingRequest": {
+    "days": "¿Qué días te vienen bien?",
+    "times": "¿En qué momento del día?",
+    "timeOptions": {
+      "morning": "Mañana",
+      "afternoon": "Tarde",
+      "evening": "Noche"
+    },
+    "name": "Tu nombre",
+    "email": "Correo electrónico",
+    "phone": "Teléfono",
+    "optional": "(opcional)",
+    "notes": "¿Algo más?",
+    "notesPlaceholder": "Ej.: \"Cualquier martes por la mañana desde la próxima semana\", o en qué te gustaría recibir ayuda.",
+    "submit": "Enviar solicitud",
+    "fineprint": "No se reserva ningún horario ni se cobra nada. Si hay un horario posible, {expert} te enviará por correo un enlace privado para reservarlo.",
+    "sent": {
+      "title": "Solicitud enviada",
+      "description": "Te enviamos una copia a {email}. {expert} revisará su agenda y te responderá por correo."
+    },
+    "errors": {
+      "preferences": "Elige al menos un día o un momento del día, o escribe cuándo te viene bien.",
+      "rateLimited": "Ya has enviado varias solicitudes. Espera una respuesta, por favor.",
+      "failed": "No se pudo enviar tu solicitud. Inténtalo de nuevo."
+    },
+    "noneWork": "¿No te viene bien ninguno de estos horarios?",
+    "askLink": "Pide otro horario a {expert}",
+    "dialogTitle": "Pide un horario a {expert}",
+    "dialogDescription": "Dile a {expert} cuándo te viene bien. Te enviará por correo un enlace privado para reservar un horario que os venga bien a ambos."
   }
 }

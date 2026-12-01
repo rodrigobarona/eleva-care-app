@@ -162,6 +162,14 @@ initBotId({
       },
     },
     {
+      // Public "ask for a time" form on booking pages
+      path: '/api/booking-requests',
+      method: 'POST',
+      advancedOptions: {
+        checkLevel: 'basic',
+      },
+    },
+    {
       path: '/api/create-pack-checkout',
       method: 'POST',
       advancedOptions: {

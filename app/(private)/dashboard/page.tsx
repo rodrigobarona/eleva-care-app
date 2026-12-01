@@ -1,6 +1,8 @@
 import { createClientFormatter } from '@/components/features/clients/client-format';
+import { BookingRequestsCard } from '@/components/features/dashboard/BookingRequestsCard';
 import {
   buildAgendaView,
+  buildBookingRequestViews,
   buildMonthView,
   buildOpenSlotsView,
   type DashboardTranslator,
@@ -44,6 +46,7 @@ import { getExpertAgenda, getMonthEarnings } from '@/server/dashboard';
 import {
   getFirstBookingStatus,
   getNeedsAttention,
+  getOpenBookingRequests,
   getOpenSlots,
   OPEN_SLOTS_DAYS,
 } from '@/server/dashboard-insights';
@@ -112,6 +115,23 @@ async function AttentionSection({ userId, timezone, locale, now, t }: SectionPro
   if (!items?.length) return null;
   const format = createClientFormatter({ locale, timeZone: timezone, now });
   return <NeedsAttention items={items} t={t} formatDay={format.shortDay} />;
+}
+
+/** Clients who asked for a time; nothing when there are none. */
+async function RequestsSection({ userId, timezone, locale, now, t }: SectionProps) {
+  const requests = await load('Booking requests', () => getOpenBookingRequests(userId));
+  if (!requests?.length) return null;
+  const format = createClientFormatter({ locale, timeZone: timezone, now });
+  return (
+    <BookingRequestsCard
+      timeZone={timezone}
+      requests={buildBookingRequestViews(requests, format, {
+        locale,
+        expertTimeZone: timezone,
+        t,
+      })}
+    />
+  );
 }
 
 /** The next free times for the main service, each copyable as a booking link. */
@@ -231,6 +251,10 @@ export default async function DashboardPage() {
           <AttentionSection {...sectionProps} />
         </Suspense>
       )}
+
+      <Suspense fallback={null}>
+        <RequestsSection {...sectionProps} />
+      </Suspense>
 
       {!setupCompleted ? (
         <SetupChecklistCard status={expertSetup} t={t} tSetup={tSetup} />

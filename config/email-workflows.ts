@@ -1,4 +1,8 @@
 import { appointmentConfirmationSubject } from '@/emails/appointments/appointment-confirmation';
+import { bookingRequestDeclinedSubject } from '@/emails/booking-requests/booking-request-declined';
+import { bookingRequestReceivedSubject } from '@/emails/booking-requests/booking-request-received';
+import { bookingRequestReplySubject } from '@/emails/booking-requests/booking-request-reply';
+import { bookingRequestSentSubject } from '@/emails/booking-requests/booking-request-sent';
 import { expertNewAppointmentSubject } from '@/emails/experts/expert-new-appointment';
 import { ExpertPayoutNotificationTemplate } from '@/emails/payments';
 import { paymentConfirmationSubject } from '@/emails/payments/payment-confirmation';
@@ -1371,6 +1375,144 @@ export const packPurchaseConfirmationWorkflow = workflow(
   },
 );
 
+// BOOKING REQUESTS
+// A client asks an expert for a time (the expert had no open times, or none
+// that suited). The expert gets `booking-request-received`; the client gets
+// `booking-request-sent`, then either `booking-request-reply` (a private
+// booking link for one time) or `booking-request-declined`.
+
+const bookingRequestDayKey = z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+const bookingRequestTimeKey = z.enum(['morning', 'afternoon', 'evening']);
+const isoDateString = z
+  .string()
+  .refine((value) => !Number.isNaN(Date.parse(value)), { message: 'Invalid ISO date' });
+
+const emailPreferences = {
+  all: { enabled: true },
+  channels: { email: { enabled: true }, inApp: { enabled: false } },
+};
+
+// To the EXPERT: a client asked for a time.
+export const bookingRequestReceivedWorkflow = workflow(
+  'booking-request-received',
+  async ({ payload, step }) => {
+    await step.email('booking-request-received-email', async () => ({
+      subject: bookingRequestReceivedSubject({
+        clientName: payload.clientName,
+        locale: payload.locale,
+      }),
+      body: await elevaEmailService.renderBookingRequestReceived(payload),
+    }));
+  },
+  {
+    name: 'Booking Request Received',
+    description: 'Tells an expert that a client asked for a time, with their preferences.',
+    payloadSchema: z.object({
+      expertName: z.string(),
+      clientName: z.string(),
+      clientEmail: z.string(),
+      clientPhone: z.string().optional(),
+      serviceName: z.string(),
+      preferredDays: z.array(bookingRequestDayKey),
+      preferredTimes: z.array(bookingRequestTimeKey),
+      notes: z.string().optional(),
+      clientTimezone: z.string().optional(),
+      reviewUrl: z.string(),
+      locale: z.string().optional().default('en'),
+    }),
+    tags: ['appointments', 'booking-requests'],
+    preferences: emailPreferences,
+  },
+);
+
+// To the CLIENT: their request reached the expert.
+export const bookingRequestSentWorkflow = workflow(
+  'booking-request-sent',
+  async ({ payload, step }) => {
+    await step.email('booking-request-sent-email', async () => ({
+      subject: bookingRequestSentSubject({
+        expertName: payload.expertName,
+        locale: payload.locale,
+      }),
+      body: await elevaEmailService.renderBookingRequestSent(payload),
+    }));
+  },
+  {
+    name: 'Booking Request Sent',
+    description: 'Confirms to a client that their request for a time was sent to the expert.',
+    payloadSchema: z.object({
+      clientName: z.string(),
+      expertName: z.string(),
+      serviceName: z.string(),
+      preferredDays: z.array(bookingRequestDayKey),
+      preferredTimes: z.array(bookingRequestTimeKey),
+      locale: z.string().optional().default('en'),
+    }),
+    tags: ['appointments', 'booking-requests'],
+    preferences: emailPreferences,
+  },
+);
+
+// To the CLIENT: the expert offers a time, with a private booking link.
+export const bookingRequestReplyWorkflow = workflow(
+  'booking-request-reply',
+  async ({ payload, step }) => {
+    await step.email('booking-request-reply-email', async () => ({
+      subject: bookingRequestReplySubject({
+        expertName: payload.expertName,
+        locale: payload.locale,
+      }),
+      body: await elevaEmailService.renderBookingRequestReply(payload),
+    }));
+  },
+  {
+    name: 'Booking Request Reply',
+    description: 'Sends a client the time an expert offers and a private link to book it.',
+    payloadSchema: z.object({
+      clientName: z.string(),
+      expertName: z.string(),
+      serviceName: z.string(),
+      bookingUrl: z.string(),
+      startTime: isoDateString,
+      timezone: z.string(),
+      durationMinutes: z.number().int().positive().optional(),
+      message: z.string().optional(),
+      expiresAt: isoDateString.optional(),
+      locale: z.string().optional().default('en'),
+    }),
+    tags: ['appointments', 'booking-requests'],
+    preferences: emailPreferences,
+  },
+);
+
+// To the CLIENT: the expert can't offer a time for now.
+export const bookingRequestDeclinedWorkflow = workflow(
+  'booking-request-declined',
+  async ({ payload, step }) => {
+    await step.email('booking-request-declined-email', async () => ({
+      subject: bookingRequestDeclinedSubject({
+        expertName: payload.expertName,
+        locale: payload.locale,
+      }),
+      body: await elevaEmailService.renderBookingRequestDeclined(payload),
+    }));
+  },
+  {
+    name: 'Booking Request Declined',
+    description: "Tells a client the expert can't offer a time, with a link to their profile.",
+    payloadSchema: z.object({
+      clientName: z.string(),
+      expertName: z.string(),
+      serviceName: z.string(),
+      message: z.string().optional(),
+      profileUrl: z.string(),
+      locale: z.string().optional().default('en'),
+    }),
+    tags: ['appointments', 'booking-requests'],
+    preferences: emailPreferences,
+  },
+);
+
 // All email workflows, by id (see lib/integrations/email/send.ts)
 export const workflows = [
   userLifecycleWorkflow,
@@ -1386,4 +1528,8 @@ export const workflows = [
   expertPayoutNotificationWorkflow,
   reservationExpiredWorkflow,
   packPurchaseConfirmationWorkflow,
+  bookingRequestReceivedWorkflow,
+  bookingRequestSentWorkflow,
+  bookingRequestReplyWorkflow,
+  bookingRequestDeclinedWorkflow,
 ];

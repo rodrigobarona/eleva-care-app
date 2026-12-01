@@ -1,5 +1,11 @@
 import { db } from '@/drizzle/db';
-import { EventTable, MeetingTable, SessionPackTable, UserTable } from '@/drizzle/schema';
+import {
+  BookingRequestTable,
+  EventTable,
+  MeetingTable,
+  SessionPackTable,
+  UserTable,
+} from '@/drizzle/schema';
 import { DEFAULT_SCHEDULING_SETTINGS } from '@/lib/constants/scheduling';
 import { stripe } from '@/lib/integrations/stripe';
 import { getValidTimesFromSchedule } from '@/lib/utils/server/scheduling';
@@ -237,4 +243,42 @@ export async function getFirstBookingStatus(clerkUserId: string): Promise<FirstB
     }),
   ]);
   return { hasBooking: Boolean(meeting), hasPack: Boolean(pack) };
+}
+
+export type OpenBookingRequest = {
+  id: string;
+  guestName: string;
+  guestEmail: string;
+  guestPhone: string | null;
+  preferredDays: string[];
+  preferredTimes: string[];
+  notes: string | null;
+  timezone: string | null;
+  createdAt: Date;
+  event: { id: string; name: string; durationInMinutes: number };
+};
+
+/** Requests for a time the expert hasn't answered yet, oldest first. */
+export async function getOpenBookingRequests(clerkUserId: string): Promise<OpenBookingRequest[]> {
+  const rows = await db.query.BookingRequestTable.findMany({
+    where: and(
+      eq(BookingRequestTable.expertClerkUserId, clerkUserId),
+      eq(BookingRequestTable.status, 'new'),
+    ),
+    with: { event: { columns: { id: true, name: true, durationInMinutes: true } } },
+    orderBy: (table, { asc }) => [asc(table.createdAt)],
+    limit: 20,
+  });
+  return rows.map((row) => ({
+    id: row.id,
+    guestName: row.guestName,
+    guestEmail: row.guestEmail,
+    guestPhone: row.guestPhone,
+    preferredDays: row.preferredDays,
+    preferredTimes: row.preferredTimes,
+    notes: row.notes,
+    timezone: row.timezone,
+    createdAt: row.createdAt,
+    event: row.event,
+  }));
 }

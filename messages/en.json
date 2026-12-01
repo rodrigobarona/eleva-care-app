@@ -1299,16 +1299,19 @@
       "title": "Online booking is temporarily unavailable",
       "description": "{expert} isn’t taking online bookings right now. Please check back soon.",
       "descriptionNoName": "This expert isn’t taking online bookings right now. Please check back soon.",
-      "error": "We couldn’t load availability right now. Please try again in a few minutes."
+      "error": "We couldn’t load availability right now. Please try again in a few minutes.",
+      "requestDescription": "{expert} isn't taking online bookings right now. Tell them which days and times suit you, and they will email you a private link to book."
     },
     "noSlots": {
       "title": "No open times right now",
       "description": "{expert} has no open times for this service at the moment. New times open up regularly, so please check back soon, or have a look at the other services they offer.",
-      "cta": "See other services"
+      "cta": "See other services",
+      "requestDescription": "{expert} has no open times for this service right now. Tell them which days and times suit you, and they will email you a private link to book."
     },
     "slotTaken": {
       "title": "This time is no longer available",
-      "description": "The time from this private booking link has just been taken. Please ask {expert} for a new link, or have a look at the other services they offer."
+      "description": "The time from this private booking link has just been taken. Please ask {expert} for a new link, or have a look at the other services they offer.",
+      "requestDescription": "The time from this private link has just been taken. Tell {expert} which days and times suit you, and they will send you a new link."
     },
     "layout": {
       "viewDescription": "View service description",
@@ -1379,5 +1382,35 @@
       "tooManyAttempts": "Too many attempts. Please wait a minute and try again.",
       "generic": "Something went wrong. Please try again."
     }
+  },
+  "BookingRequest": {
+    "days": "Which days suit you?",
+    "times": "What time of day?",
+    "timeOptions": {
+      "morning": "Morning",
+      "afternoon": "Afternoon",
+      "evening": "Evening"
+    },
+    "name": "Your name",
+    "email": "Email",
+    "phone": "Phone",
+    "optional": "(optional)",
+    "notes": "Anything else?",
+    "notesPlaceholder": "E.g. \"Any Tuesday morning from next week\", or what you would like help with.",
+    "submit": "Send request",
+    "fineprint": "No time is reserved and nothing is charged. If a time works, {expert} will email you a private link to book it.",
+    "sent": {
+      "title": "Request sent",
+      "description": "We emailed you a copy at {email}. {expert} will check their calendar and reply by email."
+    },
+    "errors": {
+      "preferences": "Choose at least one day or time of day, or write when suits you.",
+      "rateLimited": "You have sent several requests already. Please wait for a reply.",
+      "failed": "Your request couldn't be sent. Please try again."
+    },
+    "noneWork": "None of these times work?",
+    "askLink": "Ask {expert} for another time",
+    "dialogTitle": "Ask {expert} for a time",
+    "dialogDescription": "Tell {expert} when suits you. They will email you a private link to book a time that works for both of you."
   }
 }

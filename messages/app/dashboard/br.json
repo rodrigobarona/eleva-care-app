@@ -124,5 +124,42 @@
     "hint": "Toque em um horário para copiar um link que o abre pronto para agendar. Envie para uma cliente.",
     "error": "Não foi possível carregar os horários livres.",
     "calendarError": "Não é possível mostrar os horários livres até você reconectar o Google Agenda."
+  },
+  "requests": {
+    "title": "Pedidos de horário",
+    "description": "Clientes que pediram um horário. Escolha um que funcione para os dois e eles recebem um link privado para agendar e pagar.",
+    "count": "{count, plural, one {# aguardando} other {# aguardando}}",
+    "timeOptions": {
+      "morning": "Manhã",
+      "afternoon": "Tarde",
+      "evening": "Noite"
+    },
+    "reply": "Enviar um horário",
+    "decline": "Não tenho horário",
+    "replyTitle": "Enviar um horário para {name}",
+    "replyDescription": "A Eleva envia para {name} um link privado para este horário exato de {service}. Só funciona com o e-mail da pessoa e por 7 dias.",
+    "declineTitle": "Responder a {name}",
+    "declineDescription": "A Eleva avisa {name} que no momento você não tem horário para {service}, com sua mensagem se você escrever uma.",
+    "date": "Data",
+    "time": "Horário ({timeZone})",
+    "message": "Mensagem para o cliente",
+    "optional": "(opcional)",
+    "cancel": "Cancelar",
+    "sendLink": "Enviar link",
+    "sendDecline": "Enviar resposta",
+    "replied": "Link enviado para {name}",
+    "declined": "Resposta enviada para {name}",
+    "emailFailed": "O link foi criado mas o e-mail não foi enviado. Ele está copiado: envie para o cliente.",
+    "errors": {
+      "chooseTime": "Escolha uma data e um horário.",
+      "notAuthorized": "Entre novamente para responder.",
+      "notFound": "Este pedido não existe mais.",
+      "alreadyAnswered": "Este pedido já foi respondido.",
+      "pastTime": "Escolha um horário no futuro.",
+      "invalid": "Confira a data, o horário e a mensagem.",
+      "failed": "Algo deu errado. O cliente não recebeu e-mail; tente novamente.",
+      "conflict": "Esse horário conflita com algo na sua agenda. Escolha outro.",
+      "calendarDisconnected": "Reconecte o Google Agenda primeiro: sem ele o cliente não consegue agendar pelo link."
+    }
   }
 }

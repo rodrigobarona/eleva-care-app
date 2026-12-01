@@ -1,15 +1,14 @@
 'use server';
 
-import { ENV_HELPERS } from '@/config/env';
 import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { EventTable, MeetingTable, SessionPackTable, SlotReservationTable } from '@/drizzle/schema';
 import { getAuthorizedExpertId } from '@/lib/auth/roles.server';
 import { getServerStripe } from '@/lib/integrations/stripe';
 import { logAuditEvent } from '@/lib/utils/server/audit';
-import { createPrivateBookingToken } from '@/lib/utils/server/private-booking-token';
 import { eventFormSchema } from '@/schema/events';
 import { checkExpertSetupStatus, markStepComplete } from '@/server/actions/expert-setup';
+import { signPrivateBookingLink } from '@/server/private-booking-links';
 import { EVENT_CREATED, EVENT_DELETED, EVENT_UPDATED } from '@/types/audit';
 import { checkBotId } from 'botid/server';
 import { and, count, eq } from 'drizzle-orm';
@@ -659,7 +658,8 @@ const generatePrivateBookingLinkSchema = z.object({
  *
  * @param input - eventId, the expert's username, the chosen ISO start time,
  *   optional expiry in days (default 7), and an optional guest email lock.
- * @returns The absolute booking URL on success, or an error flag/message.
+ * @returns A short eleva.care/i/<code> link on success (the long signed URL
+ *   if the short link couldn't be stored), or an error flag/message.
  *
  * @example
  * const result = await generatePrivateBookingLink({
@@ -671,7 +671,7 @@ const generatePrivateBookingLinkSchema = z.object({
  * });
  * // result -> {
  * //   error: false,
- * //   url: 'https://eleva.care/patricia-mota/consultation?invite=<signed-token>',
+ * //   url: 'https://eleva.care/i/k7m2xq9',
  * // }
  */
 export type PrivateBookingLinkErrorCode =
@@ -712,29 +712,16 @@ export async function generatePrivateBookingLink(
     return { error: true, code: 'pastTime', message: 'Pick a time in the future' };
   }
 
-  // The link stops working once the session has started.
-  const expiryDays = data.expiryDays ?? 7;
-  const exp = Math.min(
-    Math.floor(Date.now() / 1000) + expiryDays * 24 * 60 * 60,
-    Math.floor(start.getTime() / 1000),
-  );
-
-  let token: string;
-  try {
-    token = createPrivateBookingToken({
-      eventId: event.id,
-      clerkUserId: userId,
-      startTime: start.toISOString(),
-      exp,
-      guestEmail: data.guestEmail || undefined,
-    });
-  } catch (error) {
-    console.error('Failed to create private booking token:', error);
+  const link = await signPrivateBookingLink({
+    clerkUserId: userId,
+    event,
+    username: data.username,
+    start,
+    expiryDays: data.expiryDays,
+    guestEmail: data.guestEmail || undefined,
+  });
+  if (!link) {
     return { error: true, code: 'notConfigured', message: 'Link signing is not configured' };
   }
-
-  const baseUrl = ENV_HELPERS.getBaseUrl();
-  const url = `${baseUrl}/${data.username}/${event.slug}?invite=${encodeURIComponent(token)}`;
-
-  return { error: false, url };
+  return { error: false, url: link.url };
 }

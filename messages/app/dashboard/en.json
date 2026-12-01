@@ -124,5 +124,42 @@
     "hint": "Tap a time to copy a link that opens it ready to book. Send it to a client.",
     "error": "Open times couldn't be loaded.",
     "calendarError": "Free times can't be shown until Google Calendar is connected again."
+  },
+  "requests": {
+    "title": "Booking requests",
+    "description": "Clients who asked for a time. Pick one that suits you both and they get a private link to book and pay.",
+    "count": "{count, plural, one {# waiting} other {# waiting}}",
+    "timeOptions": {
+      "morning": "Morning",
+      "afternoon": "Afternoon",
+      "evening": "Evening"
+    },
+    "reply": "Send a time",
+    "decline": "Can't offer one",
+    "replyTitle": "Send {name} a time",
+    "replyDescription": "Eleva emails {name} a private link for this exact time of {service}. It is locked to their email and works for 7 days.",
+    "declineTitle": "Reply to {name}",
+    "declineDescription": "Eleva lets {name} know you can’t offer a time for {service} right now, with your message if you add one.",
+    "date": "Date",
+    "time": "Time ({timeZone})",
+    "message": "Message to the client",
+    "optional": "(optional)",
+    "cancel": "Cancel",
+    "sendLink": "Send link",
+    "sendDecline": "Send reply",
+    "replied": "Link sent to {name}",
+    "declined": "Reply sent to {name}",
+    "emailFailed": "The link was created but the email didn't go out. It's copied: send it to the client yourself.",
+    "errors": {
+      "chooseTime": "Choose a date and time.",
+      "notAuthorized": "Sign in again to answer requests.",
+      "notFound": "This request no longer exists.",
+      "alreadyAnswered": "This request was already answered.",
+      "pastTime": "Pick a time in the future.",
+      "invalid": "Check the date, time and message.",
+      "failed": "Something went wrong. The client wasn't emailed; try again.",
+      "conflict": "That time clashes with something in your calendar. Pick another.",
+      "calendarDisconnected": "Reconnect Google Calendar first: without it the client can’t book the link."
+    }
   }
 }

@@ -4,7 +4,7 @@ import {
   PAYMENT_TRANSFER_STATUSES,
 } from '@/lib/constants/payment-transfers';
 import type { SocialMediaPlatform } from '@/lib/constants/social-media';
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   date,
@@ -17,6 +17,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -751,3 +752,77 @@ export const StripeProcessedEventTable = pgTable('stripe_processed_events', {
   eventType: text('event_type').notNull(),
   processedAt: timestamp('processed_at').notNull().defaultNow(),
 });
+
+/**
+ * Short links (eleva.care/i/<code>) for long URLs, e.g. private booking links
+ * whose signed token makes them hard to share. Redirects to `targetUrl`
+ * until `expiresAt`.
+ */
+export const ShortLinkTable = pgTable(
+  'short_links',
+  {
+    code: text('code').primaryKey(),
+    targetUrl: text('target_url').notNull(),
+    /** Clerk id of the expert who created it. */
+    createdBy: text('created_by'),
+    expiresAt: timestamp('expires_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => ({
+    createdByIndex: index('short_links_created_by_idx').on(table.createdBy),
+  }),
+);
+
+export const BOOKING_REQUEST_STATUSES = ['new', 'sent', 'declined'] as const;
+export type BookingRequestStatus = (typeof BOOKING_REQUEST_STATUSES)[number];
+
+/**
+ * A client asking an expert for a time when none of the open times suit them
+ * (or there are none). The expert answers with a private booking link for a
+ * time that suits both, or declines.
+ */
+export const BookingRequestTable = pgTable(
+  'booking_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    expertClerkUserId: text('expert_clerk_user_id').notNull(),
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => EventTable.id, { onDelete: 'cascade' }),
+    guestName: text('guest_name').notNull(),
+    guestEmail: text('guest_email').notNull(),
+    guestPhone: text('guest_phone'),
+    /** 'mon'..'sun' */
+    preferredDays: text('preferred_days').array().notNull().default([]),
+    /** 'morning' | 'afternoon' | 'evening' */
+    preferredTimes: text('preferred_times').array().notNull().default([]),
+    notes: text('notes'),
+    /** The client's timezone (IANA) and language, for the reply. */
+    timezone: text('timezone'),
+    locale: text('locale'),
+    status: text('status', { enum: BOOKING_REQUEST_STATUSES }).notNull().default('new'),
+    /** The time and link the expert offered. */
+    offeredStartTime: timestamp('offered_start_time'),
+    offeredLink: text('offered_link'),
+    respondedAt: timestamp('responded_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => ({
+    expertStatusIndex: index('booking_requests_expert_status_idx').on(
+      table.expertClerkUserId,
+      table.status,
+    ),
+    guestEmailIndex: index('booking_requests_guest_email_idx').on(table.guestEmail),
+    /** One open request per client and service. */
+    openRequestUnique: uniqueIndex('booking_requests_open_unique')
+      .on(table.eventId, table.guestEmail)
+      .where(sql`status = 'new'`),
+  }),
+);
+
+export const bookingRequestRelations = relations(BookingRequestTable, ({ one }) => ({
+  event: one(EventTable, {
+    fields: [BookingRequestTable.eventId],
+    references: [EventTable.id],
+  }),
+}));

@@ -124,5 +124,42 @@
     "hint": "Toca un horario para copiar un enlace que lo abre listo para reservar. Envíaselo a una clienta.",
     "error": "No se pudieron cargar los horarios libres.",
     "calendarError": "No se pueden mostrar los horarios libres hasta que vuelvas a conectar Google Calendar."
+  },
+  "requests": {
+    "title": "Solicitudes de horario",
+    "description": "Clientes que pidieron un horario. Elige uno que os venga bien y recibirán un enlace privado para reservar y pagar.",
+    "count": "{count, plural, one {# pendiente} other {# pendientes}}",
+    "timeOptions": {
+      "morning": "Mañana",
+      "afternoon": "Tarde",
+      "evening": "Noche"
+    },
+    "reply": "Enviar un horario",
+    "decline": "No puedo ofrecer uno",
+    "replyTitle": "Enviar un horario a {name}",
+    "replyDescription": "Eleva envía a {name} un enlace privado para este horario exacto de {service}. Solo funciona con su correo y durante 7 días.",
+    "declineTitle": "Responder a {name}",
+    "declineDescription": "Eleva avisa a {name} de que ahora no puedes ofrecer un horario para {service}, con tu mensaje si añades uno.",
+    "date": "Fecha",
+    "time": "Hora ({timeZone})",
+    "message": "Mensaje para el cliente",
+    "optional": "(opcional)",
+    "cancel": "Cancelar",
+    "sendLink": "Enviar enlace",
+    "sendDecline": "Enviar respuesta",
+    "replied": "Enlace enviado a {name}",
+    "declined": "Respuesta enviada a {name}",
+    "emailFailed": "El enlace se creó pero el correo no se envió. Está copiado: envíaselo tú al cliente.",
+    "errors": {
+      "chooseTime": "Elige una fecha y una hora.",
+      "notAuthorized": "Vuelve a iniciar sesión para responder.",
+      "notFound": "Esta solicitud ya no existe.",
+      "alreadyAnswered": "Esta solicitud ya fue respondida.",
+      "pastTime": "Elige un horario futuro.",
+      "invalid": "Revisa la fecha, la hora y el mensaje.",
+      "failed": "Algo salió mal. No se envió el correo al cliente; inténtalo de nuevo.",
+      "conflict": "Ese horario coincide con algo de tu calendario. Elige otro.",
+      "calendarDisconnected": "Vuelve a conectar Google Calendar primero: sin él el cliente no puede reservar con el enlace."
+    }
   }
 }

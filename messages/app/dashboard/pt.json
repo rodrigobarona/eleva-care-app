@@ -124,5 +124,42 @@
     "hint": "Toque num horário para copiar um link que o abre pronto a marcar. Envie-o a uma cliente.",
     "error": "Não foi possível carregar os horários livres.",
     "calendarError": "Não é possível mostrar os horários livres até voltar a ligar o Google Calendar."
+  },
+  "requests": {
+    "title": "Pedidos de horário",
+    "description": "Clientes que pediram um horário. Escolha um que sirva a ambos e recebem um link privado para marcar e pagar.",
+    "count": "{count, plural, one {# por responder} other {# por responder}}",
+    "timeOptions": {
+      "morning": "Manhã",
+      "afternoon": "Tarde",
+      "evening": "Noite"
+    },
+    "reply": "Enviar um horário",
+    "decline": "Não tenho horário",
+    "replyTitle": "Enviar um horário a {name}",
+    "replyDescription": "A Eleva envia a {name} um link privado para este horário exato de {service}. Só funciona com o email da pessoa e durante 7 dias.",
+    "declineTitle": "Responder a {name}",
+    "declineDescription": "A Eleva avisa {name} de que de momento não tem horário para {service}, com a sua mensagem se escrever uma.",
+    "date": "Data",
+    "time": "Hora ({timeZone})",
+    "message": "Mensagem para o cliente",
+    "optional": "(opcional)",
+    "cancel": "Cancelar",
+    "sendLink": "Enviar link",
+    "sendDecline": "Enviar resposta",
+    "replied": "Link enviado a {name}",
+    "declined": "Resposta enviada a {name}",
+    "emailFailed": "O link foi criado mas o email não seguiu. Está copiado: envie-o ao cliente.",
+    "errors": {
+      "chooseTime": "Escolha uma data e uma hora.",
+      "notAuthorized": "Volte a iniciar sessão para responder.",
+      "notFound": "Este pedido já não existe.",
+      "alreadyAnswered": "Este pedido já foi respondido.",
+      "pastTime": "Escolha um horário no futuro.",
+      "invalid": "Verifique a data, a hora e a mensagem.",
+      "failed": "Algo correu mal. O cliente não recebeu email; tente novamente.",
+      "conflict": "Esse horário coincide com algo no seu calendário. Escolha outro.",
+      "calendarDisconnected": "Volte a ligar o Google Calendar primeiro: sem ele o cliente não consegue marcar com o link."
+    }
   }
 }

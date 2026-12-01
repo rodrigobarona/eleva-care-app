@@ -1,10 +1,13 @@
 import type { ClientFormatter } from '@/components/features/clients/client-format';
 import type { EarningsFormatter } from '@/components/features/earnings/earnings-format';
+import { BOOKING_REQUEST_DAYS, BOOKING_REQUEST_TIMES } from '@/lib/booking-requests';
+import { getIntlLocale } from '@/lib/i18n/utils';
 import type { AgendaItem, ExpertAgenda, MonthEarnings } from '@/server/dashboard';
-import type { OpenSlots } from '@/server/dashboard-insights';
+import type { OpenBookingRequest, OpenSlots } from '@/server/dashboard-insights';
 import { formatInTimeZone } from 'date-fns-tz';
 import type { getTranslations } from 'next-intl/server';
 
+import type { BookingRequestView } from './BookingRequestsCard';
 import type { AgendaItemView, AgendaView, MonthView } from './ExpertDashboard';
 import type { OpenSlotsView } from './OpenSlotsCard';
 
@@ -191,4 +194,34 @@ export function buildOpenSlotsView(
     windowDays,
     nextOpening: data.nextOpening ? format.shortDay(data.nextOpening) : null,
   };
+}
+
+/* ---------- Booking requests ---------- */
+
+/** Requests for the dashboard card: translated preferences, relative age. */
+export function buildBookingRequestViews(
+  requests: OpenBookingRequest[],
+  format: ClientFormatter,
+  { locale, expertTimeZone, t }: { locale: string; expertTimeZone: string; t: DashboardTranslator },
+): BookingRequestView[] {
+  const weekday = new Intl.DateTimeFormat(getIntlLocale(locale), { weekday: 'short' });
+  // 2024-01-01 was a Monday.
+  const dayLabel = (index: number) => weekday.format(new Date(Date.UTC(2024, 0, 1 + index, 12)));
+  return requests.map((request) => ({
+    id: request.id,
+    clientName: request.guestName,
+    clientEmail: request.guestEmail,
+    clientPhone: request.guestPhone,
+    serviceName: request.event.name,
+    days: BOOKING_REQUEST_DAYS.flatMap((day, index) =>
+      request.preferredDays.includes(day) ? [dayLabel(index)] : [],
+    ),
+    times: BOOKING_REQUEST_TIMES.flatMap((time) =>
+      request.preferredTimes.includes(time) ? [t(`requests.timeOptions.${time}`)] : [],
+    ),
+    notes: request.notes,
+    received: format.relativeDay(request.createdAt) ?? format.day(request.createdAt),
+    clientTimezone:
+      request.timezone && request.timezone !== expertTimeZone ? request.timezone : null,
+  }));
 }

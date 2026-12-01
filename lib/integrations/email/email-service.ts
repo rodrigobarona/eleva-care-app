@@ -3,6 +3,10 @@
 import * as Sentry from '@sentry/nextjs';
 import AppointmentConfirmationTemplate from '@/emails/appointments/appointment-confirmation';
 import { AppointmentReminderEmail } from '@/emails/appointments/appointment-reminder';
+import BookingRequestDeclinedTemplate from '@/emails/booking-requests/booking-request-declined';
+import BookingRequestReceivedTemplate from '@/emails/booking-requests/booking-request-received';
+import BookingRequestReplyTemplate from '@/emails/booking-requests/booking-request-reply';
+import BookingRequestSentTemplate from '@/emails/booking-requests/booking-request-sent';
 import ExpertNewAppointmentTemplate from '@/emails/experts/expert-new-appointment';
 import { ExpertNotificationEmail } from '@/emails/experts/expert-notification';
 import MarketplaceEventEmail from '@/emails/experts/marketplace-event';
@@ -1766,6 +1770,147 @@ export class ElevaEmailService {
       expiresAt: data.expiresAt,
       bookingUrl: data.bookingUrl,
       locale,
+    });
+
+    return render(template);
+  }
+
+  /**
+   * Render the expert's "new booking request" email (`booking-request-received`):
+   * a client asked for a time; the expert reviews it in the dashboard.
+   */
+  async renderBookingRequestReceived(data: {
+    expertName: string;
+    clientName: string;
+    clientEmail: string;
+    clientPhone?: string;
+    serviceName: string;
+    preferredDays: string[];
+    preferredTimes: string[];
+    notes?: string;
+    clientTimezone?: string;
+    reviewUrl: string;
+    locale?: string;
+  }) {
+    recordRenderBreadcrumb({
+      workflowId: 'booking-request-received',
+      eventType: 'default',
+      templateName: 'BookingRequestReceivedTemplate',
+      data: data as unknown as Record<string, unknown>,
+    });
+
+    const template = React.createElement(BookingRequestReceivedTemplate, {
+      expertName: data.expertName,
+      clientName: data.clientName,
+      clientEmail: data.clientEmail,
+      clientPhone: data.clientPhone,
+      serviceName: data.serviceName,
+      preferredDays: data.preferredDays,
+      preferredTimes: data.preferredTimes,
+      notes: data.notes,
+      clientTimezone: data.clientTimezone,
+      reviewUrl: data.reviewUrl,
+      locale: normalizeLocale(data.locale),
+    });
+
+    return render(template);
+  }
+
+  /**
+   * Render the client's "request sent" email (`booking-request-sent`).
+   */
+  async renderBookingRequestSent(data: {
+    clientName: string;
+    expertName: string;
+    serviceName: string;
+    preferredDays: string[];
+    preferredTimes: string[];
+    locale?: string;
+  }) {
+    recordRenderBreadcrumb({
+      workflowId: 'booking-request-sent',
+      eventType: 'default',
+      templateName: 'BookingRequestSentTemplate',
+      data: data as unknown as Record<string, unknown>,
+    });
+
+    const template = React.createElement(BookingRequestSentTemplate, {
+      clientName: data.clientName,
+      expertName: data.expertName,
+      serviceName: data.serviceName,
+      preferredDays: data.preferredDays,
+      preferredTimes: data.preferredTimes,
+      locale: normalizeLocale(data.locale),
+    });
+
+    return render(template);
+  }
+
+  /**
+   * Render the client's "a time for you" email (`booking-request-reply`)
+   * with the offered time and the private booking link.
+   */
+  async renderBookingRequestReply(data: {
+    clientName: string;
+    expertName: string;
+    serviceName: string;
+    bookingUrl: string;
+    startTime: string;
+    timezone: string;
+    durationMinutes?: number;
+    message?: string;
+    expiresAt?: string;
+    locale?: string;
+  }) {
+    recordRenderBreadcrumb({
+      workflowId: 'booking-request-reply',
+      eventType: 'default',
+      templateName: 'BookingRequestReplyTemplate',
+      data: data as unknown as Record<string, unknown>,
+    });
+
+    const template = React.createElement(BookingRequestReplyTemplate, {
+      clientName: data.clientName,
+      expertName: data.expertName,
+      serviceName: data.serviceName,
+      bookingUrl: data.bookingUrl,
+      startTime: data.startTime,
+      timezone: data.timezone,
+      durationMinutes: data.durationMinutes,
+      message: data.message,
+      expiresAt: data.expiresAt,
+      locale: normalizeLocale(data.locale),
+    });
+
+    return render(template);
+  }
+
+  /**
+   * Render the client's "about your request" email (`booking-request-declined`):
+   * the expert can't offer a time for now.
+   */
+  async renderBookingRequestDeclined(data: {
+    clientName: string;
+    expertName: string;
+    serviceName: string;
+    message?: string;
+    profileUrl: string;
+    locale?: string;
+  }) {
+    recordRenderBreadcrumb({
+      workflowId: 'booking-request-declined',
+      eventType: 'default',
+      templateName: 'BookingRequestDeclinedTemplate',
+      data: data as unknown as Record<string, unknown>,
+    });
+
+    const template = React.createElement(BookingRequestDeclinedTemplate, {
+      clientName: data.clientName,
+      expertName: data.expertName,
+      serviceName: data.serviceName,
+      message: data.message,
+      profileUrl: data.profileUrl,
+      locale: normalizeLocale(data.locale),
     });
 
     return render(template);

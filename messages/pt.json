@@ -1265,16 +1265,19 @@
       "title": "As marcações online estão temporariamente indisponíveis",
       "description": "{expert} não está a aceitar marcações online de momento. Por favor, volte a consultar em breve.",
       "descriptionNoName": "Esta especialista não está a aceitar marcações online de momento. Por favor, volte a consultar em breve.",
-      "error": "Não foi possível carregar a disponibilidade. Por favor, tente novamente dentro de alguns minutos."
+      "error": "Não foi possível carregar a disponibilidade. Por favor, tente novamente dentro de alguns minutos.",
+      "requestDescription": "{expert} não está a aceitar marcações online de momento. Diga-lhe que dias e alturas do dia lhe dão jeito e vai receber por email um link privado para marcar."
     },
     "noSlots": {
       "title": "Sem horários disponíveis de momento",
       "description": "{expert} não tem horários disponíveis para este serviço de momento. Abrem novos horários com regularidade, por isso volte a consultar em breve ou veja os outros serviços disponíveis.",
-      "cta": "Ver outros serviços"
+      "cta": "Ver outros serviços",
+      "requestDescription": "{expert} não tem horários livres para este serviço de momento. Diga-lhe que dias e alturas do dia lhe dão jeito e vai receber por email um link privado para marcar."
     },
     "slotTaken": {
       "title": "Este horário já não está disponível",
-      "description": "O horário deste link de marcação privado acabou de ser ocupado. Peça um novo link a {expert} ou veja os outros serviços disponíveis."
+      "description": "O horário deste link de marcação privado acabou de ser ocupado. Peça um novo link a {expert} ou veja os outros serviços disponíveis.",
+      "requestDescription": "O horário deste link privado acabou de ser ocupado. Diga a {expert} que dias e alturas do dia lhe dão jeito e vai receber um novo link."
     },
     "layout": {
       "viewDescription": "Ver a descrição do serviço",
@@ -1345,5 +1348,35 @@
       "tooManyAttempts": "Demasiadas tentativas. Aguarde um minuto e tente novamente.",
       "generic": "Algo correu mal. Tente novamente."
     }
+  },
+  "BookingRequest": {
+    "days": "Que dias lhe dão jeito?",
+    "times": "Em que altura do dia?",
+    "timeOptions": {
+      "morning": "Manhã",
+      "afternoon": "Tarde",
+      "evening": "Noite"
+    },
+    "name": "O seu nome",
+    "email": "Email",
+    "phone": "Telefone",
+    "optional": "(opcional)",
+    "notes": "Mais alguma coisa?",
+    "notesPlaceholder": "Ex.: \"Qualquer terça de manhã a partir da próxima semana\", ou em que gostaria de ter ajuda.",
+    "submit": "Enviar pedido",
+    "fineprint": "Nenhum horário fica reservado e nada é cobrado. Se houver um horário possível, {expert} envia-lhe por email um link privado para o marcar.",
+    "sent": {
+      "title": "Pedido enviado",
+      "description": "Enviámos uma cópia para {email}. {expert} vai ver a agenda e responder-lhe por email."
+    },
+    "errors": {
+      "preferences": "Escolha pelo menos um dia ou uma altura do dia, ou escreva quando lhe dá jeito.",
+      "rateLimited": "Já enviou vários pedidos. Por favor, aguarde uma resposta.",
+      "failed": "Não foi possível enviar o pedido. Tente novamente."
+    },
+    "noneWork": "Nenhum destes horários lhe dá jeito?",
+    "askLink": "Peça outro horário a {expert}",
+    "dialogTitle": "Peça um horário a {expert}",
+    "dialogDescription": "Diga a {expert} quando lhe dá jeito. Vai receber por email um link privado para marcar um horário que sirva a ambos."
   }
 }
