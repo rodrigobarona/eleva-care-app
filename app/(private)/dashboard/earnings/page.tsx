@@ -1,38 +1,45 @@
 import { createEarningsFormatter } from '@/components/features/earnings/earnings-format';
 import { EarningsChart } from '@/components/features/earnings/EarningsChart';
-import { EarningsFilters } from '@/components/features/earnings/EarningsFilters';
 import {
+  EarningsFilters,
+  EarningsFiltersProvider,
+  EarningsPendingArea,
+} from '@/components/features/earnings/EarningsFilters';
+import {
+  ActivityLedger,
+  ClientsBreakdown,
   ComingUpList,
   EarningsBuckets,
+  EarningsBucketsSkeleton,
+  EarningsListSkeleton,
+  type EarningsTranslator,
   HowYouGetPaid,
   NextPaymentCard,
+  NextPaymentSkeleton,
   PayoutHistory,
-  serviceLabel,
 } from '@/components/features/earnings/EarningsSections';
-import { EarningsStatusBadge } from '@/components/features/earnings/EarningsStatusBadge';
+import { DatabaseThenLive, EarningsData } from '@/components/features/earnings/EarningsStream';
 import { StripeConnectWidgets } from '@/components/features/earnings/StripeConnectWidgets';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+  BlockSkeleton,
+  Callout,
+  PageContainer,
+  PageHeader,
+  Panel,
+  SectionHeading,
+} from '@/components/shared/page';
+import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { DEFAULT_COUNTRY, getMinimumPayoutDelay, STRIPE_CONFIG } from '@/config/stripe';
 import { isExpert } from '@/lib/auth/roles.server';
 import { getPrivateLocale } from '@/lib/i18n/private-locale';
-import { generateCustomerId } from '@/lib/utils/customerUtils';
-import { getExpertEarningsDashboardData } from '@/server/earnings';
+import { cn } from '@/lib/utils';
+import { type ExpertEarningsDashboardData, loadExpertEarningsDashboard } from '@/server/earnings';
 import { auth } from '@clerk/nextjs/server';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { Suspense } from 'react';
 
 export const dynamic = 'force-dynamic';
 
@@ -74,328 +81,300 @@ function buildAvailableYears(selectedYear: number) {
   return [...years].filter((year) => year >= 2024).toSorted((left, right) => right - left);
 }
 
+/** Underline tabs, like PageTabs, for sections that switch in place. */
+const TAB_LIST_CLASS =
+  'h-auto w-full justify-start overflow-x-auto rounded-none border-b border-eleva-neutral-200 bg-transparent p-0 text-eleva-neutral-900/50';
+const TAB_TRIGGER_CLASS = cn(
+  '-mb-px shrink-0 rounded-none border-b-2 border-transparent px-4 py-3 font-medium shadow-none transition-colors',
+  'hover:border-eleva-neutral-900/25 hover:text-eleva-neutral-900',
+  'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-eleva-primary/40 focus-visible:ring-offset-0',
+  'data-[state=active]:border-eleva-primary data-[state=active]:bg-transparent data-[state=active]:text-eleva-primary data-[state=active]:shadow-none',
+);
+
+type ViewContext = { t: EarningsTranslator; locale: string; year: number; month: number | null };
+
+/** Formatter and period label for one view of the data. */
+function formatting(data: ExpertEarningsDashboardData, { locale, year, month }: ViewContext) {
+  const fmt = createEarningsFormatter({
+    locale,
+    timeZone: data.timezone,
+    currency: data.periodSummary.currency,
+  });
+  return { fmt, periodLabel: fmt.period(year, month) };
+}
+
+function AccountNotices({ data, t }: { data: ExpertEarningsDashboardData; t: EarningsTranslator }) {
+  if (!data.connectAccountId) {
+    return (
+      <Callout
+        tone="warning"
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link href="/account/billing">{t('links.payoutSetup')}</Link>
+          </Button>
+        }
+      >
+        {t('noStripeAccount')}
+      </Callout>
+    );
+  }
+  if (data.stripeUnavailable) {
+    return <Callout tone="danger">{t('stripeUnavailable')}</Callout>;
+  }
+  return null;
+}
+
 export default async function EarningsPage({
   searchParams,
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const resolvedSearchParams = await searchParams;
-  const { userId } = await auth();
+  const [resolvedSearchParams, { userId }] = await Promise.all([searchParams, auth()]);
 
   if (!userId) {
     redirect(`${process.env.NEXT_PUBLIC_CLERK_UNAUTHORIZED_URL}`);
   }
 
-  if (!(await isExpert())) {
+  const [expert, locale] = await Promise.all([isExpert(), getPrivateLocale()]);
+  if (!expert) {
     redirect(`${process.env.NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL}`);
   }
 
   const year = parseYear(resolvedSearchParams.year);
   const month = parseMonth(resolvedSearchParams.month);
-  const [locale, data] = await Promise.all([
-    getPrivateLocale(),
-    getExpertEarningsDashboardData({ clerkUserId: userId, year, month }),
-  ]);
+  // Starts the database queries and the Stripe calls together; nothing on
+  // the page waits for them except the sections that show their data.
+  const { database, live } = loadExpertEarningsDashboard({ clerkUserId: userId, year, month });
   const t = await getTranslations({ locale, namespace: 'earnings' });
 
-  const currency = data.periodSummary.currency;
-  const fmt = createEarningsFormatter({ locale, timeZone: data.timezone, currency });
-  const periodLabel = fmt.period(year, month);
+  const view: ViewContext = { t, locale, year, month };
   const feePercent = Math.round(STRIPE_CONFIG.PLATFORM_FEE_PERCENTAGE * 100);
   const clearingDays = getMinimumPayoutDelay(DEFAULT_COUNTRY);
-  const sectionProps = { t, fmt };
-  const hasStripeAccount = Boolean(data.connectAccountId);
-  const stripeAvailable = hasStripeAccount && !data.stripeUnavailable;
+  // New Suspense boundaries per period, so changing the period shows the
+  // skeletons instead of holding the old figures until Stripe answers.
+  const periodKey = `${year}-${month ?? 'all'}`;
 
   return (
-    <div className="container max-w-5xl space-y-6 py-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold tracking-tight">{t('title')}</h1>
-          <EarningsFilters
-            selectedYear={year}
-            selectedMonth={month}
-            availableYears={buildAvailableYears(year)}
-          />
-        </div>
-        <div className="flex gap-3 text-xs text-muted-foreground">
-          <a href="#how-you-get-paid" className="underline-offset-4 hover:underline">
-            {t('links.howYouGetPaid')}
-          </a>
-          <Link href="/account/billing" className="underline-offset-4 hover:underline">
-            {t('links.payoutSetup')}
-          </Link>
-          <Link href="/appointments" className="underline-offset-4 hover:underline">
-            {t('links.bookings')}
-          </Link>
-        </div>
-      </div>
+    <EarningsFiltersProvider>
+      <PageContainer>
+        <PageHeader
+          title={t('title')}
+          description={t('description')}
+          actions={
+            <div className="flex flex-col items-start gap-2 sm:items-end">
+              <EarningsFilters
+                selectedYear={year}
+                selectedMonth={month}
+                availableYears={buildAvailableYears(year)}
+              />
+              <nav
+                aria-label={t('links.label')}
+                className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-eleva-neutral-900/60"
+              >
+                <a href="#how-you-get-paid" className="underline-offset-4 hover:underline">
+                  {t('links.howYouGetPaid')}
+                </a>
+                <Link href="/account/billing" className="underline-offset-4 hover:underline">
+                  {t('links.payoutSetup')}
+                </Link>
+                <Link href="/appointments" className="underline-offset-4 hover:underline">
+                  {t('links.bookings')}
+                </Link>
+              </nav>
+            </div>
+          }
+        />
 
-      {!data.connectAccountId && (
-        <Alert>
-          <AlertDescription>{t('noStripeAccount')}</AlertDescription>
-        </Alert>
-      )}
-      {data.stripeUnavailable && (
-        <Alert variant="destructive">
-          <AlertDescription>{t('stripeUnavailable')}</AlertDescription>
-        </Alert>
-      )}
+        <EarningsPendingArea className="space-y-8">
+          <Suspense key={`notices-${periodKey}`} fallback={null}>
+            <DatabaseThenLive
+              database={database}
+              live={live}
+              render={(data) => <AccountNotices data={data} t={t} />}
+            />
+          </Suspense>
 
-      <NextPaymentCard
-        nextPayment={data.nextPayment}
-        recordsById={data.recordsById}
-        bankAccountLast4={data.bankAccountLast4}
-        userId={userId}
-        {...sectionProps}
-      />
-
-      <EarningsBuckets summary={data.periodSummary} periodLabel={periodLabel} {...sectionProps} />
-
-      <Tabs defaultValue="coming-up" className="space-y-6">
-        <TabsList className="h-auto flex-wrap">
-          <TabsTrigger value="coming-up">{t('tabs.comingUp')}</TabsTrigger>
-          <TabsTrigger value="paid">{t('tabs.paid')}</TabsTrigger>
-          <TabsTrigger value="activity">{t('tabs.activity')}</TabsTrigger>
-          <TabsTrigger value="clients">{t('tabs.clients')}</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="coming-up">
-          <ComingUpList records={data.upcomingRecords} userId={userId} {...sectionProps} />
-        </TabsContent>
-
-        <TabsContent value="paid">
-          <PayoutHistory
-            payouts={data.payoutHistory}
-            recordsById={data.recordsById}
-            periodLabel={periodLabel}
-            hasStripeAccount={hasStripeAccount}
-            stripeAvailable={stripeAvailable}
-            userId={userId}
-            {...sectionProps}
-          />
-        </TabsContent>
-
-        <TabsContent value="activity" className="space-y-6">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">{t('activity.chartTitle', { year })}</CardTitle>
-              <CardDescription>{t('activity.chartDescription')}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <EarningsChart data={data.monthlySeries} currency={currency} year={year} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">{t('activity.ledgerTitle')}</CardTitle>
-              <CardDescription>
-                {t('activity.ledgerDescription', { period: periodLabel })}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {data.earningsLedger.length === 0 ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">
-                  {t('activity.empty')}
-                </p>
-              ) : (
-                <TooltipProvider>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>{t('activity.columns.date')}</TableHead>
-                        <TableHead>{t('activity.columns.description')}</TableHead>
-                        <TableHead className="text-right">
-                          {t('activity.columns.clientPaid')}
-                        </TableHead>
-                        <TableHead className="text-right">
-                          {t('activity.columns.youEarn')}
-                        </TableHead>
-                        <TableHead className="text-right">{t('activity.columns.status')}</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {data.earningsLedger.map((entry) => (
-                        <TableRow key={entry.id} className="align-top">
-                          <TableCell className="whitespace-nowrap text-sm">
-                            {entry.sourceType === 'session' && entry.sessionStartTime ? (
-                              <>
-                                <p className="font-medium">
-                                  {fmt.sessionTime(entry.sessionStartTime)}
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                  {t('activity.booked', { date: fmt.day(entry.paidAt) })}
-                                </p>
-                                {entry.bankDate && entry.statusGroup !== 'issue' && (
-                                  <p className="text-xs text-muted-foreground">
-                                    {entry.bankDateIsEstimate
-                                      ? t('activity.bankBy', { date: fmt.bankDay(entry.bankDate) })
-                                      : t('activity.inBankOn', {
-                                          date: fmt.bankDay(entry.bankDate),
-                                        })}
-                                  </p>
-                                )}
-                              </>
-                            ) : (
-                              <p className="font-medium">
-                                {t('activity.purchased', { date: fmt.day(entry.paidAt) })}
-                              </p>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <Badge
-                                variant="outline"
-                                className={
-                                  entry.sourceType === 'pack'
-                                    ? 'bg-violet-50 text-violet-700'
-                                    : 'bg-muted text-muted-foreground'
-                                }
-                              >
-                                {entry.sourceType === 'pack' ? t('types.pack') : t('types.session')}
-                              </Badge>
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-medium">
-                                  {entry.customerEmail ? (
-                                    <Link
-                                      href={`/appointments/patients/${generateCustomerId(userId, entry.customerEmail)}`}
-                                      className="underline-offset-4 hover:underline"
-                                    >
-                                      {entry.customerName}
-                                    </Link>
-                                  ) : (
-                                    entry.customerName
-                                  )}
-                                </p>
-                                <p className="truncate text-xs text-muted-foreground">
-                                  {serviceLabel(entry, t)}
-                                </p>
-                              </div>
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-right text-sm tabular-nums">
-                            {fmt.money(entry.grossAmount, entry.currency)}
-                          </TableCell>
-                          <TableCell className="text-right text-sm">
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <span className="cursor-default font-medium tabular-nums">
-                                  {fmt.money(entry.netAmount, entry.currency)}
-                                </span>
-                              </TooltipTrigger>
-                              <TooltipContent side="left" className="text-xs">
-                                {t('activity.fee', {
-                                  fee: fmt.money(entry.platformFeeAmount, entry.currency),
-                                })}
-                              </TooltipContent>
-                            </Tooltip>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <EarningsStatusBadge
-                              statusGroup={entry.statusGroup}
-                              label={t(`status.${entry.statusGroup}`)}
-                            />
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TooltipProvider>
+          {/* The next payment needs Stripe's payouts: skeleton until they arrive. */}
+          <Suspense key={`next-${periodKey}`} fallback={<NextPaymentSkeleton />}>
+            <EarningsData
+              data={live}
+              render={(data) => (
+                <NextPaymentCard
+                  nextPayment={data.nextPayment}
+                  recordsById={data.recordsById}
+                  bankAccountLast4={data.bankAccountLast4}
+                  userId={userId}
+                  t={t}
+                  fmt={formatting(data, view).fmt}
+                />
               )}
-            </CardContent>
-          </Card>
+            />
+          </Suspense>
 
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">{t('activity.stripeTitle')}</CardTitle>
-              <CardDescription>{t('activity.stripeDescription')}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <StripeConnectWidgets enabled={Boolean(data.connectAccountId)} />
-            </CardContent>
-          </Card>
-        </TabsContent>
+          <Suspense key={`summary-${periodKey}`} fallback={<EarningsBucketsSkeleton />}>
+            <DatabaseThenLive
+              database={database}
+              live={live}
+              render={(data) => {
+                const { fmt, periodLabel } = formatting(data, view);
+                return (
+                  <EarningsBuckets
+                    summary={data.periodSummary}
+                    periodLabel={periodLabel}
+                    t={t}
+                    fmt={fmt}
+                  />
+                );
+              }}
+            />
+          </Suspense>
 
-        <TabsContent value="clients">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">
-                {t('clients.title', { period: periodLabel })}
-              </CardTitle>
-              <CardDescription>{t('clients.description')}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {data.customerBreakdown.length === 0 ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">
-                  {t('clients.empty')}
-                </p>
-              ) : (
-                <TooltipProvider>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>{t('clients.columns.client')}</TableHead>
-                        <TableHead className="text-right">{t('clients.columns.items')}</TableHead>
-                        <TableHead className="text-right">
-                          {t('clients.columns.clientPaid')}
-                        </TableHead>
-                        <TableHead className="text-right">{t('clients.columns.youEarn')}</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {data.customerBreakdown.map((customer) => (
-                        <TableRow key={customer.customerEmail || customer.customerName}>
-                          <TableCell>
-                            <p className="font-medium">
-                              {customer.customerEmail ? (
-                                <Link
-                                  href={`/appointments/patients/${generateCustomerId(userId, customer.customerEmail)}`}
-                                  className="underline-offset-4 hover:underline"
-                                >
-                                  {customer.customerName}
-                                </Link>
-                              ) : (
-                                customer.customerName
-                              )}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {customer.customerEmail || t('clients.noEmail')}
-                            </p>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <span className="cursor-default tabular-nums">
-                                  {customer.totalLineItems}
-                                </span>
-                              </TooltipTrigger>
-                              <TooltipContent side="left" className="text-xs">
-                                {t('clients.itemsTooltip', {
-                                  sessions: customer.sessionsCount,
-                                  packs: customer.packSalesCount,
-                                })}
-                              </TooltipContent>
-                            </Tooltip>
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {fmt.money(customer.grossAmount)}
-                          </TableCell>
-                          <TableCell className="text-right font-medium tabular-nums">
-                            {fmt.money(customer.netAmount)}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TooltipProvider>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+          <Tabs defaultValue="coming-up" className="space-y-6">
+            <TabsList className={TAB_LIST_CLASS}>
+              <TabsTrigger value="coming-up" className={TAB_TRIGGER_CLASS}>
+                {t('tabs.comingUp')}
+              </TabsTrigger>
+              <TabsTrigger value="paid" className={TAB_TRIGGER_CLASS}>
+                {t('tabs.paid')}
+              </TabsTrigger>
+              <TabsTrigger value="activity" className={TAB_TRIGGER_CLASS}>
+                {t('tabs.activity')}
+              </TabsTrigger>
+              <TabsTrigger value="clients" className={TAB_TRIGGER_CLASS}>
+                {t('tabs.clients')}
+              </TabsTrigger>
+            </TabsList>
 
-      <HowYouGetPaid feePercent={feePercent} clearingDays={clearingDays} t={t} />
-    </div>
+            <TabsContent value="coming-up" className="mt-0">
+              <Suspense key={`coming-${periodKey}`} fallback={<EarningsListSkeleton />}>
+                <DatabaseThenLive
+                  database={database}
+                  live={live}
+                  render={(data) => (
+                    <ComingUpList
+                      records={data.upcomingRecords}
+                      userId={userId}
+                      t={t}
+                      fmt={formatting(data, view).fmt}
+                    />
+                  )}
+                />
+              </Suspense>
+            </TabsContent>
+
+            <TabsContent value="paid" className="mt-0">
+              {/* Payments to the bank come from Stripe. */}
+              <Suspense key={`paid-${periodKey}`} fallback={<EarningsListSkeleton rows={3} />}>
+                <EarningsData
+                  data={live}
+                  render={(data) => {
+                    const { fmt, periodLabel } = formatting(data, view);
+                    const hasStripeAccount = Boolean(data.connectAccountId);
+                    return (
+                      <PayoutHistory
+                        payouts={data.payoutHistory}
+                        recordsById={data.recordsById}
+                        periodLabel={periodLabel}
+                        hasStripeAccount={hasStripeAccount}
+                        stripeAvailable={hasStripeAccount && !data.stripeUnavailable}
+                        userId={userId}
+                        t={t}
+                        fmt={fmt}
+                      />
+                    );
+                  }}
+                />
+              </Suspense>
+            </TabsContent>
+
+            <TabsContent value="activity" className="mt-0 space-y-8">
+              <section aria-labelledby="earnings-chart" className="space-y-3">
+                <SectionHeading
+                  id="earnings-chart"
+                  title={t('activity.chartTitle', { year })}
+                  description={t('activity.chartDescription')}
+                />
+                <Panel>
+                  <Suspense
+                    key={`chart-${periodKey}`}
+                    fallback={<BlockSkeleton className="h-[280px]" />}
+                  >
+                    <DatabaseThenLive
+                      database={database}
+                      live={live}
+                      render={(data) => (
+                        <EarningsChart
+                          data={data.monthlySeries}
+                          currency={data.periodSummary.currency}
+                          year={year}
+                        />
+                      )}
+                    />
+                  </Suspense>
+                </Panel>
+              </section>
+
+              <Suspense key={`ledger-${periodKey}`} fallback={<EarningsListSkeleton />}>
+                <DatabaseThenLive
+                  database={database}
+                  live={live}
+                  render={(data) => {
+                    const { fmt, periodLabel } = formatting(data, view);
+                    return (
+                      <ActivityLedger
+                        entries={data.earningsLedger}
+                        periodLabel={periodLabel}
+                        userId={userId}
+                        t={t}
+                        fmt={fmt}
+                      />
+                    );
+                  }}
+                />
+              </Suspense>
+
+              <section aria-labelledby="earnings-stripe" className="space-y-3">
+                <SectionHeading
+                  id="earnings-stripe"
+                  title={t('activity.stripeTitle')}
+                  description={t('activity.stripeDescription')}
+                />
+                <Suspense key={`stripe-${periodKey}`} fallback={<BlockSkeleton />}>
+                  <EarningsData
+                    data={database}
+                    render={(data) => (
+                      <StripeConnectWidgets enabled={Boolean(data.connectAccountId)} />
+                    )}
+                  />
+                </Suspense>
+              </section>
+            </TabsContent>
+
+            <TabsContent value="clients" className="mt-0">
+              <Suspense key={`clients-${periodKey}`} fallback={<EarningsListSkeleton />}>
+                <DatabaseThenLive
+                  database={database}
+                  live={live}
+                  render={(data) => {
+                    const { fmt, periodLabel } = formatting(data, view);
+                    return (
+                      <ClientsBreakdown
+                        customers={data.customerBreakdown}
+                        periodLabel={periodLabel}
+                        userId={userId}
+                        t={t}
+                        fmt={fmt}
+                      />
+                    );
+                  }}
+                />
+              </Suspense>
+            </TabsContent>
+          </Tabs>
+        </EarningsPendingArea>
+
+        <HowYouGetPaid feePercent={feePercent} clearingDays={clearingDays} t={t} />
+      </PageContainer>
+    </EarningsFiltersProvider>
   );
 }

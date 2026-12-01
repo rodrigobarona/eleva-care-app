@@ -986,10 +986,12 @@
   },
   "earnings": {
     "title": "Ganhos",
+    "description": "O que ganhou, o que está a caminho e quando chega ao seu banco.",
     "links": {
       "payoutSetup": "Definições de pagamento",
       "bookings": "Marcações",
-      "howYouGetPaid": "Como recebe"
+      "howYouGetPaid": "Como recebe",
+      "label": "Páginas relacionadas"
     },
     "filters": {
       "year": "Ano",
@@ -1151,6 +1153,13 @@
       },
       "packs": "Packs: o cliente paga o pack completo antecipadamente. Esse valor (menos {percent}%) segue para o seu banco no próximo pagamento, por isso as sessões marcadas com o código do pack não mostram um novo pagamento.",
       "refunds": "Se uma sessão for reembolsada, o valor é retirado dos seus ganhos."
+    },
+    "stripeWidgets": {
+      "notConnectedTitle": "Ligue primeiro a sua conta Stripe",
+      "notConnectedDescription": "Termine a configuração de pagamentos para ver aqui o seu saldo e os pagamentos da Stripe.",
+      "notConnectedAction": "Definições de pagamento",
+      "errorTitle": "Não foi possível carregar o saldo e os pagamentos da Stripe",
+      "errorDescription": "Recarregue a página para tentar novamente. Os seus ganhos acima não são afetados."
     }
   }
 }

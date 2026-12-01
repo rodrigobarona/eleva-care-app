@@ -1,36 +1,13 @@
 import { RecordDialog } from '@/components/features/appointments/RecordDialog';
-import { Badge } from '@/components/ui/badge';
+import { EmptyState, Panel, SectionHeading, StatusBadge } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { ArrowRight, CalendarDays, Video } from 'lucide-react';
+import { ArrowRight, Video } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { type DashboardBookingLinks, DashboardQuickActions } from './DashboardQuickActions';
-
-/* ---------- Greeting ---------- */
-
-export function DashboardGreeting({
-  greeting,
-  todayLabel,
-  links,
-}: {
-  greeting: string;
-  todayLabel: string;
-  links: DashboardBookingLinks | null;
-}) {
-  return (
-    <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{greeting}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{todayLabel}</p>
-      </div>
-      {links && <DashboardQuickActions links={links} />}
-    </header>
-  );
-}
+import type { DashboardTranslator } from './dashboard-view';
 
 /* ---------- Agenda ---------- */
 
@@ -60,26 +37,79 @@ export type AgendaView = {
   later: (AgendaItemView & { dayLabel: string }) | null;
 };
 
-function AgendaToday({ item }: { item: AgendaItemView }) {
+/** A dashboard column: serif heading with a link on the right, then a panel. */
+function DashboardSection({
+  id,
+  title,
+  description,
+  link,
+  className,
+  children,
+}: {
+  id: string;
+  title: ReactNode;
+  description?: ReactNode;
+  link: { href: string; label: string };
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className={cn('min-w-0 space-y-3', className)}>
+      <SectionHeading
+        id={id}
+        title={title}
+        description={description}
+        actions={
+          <Button
+            variant="ghost"
+            size="sm"
+            asChild
+            className="-mr-2 text-eleva-neutral-900/60 hover:text-eleva-neutral-900"
+          >
+            <Link href={link.href}>
+              {link.label}
+              <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+        }
+      />
+      {children}
+    </section>
+  );
+}
+
+/*
+ * Server components: text comes from the page's translator (the private app's
+ * locale is read from its cookie there, not from the request).
+ */
+
+function AgendaToday({ item, t }: { item: AgendaItemView; t: DashboardTranslator }) {
   const done = item.state === 'done';
   const live = item.state === 'now' || item.state === 'next';
   return (
     <li
       className={cn(
-        'flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between',
-        live && '-mx-3 rounded-lg bg-eleva-primary/5 px-3',
+        'flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between',
+        live && 'bg-eleva-primary/5',
       )}
     >
       <div className="flex min-w-0 gap-4">
-        <div className={cn('w-24 shrink-0 tabular-nums sm:w-32', done && 'text-muted-foreground')}>
+        <div
+          className={cn(
+            'w-24 shrink-0 tabular-nums sm:w-32',
+            done ? 'text-eleva-neutral-900/50' : 'text-eleva-neutral-900',
+          )}
+        >
           <p className="font-medium">{item.startLabel}</p>
           {item.state === 'now' ? (
-            <p className="text-xs font-medium text-eleva-primary">Now, until {item.endLabel}</p>
+            <p className="text-xs font-medium text-eleva-primary">
+              {t('agenda.nowUntil', { time: item.endLabel })}
+            </p>
           ) : item.state === 'next' && item.startsIn ? (
             <p className="text-xs font-medium text-eleva-primary">{item.startsIn}</p>
           ) : (
-            <p className="text-xs text-muted-foreground">
-              {done ? 'Done' : `until ${item.endLabel}`}
+            <p className="text-xs text-eleva-neutral-900/60">
+              {done ? t('agenda.done') : t('agenda.until', { time: item.endLabel })}
             </p>
           )}
         </div>
@@ -88,16 +118,16 @@ function AgendaToday({ item }: { item: AgendaItemView }) {
             href={item.clientHref}
             className={cn(
               'block truncate font-medium underline-offset-4 hover:underline',
-              done && 'text-muted-foreground',
+              done ? 'text-eleva-neutral-900/50' : 'text-eleva-neutral-900',
             )}
           >
             {item.clientName}
           </Link>
-          <p className="truncate text-sm text-muted-foreground">{item.serviceName}</p>
+          <p className="truncate text-sm text-eleva-neutral-900/60">{item.serviceName}</p>
           {item.note && (
-            <Badge variant="outline" className="mt-1 bg-orange-50 font-normal text-orange-700">
+            <StatusBadge tone="warning" className="mt-1">
               {item.note}
-            </Badge>
+            </StatusBadge>
           )}
         </div>
       </div>
@@ -106,8 +136,8 @@ function AgendaToday({ item }: { item: AgendaItemView }) {
           {!done && item.meetingUrl && (
             <Button size="sm" asChild>
               <a href={item.meetingUrl} target="_blank" rel="noopener noreferrer">
-                <Video className="mr-2 h-4 w-4" />
-                Join
+                <Video aria-hidden />
+                {t('agenda.join')}
               </a>
             </Button>
           )}
@@ -123,89 +153,108 @@ function AgendaToday({ item }: { item: AgendaItemView }) {
   );
 }
 
-function AgendaRow({ item, dayLabel }: { item: AgendaItemView; dayLabel?: string }) {
+function AgendaRow({
+  item,
+  dayLabel,
+  t,
+}: {
+  item: AgendaItemView;
+  dayLabel?: string;
+  t: DashboardTranslator;
+}) {
   return (
     <li>
       <Link
         href={item.clientHref}
-        className="-mx-2 flex items-center gap-4 rounded-md px-2 py-2 text-sm hover:bg-muted/60"
+        className="flex items-center gap-4 px-4 py-2.5 text-sm transition-colors hover:bg-eleva-neutral-50"
       >
-        <span className="w-20 shrink-0 tabular-nums text-muted-foreground sm:w-32">
-          {dayLabel ? `${dayLabel}, ` : ''}
-          {item.startLabel}
+        <span className="w-20 shrink-0 tabular-nums text-eleva-neutral-900/60 sm:w-32">
+          {dayLabel
+            ? t('agenda.dayTime', { day: dayLabel, time: item.startLabel })
+            : item.startLabel}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate">
-            <span className="font-medium">{item.clientName}</span>
-            <span className="text-muted-foreground"> · {item.serviceName}</span>
+            <span className="font-medium text-eleva-neutral-900">{item.clientName}</span>
+            <span className="text-eleva-neutral-900/60"> · {item.serviceName}</span>
           </span>
           {item.note && (
-            <span className="block text-xs text-orange-700 sm:hidden">{item.note}</span>
+            <span className="block text-xs text-eleva-warning sm:hidden">{item.note}</span>
           )}
         </span>
         {item.note && (
-          <Badge
-            variant="outline"
-            className="hidden shrink-0 bg-orange-50 font-normal text-orange-700 sm:inline-flex"
-          >
+          <StatusBadge tone="warning" className="hidden sm:inline-flex">
             {item.note}
-          </Badge>
+          </StatusBadge>
         )}
       </Link>
     </li>
   );
 }
 
-export function AgendaCard({ agenda, todayHeading }: { agenda: AgendaView; todayHeading: string }) {
-  const remainingToday = agenda.today.filter((item) => item.state !== 'done').length;
+/** Sub-heading inside the agenda panel ("Next 7 days", a day name). */
+function AgendaGroupHeading({ children }: { children: ReactNode }) {
+  return (
+    <h3 className="px-4 pb-1 pt-3 text-xs font-medium uppercase tracking-wide text-eleva-neutral-900/60">
+      {children}
+    </h3>
+  );
+}
+
+export function AgendaCard({
+  agenda,
+  todayHeading,
+  t,
+}: {
+  agenda: AgendaView;
+  todayHeading: string;
+  t: DashboardTranslator;
+}) {
+  const total = agenda.today.length;
+  const remaining = agenda.today.filter((item) => item.state !== 'done').length;
+  const nothingBooked = total === 0 && agenda.upcomingDays.length === 0 && !agenda.later;
+
+  const summary =
+    total === 0
+      ? todayHeading
+      : `${todayHeading} · ${
+          remaining && remaining < total
+            ? t('agenda.countRemaining', { total, remaining })
+            : t('agenda.count', { total })
+        }`;
 
   return (
-    <Card className="min-w-0 lg:col-span-2">
-      <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
-        <div>
-          <CardTitle className="text-base">Today</CardTitle>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            {todayHeading}
-            {agenda.today.length > 0 &&
-              ` · ${agenda.today.length} ${agenda.today.length === 1 ? 'session' : 'sessions'}${
-                remainingToday && remainingToday < agenda.today.length
-                  ? `, ${remainingToday} to go`
-                  : ''
-              }`}
-          </p>
-        </div>
-        <Button variant="ghost" size="sm" asChild className="-mr-2 text-muted-foreground">
-          <Link href="/appointments">
-            All bookings
-            <ArrowRight className="ml-1 h-4 w-4" />
-          </Link>
-        </Button>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        {agenda.today.length === 0 ? (
-          <div className="flex items-center gap-3 rounded-lg border border-dashed px-4 py-5 text-sm text-muted-foreground">
-            <CalendarDays className="h-5 w-5 shrink-0" />
-            No sessions today.
-          </div>
+    <DashboardSection
+      id="dashboard-today"
+      title={t('agenda.title')}
+      description={summary}
+      link={{ href: '/appointments', label: t('agenda.allBookings') }}
+      className="lg:col-span-2"
+    >
+      <Panel variant="list" className="overflow-hidden">
+        {total === 0 ? (
+          <EmptyState
+            variant="inline"
+            title={t('agenda.noSessionsToday')}
+            description={nothingBooked ? t('agenda.nothingBooked') : undefined}
+          />
         ) : (
-          <ol className="divide-y">
+          <ol className="divide-y divide-eleva-neutral-200">
             {agenda.today.map((item) => (
-              <AgendaToday key={item.id} item={item} />
+              <AgendaToday key={item.id} item={item} t={t} />
             ))}
           </ol>
         )}
 
         {agenda.upcomingDays.length > 0 && (
-          <div className="space-y-3">
-            <h3 className="text-sm font-medium text-muted-foreground">Next 7 days</h3>
+          <div className="pb-2">
+            <AgendaGroupHeading>{t('agenda.nextDays')}</AgendaGroupHeading>
             {agenda.upcomingDays.map((day) => (
               <div key={day.label}>
-                <p className="mb-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {day.label}
-                </p>
+                <p className="px-4 pt-2 text-xs font-medium text-eleva-neutral-900">{day.label}</p>
                 <ul>
                   {day.items.map((item) => (
-                    <AgendaRow key={item.id} item={item} />
+                    <AgendaRow key={item.id} item={item} t={t} />
                   ))}
                 </ul>
               </div>
@@ -214,21 +263,15 @@ export function AgendaCard({ agenda, todayHeading }: { agenda: AgendaView; today
         )}
 
         {agenda.later && (
-          <div>
-            <h3 className="mb-0.5 text-sm font-medium text-muted-foreground">Next session</h3>
+          <div className="pb-2">
+            <AgendaGroupHeading>{t('agenda.nextSession')}</AgendaGroupHeading>
             <ul>
-              <AgendaRow item={agenda.later} dayLabel={agenda.later.dayLabel} />
+              <AgendaRow item={agenda.later} dayLabel={agenda.later.dayLabel} t={t} />
             </ul>
           </div>
         )}
-
-        {agenda.today.length === 0 && agenda.upcomingDays.length === 0 && !agenda.later && (
-          <p className="text-sm text-muted-foreground">
-            Nothing booked yet. Share your booking link, or send a private link for a specific time.
-          </p>
-        )}
-      </CardContent>
-    </Card>
+      </Panel>
+    </DashboardSection>
   );
 }
 
@@ -248,85 +291,107 @@ export type MonthView = {
 function Line({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="text-right font-medium tabular-nums">{value}</span>
+      <dt className="text-eleva-neutral-900/60">{label}</dt>
+      <dd className="text-right font-medium tabular-nums text-eleva-neutral-900">{value}</dd>
     </div>
   );
 }
 
-export function MonthCard({ month }: { month: MonthView }) {
+export function MonthCard({ month, t }: { month: MonthView; t: DashboardTranslator }) {
   return (
-    <Card className="min-w-0">
-      <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
-        <CardTitle className="text-base">{month.monthName}</CardTitle>
-        <Button variant="ghost" size="sm" asChild className="-mr-2 -mt-1 text-muted-foreground">
-          <Link href="/dashboard/earnings">
-            Earnings
-            <ArrowRight className="ml-1 h-4 w-4" />
-          </Link>
-        </Button>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <DashboardSection
+      id="dashboard-month"
+      title={month.monthName}
+      link={{ href: '/dashboard/earnings', label: t('month.earnings') }}
+    >
+      <Panel className="space-y-4 sm:p-5">
         <div>
-          <p className="text-xs font-medium text-muted-foreground">You earned</p>
-          <p className="text-3xl font-semibold tabular-nums tracking-tight">{month.youEarned}</p>
+          <p className="text-xs font-medium text-eleva-neutral-900/60">{t('month.youEarned')}</p>
+          <p className="text-3xl font-semibold tabular-nums tracking-tight text-eleva-neutral-900">
+            {month.youEarned}
+          </p>
           {month.previousLabel && (
-            <p className="mt-0.5 text-xs text-muted-foreground">{month.previousLabel}</p>
+            <p className="mt-0.5 text-xs text-eleva-neutral-900/60">{month.previousLabel}</p>
           )}
         </div>
-        <div className="space-y-1.5 border-t pt-3">
-          <Line label="Sessions" value={month.sessions} />
-          {month.packSales > 0 && <Line label="Pack sales" value={month.packSales} />}
-          {month.onItsWay && <Line label="Still to reach your bank" value={month.onItsWay} />}
-        </div>
-        <div className="rounded-lg bg-muted/50 px-3 py-2.5 text-sm">
+        <dl className="space-y-1.5 border-t border-eleva-neutral-200 pt-3">
+          <Line label={t('month.sessions')} value={month.sessions} />
+          {month.packSales > 0 && <Line label={t('month.packSales')} value={month.packSales} />}
+          {month.onItsWay && <Line label={t('month.notInBank')} value={month.onItsWay} />}
+        </dl>
+        <div className="rounded-md bg-eleva-primary/5 px-3 py-2.5 text-sm">
           {month.nextPayout ? (
             <>
-              <p className="text-xs text-muted-foreground">Next payout</p>
-              <p className="font-medium">
+              <p className="text-xs text-eleva-neutral-900/60">{t('month.nextPayout')}</p>
+              <p className="font-medium text-eleva-neutral-900">
                 {month.nextPayout.amount}{' '}
-                <span className="font-normal text-muted-foreground">· {month.nextPayout.when}</span>
+                <span className="font-normal text-eleva-neutral-900/60">
+                  · {month.nextPayout.when}
+                </span>
               </p>
             </>
           ) : (
-            <p className="text-muted-foreground">No payout on its way right now.</p>
+            <p className="text-eleva-neutral-900/60">{t('month.noPayout')}</p>
           )}
         </div>
-      </CardContent>
-    </Card>
+      </Panel>
+    </DashboardSection>
   );
 }
 
 /* ---------- Loading ---------- */
 
+function SectionHeadingSkeleton({ withDescription }: { withDescription?: boolean }) {
+  return (
+    <div className="flex items-end justify-between gap-4" aria-hidden>
+      <div className="space-y-2">
+        <Skeleton className="h-6 w-28" />
+        {withDescription ? <Skeleton className="h-4 w-56 max-w-full" /> : null}
+      </div>
+      <Skeleton className="h-4 w-20" />
+    </div>
+  );
+}
+
 export function AgendaCardSkeleton() {
   return (
-    <Card className="min-w-0 lg:col-span-2">
-      <CardHeader className="pb-2">
-        <Skeleton className="h-5 w-24" />
-        <Skeleton className="mt-1 h-4 w-48" />
-      </CardHeader>
-      <CardContent className="space-y-3">
+    <div className="min-w-0 space-y-3 lg:col-span-2" aria-hidden>
+      <SectionHeadingSkeleton withDescription />
+      <div className="divide-y divide-eleva-neutral-200 rounded-lg border border-eleva-neutral-200">
         {[0, 1, 2].map((row) => (
-          <Skeleton key={row} className="h-12 w-full" />
+          <div key={row} className="flex items-center gap-4 px-4 py-3">
+            <div className="w-24 space-y-1.5 sm:w-32">
+              <Skeleton className="h-4 w-16" />
+              <Skeleton className="h-3 w-20" />
+            </div>
+            <div className="flex-1 space-y-1.5">
+              <Skeleton className="h-4 w-1/3" />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+            <Skeleton className="h-8 w-20" />
+          </div>
         ))}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
 
 export function MonthCardSkeleton() {
   return (
-    <Card className="min-w-0">
-      <CardHeader className="pb-2">
-        <Skeleton className="h-5 w-28" />
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <Skeleton className="h-9 w-32" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-full" />
+    <div className="min-w-0 space-y-3" aria-hidden>
+      <SectionHeadingSkeleton />
+      <div className="space-y-4 rounded-lg border border-eleva-neutral-200 p-4 sm:p-5">
+        <div className="space-y-2">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-9 w-32" />
+          <Skeleton className="h-3 w-28" />
+        </div>
+        <div className="space-y-2 border-t border-eleva-neutral-200 pt-3">
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-full" />
+        </div>
         <Skeleton className="h-12 w-full" />
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

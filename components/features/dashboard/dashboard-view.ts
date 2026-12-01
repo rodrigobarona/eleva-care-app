@@ -1,33 +1,38 @@
 import type { ClientFormatter } from '@/components/features/clients/client-format';
 import type { EarningsFormatter } from '@/components/features/earnings/earnings-format';
 import type { AgendaItem, ExpertAgenda, MonthEarnings } from '@/server/dashboard';
+import type { getTranslations } from 'next-intl/server';
 
 import type { AgendaItemView, AgendaView, MonthView } from './ExpertDashboard';
 
 /** Turns dashboard data into display strings (on the server, in the expert's timezone). */
 
-export function greetingFor(hour: number, firstName: string | null) {
-  const part = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  return firstName ? `${part}, ${firstName}` : part;
+export type DashboardTranslator = Awaited<ReturnType<typeof getTranslations<'app.dashboard'>>>;
+
+export function greetingFor(hour: number, firstName: string | null, t: DashboardTranslator) {
+  const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
+  return firstName ? t(`greeting.${part}Name`, { name: firstName }) : t(`greeting.${part}`);
 }
 
-function startsIn(start: Date, now: Date) {
+function startsIn(start: Date, now: Date, t: DashboardTranslator) {
   const minutes = Math.max(1, Math.ceil((start.getTime() - now.getTime()) / 60_000));
-  if (minutes < 60) return `in ${minutes} min`;
+  if (minutes < 60) return t('agenda.inMinutes', { minutes });
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return hours < 3 && rest ? `in ${hours} h ${rest} min` : `in ${hours} h`;
+  return hours < 3 && rest
+    ? t('agenda.inHoursMinutes', { hours, minutes: rest })
+    : t('agenda.inHours', { hours });
 }
 
-function itemNote(item: AgendaItem) {
-  if (item.kind === 'reservation') return 'Multibanco payment pending';
-  if (item.payment === 'awaiting_payment') return 'Awaiting payment';
+function itemNote(item: AgendaItem, t: DashboardTranslator) {
+  if (item.kind === 'reservation') return t('agenda.multibancoPending');
+  if (item.payment === 'awaiting_payment') return t('agenda.awaitingPayment');
   return null;
 }
 
 function toItemView(
   item: AgendaItem,
-  format: ClientFormatter,
+  { format, t }: { format: ClientFormatter; t: DashboardTranslator },
   state: AgendaItemView['state'],
   now: Date,
 ): AgendaItemView {
@@ -38,17 +43,23 @@ function toItemView(
     startLabel: format.time(item.startTime),
     endLabel: format.time(item.endTime),
     state,
-    startsIn: state === 'next' ? startsIn(item.startTime, now) : null,
+    startsIn: state === 'next' ? startsIn(item.startTime, now, t) : null,
     serviceName: item.serviceName,
     clientName: item.clientName,
     clientEmail: item.clientEmail,
     clientHref: `/appointments/patients/${item.clientId}`,
     meetingUrl: item.meetingUrl,
-    note: itemNote(item),
+    note: itemNote(item, t),
   };
 }
 
-export function buildAgendaView(agenda: ExpertAgenda, format: ClientFormatter, now: Date) {
+export function buildAgendaView(
+  agenda: ExpertAgenda,
+  format: ClientFormatter,
+  now: Date,
+  t: DashboardTranslator,
+) {
+  const helpers = { format, t };
   const nextIndex = agenda.today.findIndex((item) => item.startTime > now);
   const today = agenda.today.map((item, index) => {
     const state: AgendaItemView['state'] =
@@ -59,15 +70,15 @@ export function buildAgendaView(agenda: ExpertAgenda, format: ClientFormatter, n
           : index === nextIndex
             ? 'next'
             : 'later';
-    return toItemView(item, format, state, now);
+    return toItemView(item, helpers, state, now);
   });
 
   const days = new Map<string, AgendaItemView[]>();
   for (const item of agenda.upcoming) {
     const label =
-      format.dayDiff(item.startTime) === 1 ? 'Tomorrow' : format.shortDay(item.startTime);
+      format.dayDiff(item.startTime) === 1 ? t('agenda.tomorrow') : format.shortDay(item.startTime);
     const list = days.get(label) ?? [];
-    list.push(toItemView(item, format, 'later', now));
+    list.push(toItemView(item, helpers, 'later', now));
     days.set(label, list);
   }
 
@@ -76,7 +87,7 @@ export function buildAgendaView(agenda: ExpertAgenda, format: ClientFormatter, n
     upcomingDays: [...days].map(([label, items]) => ({ label, items })),
     later: agenda.later
       ? {
-          ...toItemView(agenda.later, format, 'later', now),
+          ...toItemView(agenda.later, helpers, 'later', now),
           dayLabel: format.shortDay(agenda.later.startTime),
         }
       : null,
@@ -84,16 +95,24 @@ export function buildAgendaView(agenda: ExpertAgenda, format: ClientFormatter, n
   return view;
 }
 
+/** "dezembro" → "Dezembro" (some languages write month names in lowercase). */
+function capitalize(value: string) {
+  return value.charAt(0).toLocaleUpperCase() + value.slice(1);
+}
+
 export function buildMonthView(
   data: MonthEarnings,
   format: ClientFormatter,
   earningsFormat: EarningsFormatter,
+  t: DashboardTranslator,
 ): MonthView {
   const { summary, previous, nextPayment } = data;
   const money = (amount: number) => format.money(amount, summary.currency);
   // The 15th avoids any timezone edge when naming the month.
-  const monthName = format.monthName(new Date(Date.UTC(data.year, data.month - 1, 15)));
-  const previousName = format.monthName(new Date(Date.UTC(previous.year, previous.month - 1, 15)));
+  const monthName = capitalize(format.monthName(new Date(Date.UTC(data.year, data.month - 1, 15))));
+  const previousName = capitalize(
+    format.monthName(new Date(Date.UTC(previous.year, previous.month - 1, 15))),
+  );
   const notInBank = summary.scheduledAmount + summary.availableAmount + summary.onTheWayAmount;
 
   let nextPayout: MonthView['nextPayout'] = null;
@@ -104,11 +123,11 @@ export function buildMonthView(
       when:
         nextPayment.kind === 'on_the_way'
           ? day
-            ? `arrives ${day}`
-            : 'on its way'
+            ? t('month.arrives', { date: day })
+            : t('month.onItsWay')
           : day
-            ? `expected ${day}`
-            : 'date to be confirmed',
+            ? t('month.expected', { date: day })
+            : t('month.dateToConfirm'),
     };
   }
 
@@ -117,7 +136,10 @@ export function buildMonthView(
     youEarned: money(summary.netAmount),
     sessions: summary.totalSessions,
     packSales: summary.totalPackSales,
-    previousLabel: `${previousName}: ${format.money(previous.summary.netAmount, previous.summary.currency)}`,
+    previousLabel: t('month.previous', {
+      month: previousName,
+      amount: format.money(previous.summary.netAmount, previous.summary.currency),
+    }),
     onItsWay: notInBank > 0 ? money(notInBank) : null,
     nextPayout,
   };

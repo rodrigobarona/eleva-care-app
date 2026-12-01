@@ -1,1 +1,66 @@
-{}
+{
+  "greeting": {
+    "morning": "Good morning",
+    "afternoon": "Good afternoon",
+    "evening": "Good evening",
+    "morningName": "Good morning, {name}",
+    "afternoonName": "Good afternoon, {name}",
+    "eveningName": "Good evening, {name}"
+  },
+  "welcome": {
+    "title": "Welcome",
+    "titleName": "Welcome, {name}",
+    "description": "Connect with experts, book appointments and manage your care in one place."
+  },
+  "quickActions": {
+    "copyLink": "Copy booking link",
+    "copied": "Booking link copied",
+    "copyFailed": "Couldn't copy the link",
+    "sendPrivateLink": "Send private link"
+  },
+  "setup": {
+    "finishTitle": "Finish setting up your account",
+    "finishDescription": "Complete your profile, availability and payments to start receiving bookings.",
+    "continue": "Continue setup",
+    "readyTitle": "Setup complete. Ready to go live?",
+    "readyDescription": "Publish your profile so clients can find and book you.",
+    "publish": "Publish your profile"
+  },
+  "agenda": {
+    "title": "Today",
+    "count": "{total, plural, one {# session} other {# sessions}}",
+    "countRemaining": "{total, plural, one {# session} other {# sessions}}, {remaining} to go",
+    "allBookings": "All bookings",
+    "noSessionsToday": "No sessions today.",
+    "nothingBooked": "Nothing booked yet. Share your booking link, or send a private link for a specific time.",
+    "nextDays": "Next 7 days",
+    "nextSession": "Next session",
+    "join": "Join",
+    "nowUntil": "Now, until {time}",
+    "until": "until {time}",
+    "done": "Done",
+    "inMinutes": "in {minutes} min",
+    "inHours": "in {hours} h",
+    "inHoursMinutes": "in {hours} h {minutes} min",
+    "tomorrow": "Tomorrow",
+    "dayTime": "{day}, {time}",
+    "awaitingPayment": "Awaiting payment",
+    "multibancoPending": "Multibanco payment pending",
+    "error": "Today's sessions couldn't be loaded."
+  },
+  "month": {
+    "earnings": "Earnings",
+    "youEarned": "You earned",
+    "previous": "{month}: {amount}",
+    "sessions": "Sessions",
+    "packSales": "Pack sales",
+    "notInBank": "Still to reach your bank",
+    "nextPayout": "Next payout",
+    "noPayout": "No payout on its way right now.",
+    "arrives": "arrives {date}",
+    "onItsWay": "on its way",
+    "expected": "expected {date}",
+    "dateToConfirm": "date to be confirmed",
+    "error": "This month's earnings couldn't be loaded."
+  }
+}

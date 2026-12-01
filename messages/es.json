@@ -986,10 +986,12 @@
   },
   "earnings": {
     "title": "Ganancias",
+    "description": "Lo que has ganado, lo que está en camino y cuándo llega a tu banco.",
     "links": {
       "payoutSetup": "Ajustes de pago",
       "bookings": "Reservas",
-      "howYouGetPaid": "Cómo cobras"
+      "howYouGetPaid": "Cómo cobras",
+      "label": "Páginas relacionadas"
     },
     "filters": {
       "year": "Año",
@@ -1151,6 +1153,13 @@
       },
       "packs": "Packs: el cliente paga el pack completo por adelantado. Ese dinero (menos el {percent}%) va a tu banco con tu próximo pago, así que las sesiones reservadas con un código de pack no muestran un pago nuevo.",
       "refunds": "Si una sesión se reembolsa, su importe se descuenta de tus ganancias."
+    },
+    "stripeWidgets": {
+      "notConnectedTitle": "Primero conecta tu cuenta de Stripe",
+      "notConnectedDescription": "Termina la configuración de pagos para ver aquí tu saldo y tus pagos de Stripe.",
+      "notConnectedAction": "Ajustes de pago",
+      "errorTitle": "No se pudieron cargar el saldo y los pagos de Stripe",
+      "errorDescription": "Recarga la página para volver a intentarlo. Tus ganancias de arriba no se ven afectadas."
     }
   }
 }

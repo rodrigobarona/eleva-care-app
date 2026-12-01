@@ -1,17 +1,39 @@
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { SectionError } from '@/components/features/dashboard/SectionError';
+import { EmptyState, Panel, SectionHeading, StatusBadge } from '@/components/shared/page';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
 import { generateCustomerId } from '@/lib/utils/customerUtils';
 import type {
+  EarningsCustomerBreakdownItem,
   EarningsPayoutGroup,
   EarningsRecord,
   EarningsSummary,
   NextPayment,
 } from '@/server/earnings';
-import { Banknote, CalendarClock, ChevronRight, Landmark, Package, Send } from 'lucide-react';
+import {
+  Banknote,
+  CalendarClock,
+  ChevronRight,
+  Landmark,
+  Package,
+  ReceiptText,
+  Send,
+  Users,
+} from 'lucide-react';
 import type { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 
 import type { EarningsFormatter } from './earnings-format';
+import { EarningsStatusBadge } from './EarningsStatusBadge';
 
 export type EarningsTranslator = Awaited<ReturnType<typeof getTranslations<'earnings'>>>;
 
@@ -22,14 +44,23 @@ type SectionProps = {
 
 const MAX_NEXT_PAYMENT_NAMES = 4;
 
-function ClientName({ record, userId }: { record: EarningsRecord; userId: string }) {
-  if (!record.customerEmail) return <>{record.customerName}</>;
+function clientHref(userId: string, email: string) {
+  return `/appointments/patients/${generateCustomerId(userId, email)}`;
+}
+
+function ClientName({
+  name,
+  email,
+  userId,
+}: {
+  name: string;
+  email: string | null | undefined;
+  userId: string;
+}) {
+  if (!email) return <>{name}</>;
   return (
-    <Link
-      href={`/appointments/patients/${generateCustomerId(userId, record.customerEmail)}`}
-      className="underline-offset-4 hover:underline"
-    >
-      {record.customerName}
+    <Link href={clientHref(userId, email)} className="underline-offset-4 hover:underline">
+      {name}
     </Link>
   );
 }
@@ -51,6 +82,8 @@ export function bankLine(record: EarningsRecord, { t, fmt }: SectionProps) {
     : t('comingUp.arrives', { date });
 }
 
+/* ---------- Next payment ---------- */
+
 export function NextPaymentCard({
   nextPayment,
   recordsById,
@@ -66,15 +99,12 @@ export function NextPaymentCard({
 }) {
   if (!nextPayment) {
     return (
-      <Card className="border-dashed">
-        <CardContent className="flex items-start gap-3 p-5">
-          <Landmark className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
-          <div>
-            <p className="font-medium">{t('next.none')}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{t('next.noneHint')}</p>
-          </div>
-        </CardContent>
-      </Card>
+      <section aria-labelledby="earnings-next" className="space-y-3">
+        <SectionHeading id="earnings-next" title={t('next.title')} />
+        <Panel className="p-0 sm:p-0">
+          <EmptyState variant="inline" title={t('next.none')} description={t('next.noneHint')} />
+        </Panel>
+      </section>
     );
   }
 
@@ -83,62 +113,67 @@ export function NextPaymentCard({
     .filter((record): record is EarningsRecord => Boolean(record));
   const shown = records.slice(0, MAX_NEXT_PAYMENT_NAMES);
   const bankBy = nextPayment.bankBy ? fmt.bankDay(nextPayment.bankBy) : null;
+  const Icon = nextPayment.kind === 'on_the_way' ? Send : CalendarClock;
 
   return (
-    <Card className="border-green-200 bg-green-50/60">
-      <CardContent className="space-y-3 p-5">
-        <div className="flex items-center gap-2 text-sm font-medium text-green-800">
-          {nextPayment.kind === 'on_the_way' ? (
-            <Send className="size-4" aria-hidden />
-          ) : (
-            <CalendarClock className="size-4" aria-hidden />
-          )}
-          {t('next.title')}
-        </div>
-        <div>
-          <p className="text-3xl font-bold tabular-nums tracking-tight">
-            {fmt.money(nextPayment.amount, nextPayment.currency)}
-          </p>
-          {bankBy && (
-            <p className="mt-1 text-sm font-medium">
-              {nextPayment.kind === 'on_the_way'
-                ? t('next.onTheWay', { date: bankBy })
-                : t('next.estimated', { date: bankBy })}
+    <section aria-labelledby="earnings-next" className="space-y-3">
+      <SectionHeading id="earnings-next" title={t('next.title')} />
+      <Panel className="space-y-3 border-eleva-success/25 bg-eleva-success/5">
+        <div className="flex items-start gap-3">
+          <Icon className="mt-2 size-4 shrink-0 text-eleva-success" aria-hidden />
+          <div>
+            <p className="text-3xl font-semibold tabular-nums tracking-tight text-eleva-neutral-900">
+              {fmt.money(nextPayment.amount, nextPayment.currency)}
             </p>
-          )}
+            {bankBy && (
+              <p className="mt-1 text-sm font-medium text-eleva-success">
+                {nextPayment.kind === 'on_the_way'
+                  ? t('next.onTheWay', { date: bankBy })
+                  : t('next.estimated', { date: bankBy })}
+              </p>
+            )}
+          </div>
         </div>
         {records.length > 0 && (
-          <div className="text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">
+          <p className="text-sm text-eleva-neutral-900/70">
+            <span className="font-medium text-eleva-neutral-900">
               {t('next.sessions', { count: records.length })}
             </span>
             {': '}
             {shown.map((record, index) => (
               <span key={record.id}>
                 {index > 0 && ', '}
-                <ClientName record={record} userId={userId} />
+                <ClientName
+                  name={record.customerName}
+                  email={record.customerEmail}
+                  userId={userId}
+                />
                 {record.sessionStartTime && ` (${fmt.day(record.sessionStartTime)})`}
               </span>
             ))}
             {records.length > shown.length &&
               ` ${t('next.more', { count: records.length - shown.length })}`}
-          </div>
+          </p>
         )}
         {nextPayment.otherAmount > 0 && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-eleva-neutral-900/70">
             {t('next.other', { amount: fmt.money(nextPayment.otherAmount, nextPayment.currency) })}
           </p>
         )}
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          {bankAccountLast4 && (
-            <span>{t('next.toAccount', { last4: `··${bankAccountLast4}` })}</span>
-          )}
-          {nextPayment.kind === 'estimated' && <span>{t('next.estimateNote')}</span>}
-        </div>
-      </CardContent>
-    </Card>
+        {(bankAccountLast4 || nextPayment.kind === 'estimated') && (
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-eleva-neutral-900/60">
+            {bankAccountLast4 && (
+              <span>{t('next.toAccount', { last4: `··${bankAccountLast4}` })}</span>
+            )}
+            {nextPayment.kind === 'estimated' && <span>{t('next.estimateNote')}</span>}
+          </div>
+        )}
+      </Panel>
+    </section>
   );
 }
+
+/* ---------- Period total ---------- */
 
 export function EarningsBuckets({
   summary,
@@ -151,11 +186,26 @@ export function EarningsBuckets({
       key: 'waiting',
       icon: CalendarClock,
       amount: summary.scheduledAmount + summary.availableAmount,
-      className: 'text-amber-600',
+      className: 'text-eleva-warning',
     },
-    { key: 'onTheWay', icon: Send, amount: summary.onTheWayAmount, className: 'text-sky-600' },
-    { key: 'inBank', icon: Landmark, amount: summary.paidOutAmount, className: 'text-green-600' },
-    { key: 'packs', icon: Package, amount: summary.packSalesAmount, className: 'text-violet-600' },
+    {
+      key: 'onTheWay',
+      icon: Send,
+      amount: summary.onTheWayAmount,
+      className: 'text-eleva-primary',
+    },
+    {
+      key: 'inBank',
+      icon: Landmark,
+      amount: summary.paidOutAmount,
+      className: 'text-eleva-success',
+    },
+    {
+      key: 'packs',
+      icon: Package,
+      amount: summary.packSalesAmount,
+      className: 'text-eleva-primary',
+    },
   ] as const;
 
   const notCounted = [
@@ -169,13 +219,14 @@ export function EarningsBuckets({
   return (
     <section className="space-y-4" aria-labelledby="earnings-period-total">
       <div>
-        <p className="text-sm text-muted-foreground" id="earnings-period-total">
-          {t('period.earned', { period: periodLabel })}
-        </p>
-        <p className="text-4xl font-bold tabular-nums tracking-tight">
+        <SectionHeading
+          id="earnings-period-total"
+          title={t('period.earned', { period: periodLabel })}
+        />
+        <p className="mt-1 text-4xl font-semibold tabular-nums tracking-tight text-eleva-neutral-900">
           {fmt.money(summary.netAmount)}
         </p>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 text-sm text-eleva-neutral-900/70">
           {t('period.counts', {
             sessions: summary.totalSessions,
             packs: summary.totalPackSales,
@@ -186,26 +237,28 @@ export function EarningsBuckets({
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {buckets.map(({ key, icon: Icon, amount, className }) => (
-          <Card key={key}>
-            <CardContent className="space-y-1 p-4">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <Icon className={`size-4 ${className}`} aria-hidden />
-                {t(`buckets.${key}.title`)}
-              </div>
-              <p className="text-2xl font-semibold tabular-nums">{fmt.money(amount)}</p>
-              <p className="text-xs text-muted-foreground">{t(`buckets.${key}.description`)}</p>
-            </CardContent>
-          </Card>
+          <Panel key={key} className="space-y-1 sm:p-4">
+            <div className="flex items-center gap-2 text-sm font-medium text-eleva-neutral-900">
+              <Icon className={cn('size-4', className)} aria-hidden />
+              {t(`buckets.${key}.title`)}
+            </div>
+            <p className="text-2xl font-semibold tabular-nums text-eleva-neutral-900">
+              {fmt.money(amount)}
+            </p>
+            <p className="text-xs text-eleva-neutral-900/60">{t(`buckets.${key}.description`)}</p>
+          </Panel>
         ))}
       </div>
 
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs text-eleva-neutral-900/60">
         {t('period.addsUp', { total: fmt.money(summary.netAmount) })}
         {notCounted.length > 0 && ` ${t('notCounted.title')} ${notCounted.join(' · ')}.`}
       </p>
     </section>
   );
 }
+
+/* ---------- Coming up ---------- */
 
 export function ComingUpList({
   records,
@@ -214,29 +267,34 @@ export function ComingUpList({
   fmt,
 }: SectionProps & { records: EarningsRecord[]; userId: string }) {
   return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base">{t('comingUp.title')}</CardTitle>
-        <CardDescription>{t('comingUp.description')}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        {records.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">{t('comingUp.empty')}</p>
-        ) : (
-          records.map((record) => (
+    <section aria-labelledby="earnings-coming-up" className="space-y-3">
+      <SectionHeading
+        id="earnings-coming-up"
+        title={t('comingUp.title')}
+        description={t('comingUp.description')}
+      />
+      {records.length === 0 ? (
+        <EmptyState icon={CalendarClock} title={t('comingUp.empty')} />
+      ) : (
+        <Panel variant="list">
+          {records.map((record) => (
             <div
               key={record.id}
-              className="flex flex-col gap-2 rounded-md border px-3 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-2 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0 flex-1">
-                <p className="font-medium">
-                  <ClientName record={record} userId={userId} />
-                  <span className="font-normal text-muted-foreground">
+                <p className="font-medium text-eleva-neutral-900">
+                  <ClientName
+                    name={record.customerName}
+                    email={record.customerEmail}
+                    userId={userId}
+                  />
+                  <span className="font-normal text-eleva-neutral-900/60">
                     {' · '}
                     {serviceLabel(record, t)}
                   </span>
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-eleva-neutral-900/60">
                   {record.sessionStartTime &&
                     t('comingUp.session', { date: fmt.sessionTime(record.sessionStartTime) })}
                   {' · '}
@@ -247,18 +305,27 @@ export function ComingUpList({
                 </p>
               </div>
               <div className="shrink-0 sm:text-right">
-                <p className="font-semibold tabular-nums">
+                <p className="font-semibold tabular-nums text-eleva-neutral-900">
                   {fmt.money(record.netAmount, record.currency)}
                 </p>
-                <p className="text-xs text-muted-foreground">{bankLine(record, { t, fmt })}</p>
+                <p className="text-xs text-eleva-neutral-900/60">{bankLine(record, { t, fmt })}</p>
               </div>
             </div>
-          ))
-        )}
-      </CardContent>
-    </Card>
+          ))}
+        </Panel>
+      )}
+    </section>
   );
 }
+
+/* ---------- Paid to your bank ---------- */
+
+const PAYOUT_TONES = {
+  paid: 'success',
+  in_transit: 'info',
+  pending: 'info',
+  failed: 'danger',
+} as const;
 
 export function PayoutHistory({
   payouts,
@@ -278,20 +345,19 @@ export function PayoutHistory({
   userId: string;
 }) {
   return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base">{t('paid.title')}</CardTitle>
-        <CardDescription>{t('paid.description', { period: periodLabel })}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {hasStripeAccount && !stripeAvailable ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">{t('paid.unavailable')}</p>
-        ) : payouts.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            {t('paid.empty', { period: periodLabel })}
-          </p>
-        ) : (
-          payouts.map((payout) => {
+    <section aria-labelledby="earnings-paid" className="space-y-3">
+      <SectionHeading
+        id="earnings-paid"
+        title={t('paid.title')}
+        description={t('paid.description', { period: periodLabel })}
+      />
+      {hasStripeAccount && !stripeAvailable ? (
+        <SectionError title={t('paid.unavailable')} />
+      ) : payouts.length === 0 ? (
+        <EmptyState icon={Landmark} title={t('paid.empty', { period: periodLabel })} />
+      ) : (
+        <Panel variant="list">
+          {payouts.map((payout) => {
             const sessions = payout.recordIds
               .map((id) => recordsById[id])
               .filter((record): record is EarningsRecord => Boolean(record));
@@ -302,15 +368,15 @@ export function PayoutHistory({
             );
 
             return (
-              <div key={payout.id} className="rounded-md border text-sm">
-                <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+              <div key={payout.id} className="text-sm">
+                <div className="flex items-center justify-between gap-3 px-4 py-3">
                   <div className="flex items-center gap-3">
-                    <Banknote className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <Banknote className="size-4 shrink-0 text-eleva-neutral-900/50" aria-hidden />
                     <div>
-                      <p className="font-semibold tabular-nums">
+                      <p className="font-semibold tabular-nums text-eleva-neutral-900">
                         {fmt.money(payout.amount, payout.currency)}
                       </p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-xs text-eleva-neutral-900/60">
                         {failed
                           ? t('paid.failed')
                           : payout.arrivalDate
@@ -322,44 +388,42 @@ export function PayoutHistory({
                     </div>
                   </div>
                   {statusKey && (
-                    <Badge
-                      variant="outline"
-                      className={
-                        failed
-                          ? 'bg-red-50 text-red-700'
-                          : arrived
-                            ? 'bg-green-50 text-green-700'
-                            : 'bg-sky-50 text-sky-700'
-                      }
+                    <StatusBadge
+                      tone={PAYOUT_TONES[statusKey]}
+                      dot={statusKey === 'in_transit' || statusKey === 'pending'}
                     >
                       {t(`paid.status.${statusKey}`)}
-                    </Badge>
+                    </StatusBadge>
                   )}
                 </div>
                 {(sessions.length > 0 || payout.otherAmount > 0) && (
-                  <div className="space-y-1 border-t bg-muted/30 px-3 py-2">
+                  <div className="space-y-1 border-t border-eleva-neutral-200 bg-eleva-neutral-100 px-4 py-2">
                     {sessions.map((record) => (
                       <div
                         key={record.id}
                         className="flex items-center justify-between gap-2 text-xs"
                       >
                         <span className="min-w-0 flex-1">
-                          <span className="font-medium">
-                            <ClientName record={record} userId={userId} />
+                          <span className="font-medium text-eleva-neutral-900">
+                            <ClientName
+                              name={record.customerName}
+                              email={record.customerEmail}
+                              userId={userId}
+                            />
                           </span>
-                          <span className="text-muted-foreground">
+                          <span className="text-eleva-neutral-900/60">
                             {' · '}
                             {serviceLabel(record, t)}
                             {record.sessionStartTime && ` · ${fmt.day(record.sessionStartTime)}`}
                           </span>
                         </span>
-                        <span className="shrink-0 tabular-nums text-muted-foreground">
+                        <span className="shrink-0 tabular-nums text-eleva-neutral-900/60">
                           {fmt.money(record.netAmount, record.currency)}
                         </span>
                       </div>
                     ))}
                     {payout.otherAmount > 0 && (
-                      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <div className="flex items-center justify-between gap-2 text-xs text-eleva-neutral-900/60">
                         <span>{t('paid.other')}</span>
                         <span className="tabular-nums">
                           {fmt.money(payout.otherAmount, payout.currency)}
@@ -370,12 +434,205 @@ export function PayoutHistory({
                 )}
               </div>
             );
-          })
-        )}
-      </CardContent>
-    </Card>
+          })}
+        </Panel>
+      )}
+    </section>
   );
 }
+
+/* ---------- All activity ---------- */
+
+export function ActivityLedger({
+  entries,
+  periodLabel,
+  userId,
+  t,
+  fmt,
+}: SectionProps & { entries: EarningsRecord[]; periodLabel: string; userId: string }) {
+  return (
+    <section aria-labelledby="earnings-ledger" className="space-y-3">
+      <SectionHeading
+        id="earnings-ledger"
+        title={t('activity.ledgerTitle')}
+        description={t('activity.ledgerDescription', { period: periodLabel })}
+      />
+      {entries.length === 0 ? (
+        <EmptyState icon={ReceiptText} title={t('activity.empty')} />
+      ) : (
+        <Panel className="overflow-x-auto p-0 sm:p-0">
+          <TooltipProvider>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('activity.columns.date')}</TableHead>
+                  <TableHead>{t('activity.columns.description')}</TableHead>
+                  <TableHead className="text-right">{t('activity.columns.clientPaid')}</TableHead>
+                  <TableHead className="text-right">{t('activity.columns.youEarn')}</TableHead>
+                  <TableHead className="text-right">{t('activity.columns.status')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {entries.map((entry) => (
+                  <TableRow key={entry.id} className="align-top">
+                    <TableCell className="whitespace-nowrap text-sm">
+                      {entry.sourceType === 'session' && entry.sessionStartTime ? (
+                        <>
+                          <p className="font-medium text-eleva-neutral-900">
+                            {fmt.sessionTime(entry.sessionStartTime)}
+                          </p>
+                          <p className="text-xs text-eleva-neutral-900/60">
+                            {t('activity.booked', { date: fmt.day(entry.paidAt) })}
+                          </p>
+                          {entry.bankDate && entry.statusGroup !== 'issue' && (
+                            <p className="text-xs text-eleva-neutral-900/60">
+                              {entry.bankDateIsEstimate
+                                ? t('activity.bankBy', { date: fmt.bankDay(entry.bankDate) })
+                                : t('activity.inBankOn', { date: fmt.bankDay(entry.bankDate) })}
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <p className="font-medium text-eleva-neutral-900">
+                          {t('activity.purchased', { date: fmt.day(entry.paidAt) })}
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <StatusBadge tone={entry.sourceType === 'pack' ? 'info' : 'neutral'}>
+                          {entry.sourceType === 'pack' ? t('types.pack') : t('types.session')}
+                        </StatusBadge>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-eleva-neutral-900">
+                            <ClientName
+                              name={entry.customerName}
+                              email={entry.customerEmail}
+                              userId={userId}
+                            />
+                          </p>
+                          <p className="truncate text-xs text-eleva-neutral-900/60">
+                            {serviceLabel(entry, t)}
+                          </p>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right text-sm tabular-nums">
+                      {fmt.money(entry.grossAmount, entry.currency)}
+                    </TableCell>
+                    <TableCell className="text-right text-sm">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="cursor-default font-medium tabular-nums">
+                            {fmt.money(entry.netAmount, entry.currency)}
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent side="left" className="text-xs">
+                          {t('activity.fee', {
+                            fee: fmt.money(entry.platformFeeAmount, entry.currency),
+                          })}
+                        </TooltipContent>
+                      </Tooltip>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <EarningsStatusBadge
+                        statusGroup={entry.statusGroup}
+                        label={t(`status.${entry.statusGroup}`)}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TooltipProvider>
+        </Panel>
+      )}
+    </section>
+  );
+}
+
+/* ---------- Clients ---------- */
+
+export function ClientsBreakdown({
+  customers,
+  periodLabel,
+  userId,
+  t,
+  fmt,
+}: SectionProps & {
+  customers: EarningsCustomerBreakdownItem[];
+  periodLabel: string;
+  userId: string;
+}) {
+  return (
+    <section aria-labelledby="earnings-clients" className="space-y-3">
+      <SectionHeading
+        id="earnings-clients"
+        title={t('clients.title', { period: periodLabel })}
+        description={t('clients.description')}
+      />
+      {customers.length === 0 ? (
+        <EmptyState icon={Users} title={t('clients.empty')} />
+      ) : (
+        <Panel className="overflow-x-auto p-0 sm:p-0">
+          <TooltipProvider>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('clients.columns.client')}</TableHead>
+                  <TableHead className="text-right">{t('clients.columns.items')}</TableHead>
+                  <TableHead className="text-right">{t('clients.columns.clientPaid')}</TableHead>
+                  <TableHead className="text-right">{t('clients.columns.youEarn')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {customers.map((customer) => (
+                  <TableRow key={customer.customerEmail || customer.customerName}>
+                    <TableCell>
+                      <p className="font-medium text-eleva-neutral-900">
+                        <ClientName
+                          name={customer.customerName}
+                          email={customer.customerEmail}
+                          userId={userId}
+                        />
+                      </p>
+                      <p className="text-xs text-eleva-neutral-900/60">
+                        {customer.customerEmail || t('clients.noEmail')}
+                      </p>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="cursor-default tabular-nums">
+                            {customer.totalLineItems}
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent side="left" className="text-xs">
+                          {t('clients.itemsTooltip', {
+                            sessions: customer.sessionsCount,
+                            packs: customer.packSalesCount,
+                          })}
+                        </TooltipContent>
+                      </Tooltip>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {fmt.money(customer.grossAmount)}
+                    </TableCell>
+                    <TableCell className="text-right font-medium tabular-nums">
+                      {fmt.money(customer.netAmount)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TooltipProvider>
+        </Panel>
+      )}
+    </section>
+  );
+}
+
+/* ---------- How you get paid ---------- */
 
 export function HowYouGetPaid({
   feePercent,
@@ -385,24 +642,26 @@ export function HowYouGetPaid({
   const steps = ['pay', 'fee', 'release', 'bank'] as const;
 
   return (
-    <Card id="how-you-get-paid">
+    <Panel id="how-you-get-paid" className="scroll-mt-6 p-0 sm:p-0">
       <details className="group">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-5 font-medium [&::-webkit-details-marker]:hidden">
-          {t('howItWorks.title')}
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-4 sm:px-6 [&::-webkit-details-marker]:hidden">
+          <h2 className="font-serif text-xl font-normal tracking-tight text-eleva-primary">
+            {t('howItWorks.title')}
+          </h2>
           <ChevronRight
-            className="size-4 text-muted-foreground transition-transform group-open:rotate-90"
+            className="size-4 text-eleva-neutral-900/50 transition-transform group-open:rotate-90"
             aria-hidden
           />
         </summary>
-        <div className="space-y-4 px-5 pb-5">
+        <div className="space-y-4 px-4 pb-4 sm:px-6 sm:pb-6">
           <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {steps.map((step, index) => (
-              <li key={step} className="rounded-md border p-3">
-                <p className="text-xs font-medium text-muted-foreground">{index + 1}</p>
-                <p className="text-sm font-medium">
+              <li key={step} className="rounded-md border border-eleva-neutral-200 p-3">
+                <p className="text-xs font-medium text-eleva-neutral-900/60">{index + 1}</p>
+                <p className="text-sm font-medium text-eleva-neutral-900">
                   {t(`howItWorks.steps.${step}.title`, { percent: feePercent })}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">
+                <p className="mt-1 text-xs text-eleva-neutral-900/60">
                   {t(`howItWorks.steps.${step}.description`, {
                     percent: feePercent,
                     expertPercent: 100 - feePercent,
@@ -412,12 +671,80 @@ export function HowYouGetPaid({
               </li>
             ))}
           </ol>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-eleva-neutral-900/60">
             {t('howItWorks.packs', { percent: feePercent })}
           </p>
-          <p className="text-xs text-muted-foreground">{t('howItWorks.refunds')}</p>
+          <p className="text-xs text-eleva-neutral-900/60">{t('howItWorks.refunds')}</p>
         </div>
       </details>
-    </Card>
+    </Panel>
+  );
+}
+
+/* ---------- Loading ---------- */
+
+function HeadingSkeleton({ withDescription }: { withDescription?: boolean }) {
+  return (
+    <div className="space-y-2" aria-hidden>
+      <Skeleton className="h-6 w-48" />
+      {withDescription ? <Skeleton className="h-4 w-72 max-w-full" /> : null}
+    </div>
+  );
+}
+
+export function NextPaymentSkeleton() {
+  return (
+    <div className="space-y-3" aria-hidden>
+      <HeadingSkeleton />
+      <div className="space-y-3 rounded-lg border border-eleva-neutral-200 p-4 sm:p-6">
+        <Skeleton className="h-9 w-40" />
+        <Skeleton className="h-4 w-64 max-w-full" />
+        <Skeleton className="h-4 w-80 max-w-full" />
+      </div>
+    </div>
+  );
+}
+
+export function EarningsBucketsSkeleton() {
+  return (
+    <div className="space-y-4" aria-hidden>
+      <div className="space-y-2">
+        <Skeleton className="h-6 w-40" />
+        <Skeleton className="h-10 w-48" />
+        <Skeleton className="h-4 w-64 max-w-full" />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((index) => (
+          <div key={index} className="space-y-2 rounded-lg border border-eleva-neutral-200 p-4">
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-7 w-24" />
+            <Skeleton className="h-3 w-full" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** A section heading over a list (Coming up, Paid, All activity, Clients). */
+export function EarningsListSkeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <div className="space-y-3" aria-hidden>
+      <HeadingSkeleton withDescription />
+      <div className="divide-y divide-eleva-neutral-200 rounded-lg border border-eleva-neutral-200">
+        {Array.from({ length: rows }, (_, index) => (
+          <div key={index} className="flex items-center justify-between gap-4 px-4 py-3">
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-4 w-1/3" />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+            <div className="space-y-2">
+              <Skeleton className="ml-auto h-4 w-16" />
+              <Skeleton className="h-3 w-24" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

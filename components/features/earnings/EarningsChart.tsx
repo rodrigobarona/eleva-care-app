@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyState } from '@/components/shared/page';
 import {
   type ChartConfig,
   ChartContainer,
@@ -28,9 +29,10 @@ export function EarningsChart({ data, currency, year }: EarningsChartProps) {
   const chartConfig = useMemo(
     () =>
       ({
-        paidOutAmount: { label: t('chartInBank'), color: '#16a34a' },
-        upcomingAmount: { label: t('chartComing'), color: '#86efac' },
-        packNetAmount: { label: t('chartPacks'), color: '#a78bfa' },
+        // Theme tokens: in the bank (success), still coming (lighter), packs (primary).
+        paidOutAmount: { label: t('chartInBank'), color: 'rgb(var(--eleva-success))' },
+        upcomingAmount: { label: t('chartComing'), color: 'rgb(var(--eleva-success) / 0.35)' },
+        packNetAmount: { label: t('chartPacks'), color: 'rgb(var(--eleva-primary))' },
       }) satisfies ChartConfig,
     [t],
   );
@@ -46,11 +48,7 @@ export function EarningsChart({ data, currency, year }: EarningsChartProps) {
   const hasData = data.some((item) => item.netAmount > 0);
 
   if (!hasData) {
-    return (
-      <div className="flex h-[280px] items-center justify-center text-sm text-muted-foreground">
-        {t('chartEmpty')}
-      </div>
-    );
+    return <EmptyState variant="inline" title={t('chartEmpty')} className="py-12" />;
   }
 
   const axisFormatter = new Intl.NumberFormat(locale, {

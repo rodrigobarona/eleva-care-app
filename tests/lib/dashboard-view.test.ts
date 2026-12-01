@@ -2,17 +2,24 @@ import { createClientFormatter } from '@/components/features/clients/client-form
 import {
   buildAgendaView,
   buildMonthView,
+  type DashboardTranslator,
   greetingFor,
 } from '@/components/features/dashboard/dashboard-view';
 import { createEarningsFormatter } from '@/components/features/earnings/earnings-format';
 import type { AgendaItem, MonthEarnings } from '@/server/dashboard';
 import type { EarningsSummary } from '@/server/earnings';
-import { describe, expect, it } from '@jest/globals';
+import { beforeAll, describe, expect, it } from '@jest/globals';
+import { getTranslations } from 'next-intl/server';
 
 // Monday 1 Dec 2026, 11:00 in Lisbon (UTC+0 in winter).
 const now = new Date('2026-12-01T11:00:00Z');
 const timeZone = 'Europe/Lisbon';
 const format = createClientFormatter({ locale: 'en', timeZone, now });
+// English messages from messages/app/dashboard/en.json (next-intl mock).
+let t: DashboardTranslator;
+beforeAll(async () => {
+  t = await getTranslations({ locale: 'en', namespace: 'app.dashboard' });
+});
 
 function session(
   id: string,
@@ -52,6 +59,7 @@ describe('dashboard agenda', () => {
       },
       format,
       now,
+      t,
     );
 
     expect(view.today.map((item) => item.state)).toEqual(['done', 'now', 'next', 'later']);
@@ -65,6 +73,7 @@ describe('dashboard agenda', () => {
       { today: [session('a', '2026-12-01T13:15:00Z')], upcoming: [], later: null },
       format,
       now,
+      t,
     );
     expect(view.today[0].startsIn).toBe('in 2 h 15 min');
   });
@@ -82,6 +91,7 @@ describe('dashboard agenda', () => {
       },
       format,
       now,
+      t,
     );
     expect(view.upcomingDays.map((day) => [day.label, day.items.length])).toEqual([
       ['Tomorrow', 2],
@@ -105,6 +115,7 @@ describe('dashboard agenda', () => {
       },
       format,
       now,
+      t,
     );
     expect(view.today.map((item) => item.note)).toEqual([
       'Awaiting payment',
@@ -160,7 +171,7 @@ describe('dashboard month card', () => {
       },
     };
 
-    const view = buildMonthView(data, format, earningsFormat);
+    const view = buildMonthView(data, format, earningsFormat, t);
     expect(view).toMatchObject({
       monthName: 'December',
       youEarned: '€272.00',
@@ -179,7 +190,7 @@ describe('dashboard month card', () => {
       previous: { year: 2026, month: 12, summary: summary({ netAmount: 5000 }) },
       nextPayment: null,
     };
-    const view = buildMonthView(data, format, earningsFormat);
+    const view = buildMonthView(data, format, earningsFormat, t);
     expect(view.monthName).toBe('January');
     expect(view.previousLabel).toBe('December: €50.00');
     expect(view.nextPayout).toBeNull();
@@ -189,8 +200,8 @@ describe('dashboard month card', () => {
 
 describe('greeting', () => {
   it('follows the time of day', () => {
-    expect(greetingFor(8, 'Patrícia')).toBe('Good morning, Patrícia');
-    expect(greetingFor(14, 'Patrícia')).toBe('Good afternoon, Patrícia');
-    expect(greetingFor(21, null)).toBe('Good evening');
+    expect(greetingFor(8, 'Patrícia', t)).toBe('Good morning, Patrícia');
+    expect(greetingFor(14, 'Patrícia', t)).toBe('Good afternoon, Patrícia');
+    expect(greetingFor(21, null, t)).toBe('Good evening');
   });
 });

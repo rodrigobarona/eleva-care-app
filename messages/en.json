@@ -1020,10 +1020,12 @@
   },
   "earnings": {
     "title": "Earnings",
+    "description": "What you've earned, what's on its way and when it reaches your bank.",
     "links": {
       "payoutSetup": "Payout settings",
       "bookings": "Bookings",
-      "howYouGetPaid": "How you get paid"
+      "howYouGetPaid": "How you get paid",
+      "label": "Related pages"
     },
     "filters": {
       "year": "Year",
@@ -1185,6 +1187,13 @@
       },
       "packs": "Packs: the client pays the whole pack upfront. That money (minus {percent}%) goes to your bank with your next payout, so sessions booked with a pack code show no new payment.",
       "refunds": "If a session is refunded, its amount is taken back from your earnings."
+    },
+    "stripeWidgets": {
+      "notConnectedTitle": "Connect your Stripe account first",
+      "notConnectedDescription": "Finish your payout setup to see your Stripe balance and payouts here.",
+      "notConnectedAction": "Payout settings",
+      "errorTitle": "Stripe balance and payouts couldn't be loaded",
+      "errorDescription": "Reload the page to try again. Your earnings above are not affected."
     }
   }
 }

@@ -1,1 +1,66 @@
-{}
+{
+  "greeting": {
+    "morning": "Bom dia",
+    "afternoon": "Boa tarde",
+    "evening": "Boa noite",
+    "morningName": "Bom dia, {name}",
+    "afternoonName": "Boa tarde, {name}",
+    "eveningName": "Boa noite, {name}"
+  },
+  "welcome": {
+    "title": "Boas-vindas",
+    "titleName": "Olá, {name}",
+    "description": "Fale com especialistas, marque consultas e acompanhe os seus cuidados num só lugar."
+  },
+  "quickActions": {
+    "copyLink": "Copiar link de marcação",
+    "copied": "Link de marcação copiado",
+    "copyFailed": "Não foi possível copiar o link",
+    "sendPrivateLink": "Enviar link privado"
+  },
+  "setup": {
+    "finishTitle": "Termine a configuração da sua conta",
+    "finishDescription": "Complete o perfil, a disponibilidade e os pagamentos para começar a receber marcações.",
+    "continue": "Continuar configuração",
+    "readyTitle": "Configuração concluída. Tudo pronto para publicar?",
+    "readyDescription": "Publique o seu perfil para que os clientes o encontrem e marquem consigo.",
+    "publish": "Publicar o perfil"
+  },
+  "agenda": {
+    "title": "Hoje",
+    "count": "{total, plural, one {# sessão} other {# sessões}}",
+    "countRemaining": "{total, plural, one {# sessão} other {# sessões}}, {remaining, plural, one {falta #} other {faltam #}}",
+    "allBookings": "Todas as marcações",
+    "noSessionsToday": "Não há sessões hoje.",
+    "nothingBooked": "Ainda não há marcações. Partilhe o seu link de marcação ou envie um link privado para uma hora específica.",
+    "nextDays": "Próximos 7 dias",
+    "nextSession": "Próxima sessão",
+    "join": "Entrar",
+    "nowUntil": "Agora, até às {time}",
+    "until": "até às {time}",
+    "done": "Concluída",
+    "inMinutes": "daqui a {minutes} min",
+    "inHours": "daqui a {hours} h",
+    "inHoursMinutes": "daqui a {hours} h {minutes} min",
+    "tomorrow": "Amanhã",
+    "dayTime": "{day}, {time}",
+    "awaitingPayment": "A aguardar pagamento",
+    "multibancoPending": "Pagamento Multibanco pendente",
+    "error": "Não foi possível carregar as sessões de hoje."
+  },
+  "month": {
+    "earnings": "Ganhos",
+    "youEarned": "Ganhou",
+    "previous": "{month}: {amount}",
+    "sessions": "Sessões",
+    "packSales": "Packs vendidos",
+    "notInBank": "Ainda por chegar ao banco",
+    "nextPayout": "Próximo pagamento",
+    "noPayout": "Neste momento não há nenhum pagamento a caminho.",
+    "arrives": "chega a {date}",
+    "onItsWay": "a caminho",
+    "expected": "previsto para {date}",
+    "dateToConfirm": "data por confirmar",
+    "error": "Não foi possível carregar os ganhos deste mês."
+  }
+}

@@ -1,15 +1,15 @@
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge, type StatusTone } from '@/components/shared/page';
 import type { EarningsStatusGroup } from '@/server/earnings';
 
-const badgeStyles: Record<EarningsStatusGroup, string> = {
-  awaiting_payment: 'bg-orange-50 text-orange-700',
-  scheduled: 'bg-amber-50 text-amber-700',
-  available: 'bg-blue-50 text-blue-700',
-  on_the_way: 'bg-sky-50 text-sky-700',
-  paid_out: 'bg-green-50 text-green-700',
-  refunded: 'bg-slate-100 text-slate-700',
-  issue: 'bg-red-50 text-red-700',
-  sale: 'bg-violet-50 text-violet-700',
+const STATUS_TONES: Record<EarningsStatusGroup, StatusTone> = {
+  awaiting_payment: 'warning',
+  scheduled: 'neutral',
+  available: 'info',
+  on_the_way: 'info',
+  paid_out: 'success',
+  refunded: 'neutral',
+  issue: 'danger',
+  sale: 'info',
 };
 
 type EarningsStatusBadgeProps = {
@@ -17,10 +17,11 @@ type EarningsStatusBadgeProps = {
   label: string;
 };
 
+/** Where a session's or pack sale's money is, as a status pill. */
 export function EarningsStatusBadge({ statusGroup, label }: EarningsStatusBadgeProps) {
   return (
-    <Badge variant="outline" className={badgeStyles[statusGroup]}>
+    <StatusBadge tone={STATUS_TONES[statusGroup]} dot={statusGroup === 'on_the_way'}>
       {label}
-    </Badge>
+    </StatusBadge>
   );
 }

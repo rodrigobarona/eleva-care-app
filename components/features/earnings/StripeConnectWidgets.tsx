@@ -1,12 +1,15 @@
 'use client';
 
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Callout } from '@/components/shared/page';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   type ConnectElementTagName,
   loadConnectAndInitialize,
   type StripeConnectInstance,
 } from '@stripe/connect-js';
-import { AlertCircle } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
 type StripeConnectWidgetsProps = {
@@ -29,6 +32,7 @@ function createWidget(
 export function StripeConnectWidgets({ enabled }: StripeConnectWidgetsProps) {
   const balancesRef = useRef<HTMLDivElement | null>(null);
   const payoutsRef = useRef<HTMLDivElement | null>(null);
+  const t = useTranslations('earnings.stripeWidgets');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(enabled);
 
@@ -100,37 +104,44 @@ export function StripeConnectWidgets({ enabled }: StripeConnectWidgetsProps) {
     };
   }, [enabled]);
 
+  useEffect(() => {
+    if (error) console.error('[earnings] Stripe Connect widgets failed to load:', error);
+  }, [error]);
+
   if (!enabled) {
     return (
-      <Alert>
-        <AlertCircle className="h-4 w-4" />
-        <AlertTitle>Connect your Stripe account first</AlertTitle>
-        <AlertDescription>
-          Complete your payout setup in Billing to unlock Stripe balance and payout widgets here.
-        </AlertDescription>
-      </Alert>
+      <Callout
+        tone="warning"
+        title={t('notConnectedTitle')}
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link href="/account/billing">{t('notConnectedAction')}</Link>
+          </Button>
+        }
+      >
+        {t('notConnectedDescription')}
+      </Callout>
     );
   }
 
   if (error) {
     return (
-      <Alert variant="destructive">
-        <AlertCircle className="h-4 w-4" />
-        <AlertTitle>Unable to load Stripe widgets</AlertTitle>
-        <AlertDescription>{error}</AlertDescription>
-      </Alert>
+      <Callout tone="danger" title={t('errorTitle')}>
+        {t('errorDescription')}
+      </Callout>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {isLoading && (
-        <p className="text-sm text-muted-foreground">
-          Loading Stripe balance and payout widgets...
-        </p>
-      )}
-      <div className="min-h-[220px]" ref={balancesRef} />
-      <div className="min-h-[320px]" ref={payoutsRef} />
+    <div className="space-y-6" aria-busy={isLoading || undefined}>
+      <div className="relative min-h-[220px]">
+        {isLoading && <Skeleton className="absolute inset-0 rounded-lg" aria-hidden />}
+        <div ref={balancesRef} />
+      </div>
+      <div className="relative min-h-[320px]">
+        {isLoading && <Skeleton className="absolute inset-0 rounded-lg" aria-hidden />}
+        <div ref={payoutsRef} />
+      </div>
     </div>
   );
 }

@@ -1,1 +1,66 @@
-{}
+{
+  "greeting": {
+    "morning": "Buenos días",
+    "afternoon": "Buenas tardes",
+    "evening": "Buenas noches",
+    "morningName": "Buenos días, {name}",
+    "afternoonName": "Buenas tardes, {name}",
+    "eveningName": "Buenas noches, {name}"
+  },
+  "welcome": {
+    "title": "Te damos la bienvenida",
+    "titleName": "Hola, {name}",
+    "description": "Conecta con especialistas, reserva citas y gestiona tu cuidado en un solo lugar."
+  },
+  "quickActions": {
+    "copyLink": "Copiar enlace de reserva",
+    "copied": "Enlace de reserva copiado",
+    "copyFailed": "No se pudo copiar el enlace",
+    "sendPrivateLink": "Enviar enlace privado"
+  },
+  "setup": {
+    "finishTitle": "Termina de configurar tu cuenta",
+    "finishDescription": "Completa tu perfil, tu disponibilidad y los pagos para empezar a recibir reservas.",
+    "continue": "Continuar la configuración",
+    "readyTitle": "Configuración completa. ¿Todo listo para publicar?",
+    "readyDescription": "Publica tu perfil para que los clientes puedan encontrarte y reservar contigo.",
+    "publish": "Publicar tu perfil"
+  },
+  "agenda": {
+    "title": "Hoy",
+    "count": "{total, plural, one {# sesión} other {# sesiones}}",
+    "countRemaining": "{total, plural, one {# sesión} other {# sesiones}}, {remaining, plural, one {queda #} other {quedan #}}",
+    "allBookings": "Todas las reservas",
+    "noSessionsToday": "No hay sesiones hoy.",
+    "nothingBooked": "Aún no hay reservas. Comparte tu enlace de reserva o envía un enlace privado para una hora concreta.",
+    "nextDays": "Próximos 7 días",
+    "nextSession": "Próxima sesión",
+    "join": "Entrar",
+    "nowUntil": "Ahora, hasta las {time}",
+    "until": "hasta las {time}",
+    "done": "Terminada",
+    "inMinutes": "en {minutes} min",
+    "inHours": "en {hours} h",
+    "inHoursMinutes": "en {hours} h {minutes} min",
+    "tomorrow": "Mañana",
+    "dayTime": "{day}, {time}",
+    "awaitingPayment": "Pendiente de pago",
+    "multibancoPending": "Pago por Multibanco pendiente",
+    "error": "No se pudieron cargar las sesiones de hoy."
+  },
+  "month": {
+    "earnings": "Ganancias",
+    "youEarned": "Has ganado",
+    "previous": "{month}: {amount}",
+    "sessions": "Sesiones",
+    "packSales": "Packs vendidos",
+    "notInBank": "Aún por llegar a tu banco",
+    "nextPayout": "Próximo pago",
+    "noPayout": "Ahora mismo no hay ningún pago en camino.",
+    "arrives": "llega el {date}",
+    "onItsWay": "en camino",
+    "expected": "previsto el {date}",
+    "dateToConfirm": "fecha por confirmar",
+    "error": "No se pudieron cargar las ganancias de este mes."
+  }
+}

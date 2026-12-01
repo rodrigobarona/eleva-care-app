@@ -1080,132 +1080,70 @@ async function listRelevantPayouts(
   return [...byId.values()].toSorted((left, right) => right.created - left.created);
 }
 
-export async function getExpertEarningsDashboardData({
-  clerkUserId,
-  year,
-  month,
-  includeStripe = true,
-  currentMonth = false,
-  now = new Date(),
-}: {
-  clerkUserId: string;
-  year: number;
-  month: number | null;
-  /** Use the current month in the expert's timezone instead of year/month. */
-  currentMonth?: boolean;
-  /**
-   * Fetch the live Stripe balance and payouts.
-   * Pass false when only the DB-derived summaries are needed, e.g. the
-   * dashboard home preview card; payout data then comes from the database.
-   */
-  includeStripe?: boolean;
-  now?: Date;
-}): Promise<ExpertEarningsDashboardData> {
-  // Look the timezone up first only when the period depends on it.
-  if (currentMonth) {
-    const currentSchedule = await db.query.ScheduleTable.findFirst({
-      where: eq(ScheduleTable.clerkUserId, clerkUserId),
-      columns: { timezone: true },
-    });
-    ({ year, month } = yearMonthIn(now, resolveTimeZone(currentSchedule?.timezone, clerkUserId)));
-  }
+type PayoutAccount = {
+  stripeConnectAccountId: string | null;
+  stripeBankAccountLast4: string | null;
+} | null;
 
-  // Periods are calendar months in the expert's timezone; the database
-  // window is a day wider on each side and records are filtered after.
-  const queryStart = new Date(Date.UTC(year, 0, 1) - DAY_MS);
-  const queryEnd = new Date(Date.UTC(year + 1, 0, 1) + DAY_MS);
-  const recentPayoutCutoff = new Date(now.getTime() - RECENT_PAYOUT_LOOKBACK_DAYS * DAY_MS);
+type StripePayoutState = {
+  balance: Awaited<ReturnType<typeof getConnectAccountBalance>> | null;
+  payouts: StripePayoutSnapshot[];
+  /** True when Stripe was requested but could not be reached. */
+  stripeUnavailable: boolean;
+};
 
-  const [user, schedule, transfers, packPurchases] = await Promise.all([
-    db.query.UserTable.findFirst({
-      where: eq(UserTable.clerkUserId, clerkUserId),
-      columns: {
-        stripeConnectAccountId: true,
-        stripeBankAccountLast4: true,
-      },
-    }),
-    db.query.ScheduleTable.findFirst({
-      where: eq(ScheduleTable.clerkUserId, clerkUserId),
-      columns: { timezone: true },
-    }),
-    // The selected year's sessions, plus anything still on its way to the
-    // bank (any date), so the next payment is right across year boundaries.
-    db.query.PaymentTransferTable.findMany({
-      where: and(
-        eq(PaymentTransferTable.expertClerkUserId, clerkUserId),
-        or(
-          and(
-            gte(PaymentTransferTable.sessionStartTime, queryStart),
-            lt(PaymentTransferTable.sessionStartTime, queryEnd),
-          ),
-          and(
-            inArray(PaymentTransferTable.status, NOT_PAID_OUT_STATUSES),
-            isNull(PaymentTransferTable.payoutId),
-          ),
-          and(
-            eq(PaymentTransferTable.status, PAYMENT_TRANSFER_STATUS_PAID_OUT),
-            gte(PaymentTransferTable.updated, recentPayoutCutoff),
-          ),
-        ),
-      ),
-      orderBy: (table, { desc }) => [desc(table.sessionStartTime)],
-    }),
-    getPackPurchasesForExpert({
-      clerkUserId,
-      startDate: queryStart,
-      endDate: queryEnd,
-    }),
-  ]);
+const NO_STRIPE_DATA: StripePayoutState = { balance: null, payouts: [], stripeUnavailable: false };
 
-  const timezone = resolveTimeZone(schedule?.timezone, clerkUserId);
+/** Database rows the earnings views are built from. */
+type DatabaseEarnings = {
+  timezone: string;
+  transfers: PaymentTransferRecord[];
+  packPurchases: PackPurchaseRecord[];
+  meetingsByPaymentIntentId: Map<string, MeetingRecord>;
+  eventsById: Map<string, EarningsEventInfo>;
+};
 
-  let balance: Awaited<ReturnType<typeof getConnectAccountBalance>> | null = null;
-  let payouts: StripePayoutSnapshot[] = [];
-  let stripeUnavailable = false;
+/**
+ * The database window of a calendar year. Periods are calendar months in the
+ * expert's timezone, so the window is a day wider on each side and records
+ * are filtered by their activity date after.
+ */
+function yearQueryWindow(year: number) {
+  return {
+    start: new Date(Date.UTC(year, 0, 1) - DAY_MS),
+    end: new Date(Date.UTC(year + 1, 0, 1) + DAY_MS),
+  };
+}
 
-  if (includeStripe && user?.stripeConnectAccountId) {
-    const periodStart = new Date(Date.UTC(year, month ? month - 1 : 0, 1) - DAY_MS);
-    const periodEnd = new Date(
-      (month ? Date.UTC(year, month, 1) : Date.UTC(year + 1, 0, 1)) + DAY_MS,
-    );
-    try {
-      const [balanceResult, payoutList] = await Promise.all([
-        getConnectAccountBalance(user.stripeConnectAccountId),
-        listRelevantPayouts(user.stripeConnectAccountId, { periodStart, periodEnd, now }),
-      ]);
-      balance = balanceResult;
-      payouts = payoutList.map(toPayoutSnapshot);
-    } catch (error) {
-      // Shown on the page: database figures stay, live payout state is missing.
-      console.error('Failed to load Stripe payout data for the earnings page:', error);
-      stripeUnavailable = true;
-    }
-  }
+function recentPayoutCutoff(now: Date) {
+  return new Date(now.getTime() - RECENT_PAYOUT_LOOKBACK_DAYS * DAY_MS);
+}
 
-  // Sessions of listed payouts that fall outside the loaded range (e.g. a
-  // December session paid out in January), so every payout shows its sessions.
-  const loadedPayoutIds = new Set(transfers.map((transfer) => transfer.payoutId).filter(Boolean));
-  const missingPayoutIds = payouts
-    .map((payout) => payout.id)
-    .filter((payoutId) => !loadedPayoutIds.has(payoutId));
-  const extraTransfers = missingPayoutIds.length
-    ? await db.query.PaymentTransferTable.findMany({
-        where: and(
-          eq(PaymentTransferTable.expertClerkUserId, clerkUserId),
-          inArray(PaymentTransferTable.payoutId, missingPayoutIds),
-        ),
-      })
-    : [];
-  const loadedTransferIds = new Set(transfers.map((transfer) => transfer.id));
-  const allTransfers = [
-    ...transfers,
-    ...extraTransfers.filter((transfer) => !loadedTransferIds.has(transfer.id)),
-  ];
+function loadPayoutAccount(clerkUserId: string): Promise<PayoutAccount> {
+  return db.query.UserTable.findFirst({
+    where: eq(UserTable.clerkUserId, clerkUserId),
+    columns: {
+      stripeConnectAccountId: true,
+      stripeBankAccountLast4: true,
+    },
+  }).then((user) => user ?? null);
+}
 
-  const paymentIntentIds = allTransfers
-    .map((transfer) => transfer.paymentIntentId)
-    .filter((paymentIntentId): paymentIntentId is string => Boolean(paymentIntentId));
-  const eventIds = [...new Set(allTransfers.map((transfer) => transfer.eventId))];
+/** Meetings and events of the given transfers, skipping the ones already loaded. */
+async function loadTransferDetails(
+  transfers: PaymentTransferRecord[],
+  loaded?: Pick<DatabaseEarnings, 'meetingsByPaymentIntentId' | 'eventsById'>,
+) {
+  const paymentIntentIds = [
+    ...new Set(
+      transfers
+        .map((transfer) => transfer.paymentIntentId)
+        .filter((paymentIntentId): paymentIntentId is string => Boolean(paymentIntentId)),
+    ),
+  ].filter((paymentIntentId) => !loaded?.meetingsByPaymentIntentId.has(paymentIntentId));
+  const eventIds = [...new Set(transfers.map((transfer) => transfer.eventId))].filter(
+    (eventId) => !loaded?.eventsById.has(eventId),
+  );
 
   const [meetings, events] = await Promise.all([
     paymentIntentIds.length
@@ -1222,20 +1160,180 @@ export async function getExpertEarningsDashboardData({
       : Promise.resolve([]),
   ]);
 
-  const meetingsByPaymentIntentId = new Map(
-    meetings
+  const meetingsByPaymentIntentId = new Map<string, MeetingRecord>([
+    ...(loaded?.meetingsByPaymentIntentId ?? []),
+    ...meetings
       .filter((meeting) => Boolean(meeting.stripePaymentIntentId))
-      .map((meeting) => [meeting.stripePaymentIntentId!, meeting]),
-  );
-  const eventsById = new Map(
-    events.map((event) => [
-      event.id,
-      { name: event.name, durationInMinutes: event.durationInMinutes },
-    ]),
-  );
+      .map((meeting) => [meeting.stripePaymentIntentId!, meeting] as const),
+  ]);
+  const eventsById = new Map<string, EarningsEventInfo>([
+    ...(loaded?.eventsById ?? []),
+    ...events.map(
+      (event) =>
+        [event.id, { name: event.name, durationInMinutes: event.durationInMinutes }] as const,
+    ),
+  ]);
+  return { meetingsByPaymentIntentId, eventsById };
+}
 
-  const baseSessionRecords = buildEarningsRecords(allTransfers, meetingsByPaymentIntentId, {
-    eventsById,
+/**
+ * The sessions of the years `fromYear`–`toYear`, plus anything still on its
+ * way to the bank (any date) so the next payment is right across year
+ * boundaries; the pack sales of those years; and their meetings and events.
+ */
+async function loadDatabaseEarnings({
+  clerkUserId,
+  fromYear,
+  toYear,
+  now,
+}: {
+  clerkUserId: string;
+  fromYear: number;
+  toYear: number;
+  now: Date;
+}): Promise<DatabaseEarnings> {
+  const queryStart = yearQueryWindow(fromYear).start;
+  const queryEnd = yearQueryWindow(toYear).end;
+
+  const [schedule, transfers, packPurchases] = await Promise.all([
+    db.query.ScheduleTable.findFirst({
+      where: eq(ScheduleTable.clerkUserId, clerkUserId),
+      columns: { timezone: true },
+    }),
+    db.query.PaymentTransferTable.findMany({
+      where: and(
+        eq(PaymentTransferTable.expertClerkUserId, clerkUserId),
+        or(
+          and(
+            gte(PaymentTransferTable.sessionStartTime, queryStart),
+            lt(PaymentTransferTable.sessionStartTime, queryEnd),
+          ),
+          and(
+            inArray(PaymentTransferTable.status, NOT_PAID_OUT_STATUSES),
+            isNull(PaymentTransferTable.payoutId),
+          ),
+          and(
+            eq(PaymentTransferTable.status, PAYMENT_TRANSFER_STATUS_PAID_OUT),
+            gte(PaymentTransferTable.updated, recentPayoutCutoff(now)),
+          ),
+        ),
+      ),
+      orderBy: (table, { desc }) => [desc(table.sessionStartTime)],
+    }),
+    getPackPurchasesForExpert({
+      clerkUserId,
+      startDate: queryStart,
+      endDate: queryEnd,
+    }),
+  ]);
+
+  return {
+    timezone: resolveTimeZone(schedule?.timezone, clerkUserId),
+    transfers,
+    packPurchases,
+    ...(await loadTransferDetails(transfers)),
+  };
+}
+
+/**
+ * The rows a single-year load of `year` would have returned, out of a load
+ * that spans several years (same conditions as the query above).
+ */
+function selectYear(data: DatabaseEarnings, year: number, now: Date): DatabaseEarnings {
+  const { start, end } = yearQueryWindow(year);
+  const cutoff = recentPayoutCutoff(now);
+  return {
+    ...data,
+    transfers: data.transfers.filter(
+      (transfer) =>
+        (transfer.sessionStartTime >= start && transfer.sessionStartTime < end) ||
+        (NOT_PAID_OUT_STATUSES.includes(transfer.status) && transfer.payoutId === null) ||
+        (transfer.status === PAYMENT_TRANSFER_STATUS_PAID_OUT && transfer.updated >= cutoff),
+    ),
+    packPurchases: data.packPurchases.filter(
+      (purchase) => purchase.createdAt >= start && purchase.createdAt < end,
+    ),
+  };
+}
+
+/** Live balance and the payouts relevant to the period, from Stripe. */
+async function loadStripePayoutState(
+  accountId: string | null | undefined,
+  { year, month, now }: { year: number; month: number | null; now: Date },
+): Promise<StripePayoutState> {
+  if (!accountId) return NO_STRIPE_DATA;
+
+  const periodStart = new Date(Date.UTC(year, month ? month - 1 : 0, 1) - DAY_MS);
+  const periodEnd = new Date(
+    (month ? Date.UTC(year, month, 1) : Date.UTC(year + 1, 0, 1)) + DAY_MS,
+  );
+  try {
+    const [balance, payoutList] = await Promise.all([
+      getConnectAccountBalance(accountId),
+      listRelevantPayouts(accountId, { periodStart, periodEnd, now }),
+    ]);
+    return { balance, payouts: payoutList.map(toPayoutSnapshot), stripeUnavailable: false };
+  } catch (error) {
+    // Shown on the page: database figures stay, live payout state is missing.
+    console.error('Failed to load Stripe payout data for the earnings page:', error);
+    return { ...NO_STRIPE_DATA, stripeUnavailable: true };
+  }
+}
+
+/**
+ * Adds the sessions of listed payouts that fall outside the loaded range
+ * (e.g. a December session paid out in January), so every payout shows its
+ * sessions.
+ */
+async function withPayoutTransfers(
+  clerkUserId: string,
+  data: DatabaseEarnings,
+  payouts: StripePayoutSnapshot[],
+): Promise<DatabaseEarnings> {
+  const loadedPayoutIds = new Set(
+    data.transfers.map((transfer) => transfer.payoutId).filter(Boolean),
+  );
+  const missingPayoutIds = payouts
+    .map((payout) => payout.id)
+    .filter((payoutId) => !loadedPayoutIds.has(payoutId));
+  if (missingPayoutIds.length === 0) return data;
+
+  const extraTransfers = await db.query.PaymentTransferTable.findMany({
+    where: and(
+      eq(PaymentTransferTable.expertClerkUserId, clerkUserId),
+      inArray(PaymentTransferTable.payoutId, missingPayoutIds),
+    ),
+  });
+  const loadedTransferIds = new Set(data.transfers.map((transfer) => transfer.id));
+  const newTransfers = extraTransfers.filter((transfer) => !loadedTransferIds.has(transfer.id));
+  if (newTransfers.length === 0) return data;
+
+  return {
+    ...data,
+    transfers: [...data.transfers, ...newTransfers],
+    ...(await loadTransferDetails(newTransfers, data)),
+  };
+}
+
+function buildDashboardData({
+  year,
+  month,
+  now,
+  account,
+  data,
+  stripe,
+}: {
+  year: number;
+  month: number | null;
+  now: Date;
+  account: PayoutAccount;
+  data: DatabaseEarnings;
+  stripe: StripePayoutState;
+}): ExpertEarningsDashboardData {
+  const { timezone, balance, payouts } = { ...data, ...stripe };
+
+  const baseSessionRecords = buildEarningsRecords(data.transfers, data.meetingsByPaymentIntentId, {
+    eventsById: data.eventsById,
     now,
     timeZone: timezone,
   });
@@ -1243,7 +1341,7 @@ export async function getExpertEarningsDashboardData({
   const sessionRecords = payoutsAreLive
     ? applyPayoutStatuses(baseSessionRecords, payouts)
     : applyDatabasePayoutStatuses(baseSessionRecords, now);
-  const packRecords = buildPackEarningsRecords(packPurchases, { timeZone: timezone });
+  const packRecords = buildPackEarningsRecords(data.packPurchases, { timeZone: timezone });
   const allRecords = [...sessionRecords, ...packRecords];
   const yearRecords = allRecords.filter((record) => record.activityYear === year);
   const periodRecords = filterRecordsForPeriod(yearRecords, month);
@@ -1282,8 +1380,8 @@ export async function getExpertEarningsDashboardData({
       year,
       month,
     },
-    connectAccountId: user?.stripeConnectAccountId ?? null,
-    bankAccountLast4: user?.stripeBankAccountLast4 ?? null,
+    connectAccountId: account?.stripeConnectAccountId ?? null,
+    bankAccountLast4: account?.stripeBankAccountLast4 ?? null,
     timezone,
     yearSummary: buildEarningsSummary(yearRecords),
     periodSummary: buildEarningsSummary(periodRecords),
@@ -1298,8 +1396,129 @@ export async function getExpertEarningsDashboardData({
     recordsById,
     stripeBalance,
     recentPayouts: payouts.slice(0, 5),
-    stripeUnavailable,
+    stripeUnavailable: stripe.stripeUnavailable,
   };
+}
+
+/**
+ * Starts loading the earnings page for a period and returns two views of it:
+ * - `database`: from the database only (no Stripe calls), ready first;
+ * - `live`: the same refined with the live Stripe balance and payouts.
+ * Stripe is called in parallel with the database queries, and the database
+ * rows are loaded once for both. Without a Stripe account (or with
+ * `includeStripe: false`) both resolve to the same data.
+ */
+export function loadExpertEarningsDashboard({
+  clerkUserId,
+  year,
+  month,
+  includeStripe = true,
+  now = new Date(),
+}: {
+  clerkUserId: string;
+  year: number;
+  month: number | null;
+  includeStripe?: boolean;
+  now?: Date;
+}): {
+  database: Promise<ExpertEarningsDashboardData>;
+  live: Promise<ExpertEarningsDashboardData>;
+} {
+  const accountPromise = loadPayoutAccount(clerkUserId);
+  const dataPromise = loadDatabaseEarnings({ clerkUserId, fromYear: year, toYear: year, now });
+  const stripePromise = includeStripe
+    ? accountPromise.then((account) =>
+        loadStripePayoutState(account?.stripeConnectAccountId, { year, month, now }),
+      )
+    : Promise.resolve(NO_STRIPE_DATA);
+
+  const database = Promise.all([accountPromise, dataPromise]).then(([account, data]) =>
+    buildDashboardData({ year, month, now, account, data, stripe: NO_STRIPE_DATA }),
+  );
+  const live = Promise.all([accountPromise, dataPromise, stripePromise]).then(
+    async ([account, data, stripe]) =>
+      stripe === NO_STRIPE_DATA
+        ? database
+        : buildDashboardData({
+            year,
+            month,
+            now,
+            account,
+            data: await withPayoutTransfers(clerkUserId, data, stripe.payouts),
+            stripe,
+          }),
+  );
+  // Callers may await only one of the two; a failure still reaches whoever
+  // awaits the other, but never as an unhandled rejection.
+  database.catch(() => undefined);
+  live.catch(() => undefined);
+
+  return { database, live };
+}
+
+export async function getExpertEarningsDashboardData({
+  clerkUserId,
+  year,
+  month,
+  includeStripe = true,
+  currentMonth = false,
+  now = new Date(),
+}: {
+  clerkUserId: string;
+  year: number;
+  month: number | null;
+  /** Use the current month in the expert's timezone instead of year/month. */
+  currentMonth?: boolean;
+  /**
+   * Fetch the live Stripe balance and payouts.
+   * Pass false when only the DB-derived summaries are needed, e.g. the
+   * dashboard home preview card; payout data then comes from the database.
+   */
+  includeStripe?: boolean;
+  now?: Date;
+}): Promise<ExpertEarningsDashboardData> {
+  // Look the timezone up first only when the period depends on it.
+  if (currentMonth) {
+    ({ year, month } = yearMonthIn(now, await getExpertTimezone(clerkUserId)));
+  }
+
+  return loadExpertEarningsDashboard({ clerkUserId, year, month, includeStripe, now }).live;
+}
+
+/**
+ * Database-only earnings data for several calendar months (as
+ * `getExpertEarningsDashboardData` with `includeStripe: false` returns for
+ * each), loading the rows once for all of them.
+ */
+export async function getDatabaseEarningsForMonths({
+  clerkUserId,
+  months,
+  now = new Date(),
+}: {
+  clerkUserId: string;
+  months: Array<{ year: number; month: number }>;
+  now?: Date;
+}): Promise<ExpertEarningsDashboardData[]> {
+  if (months.length === 0) return [];
+  const years = months.map(({ year }) => year);
+  const fromYear = Math.min(...years);
+  const toYear = Math.max(...years);
+
+  const [account, data] = await Promise.all([
+    loadPayoutAccount(clerkUserId),
+    loadDatabaseEarnings({ clerkUserId, fromYear, toYear, now }),
+  ]);
+
+  return months.map(({ year, month }) =>
+    buildDashboardData({
+      year,
+      month,
+      now,
+      account,
+      data: fromYear === toYear ? data : selectYear(data, year, now),
+      stripe: NO_STRIPE_DATA,
+    }),
+  );
 }
 
 /**

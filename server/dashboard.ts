@@ -4,7 +4,7 @@ import { generateCustomerId } from '@/lib/utils/customerUtils';
 import { type ClientSessionPayment, sessionPayment } from '@/server/clients';
 import {
   type EarningsSummary,
-  getExpertEarningsDashboardData,
+  getDatabaseEarningsForMonths,
   type NextPayment,
   yearMonthIn,
 } from '@/server/earnings';
@@ -207,16 +207,13 @@ export async function getMonthEarnings({
   const { year, month } = yearMonthIn(now, timezone);
   const previous = month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
 
-  const [current, last] = await Promise.all([
-    getExpertEarningsDashboardData({ clerkUserId, year, month, includeStripe: false, now }),
-    getExpertEarningsDashboardData({
-      clerkUserId,
-      year: previous.year,
-      month: previous.month,
-      includeStripe: false,
-      now,
-    }),
-  ]);
+  // One load for both months: the previous year's rows are read only in
+  // January, when last month is December of the year before.
+  const [current, last] = await getDatabaseEarningsForMonths({
+    clerkUserId,
+    months: [{ year, month }, previous],
+    now,
+  });
 
   return {
     year,

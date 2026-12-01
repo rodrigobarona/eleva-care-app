@@ -3,6 +3,7 @@
 import { PrivateBookingLinkDialog } from '@/components/features/booking/PrivateBookingLinkDialog';
 import { Button } from '@/components/ui/button';
 import { Copy, CopyCheck, Send } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import React from 'react';
 import { toast } from 'sonner';
 
@@ -15,6 +16,7 @@ export type DashboardBookingLinks = {
 
 /** "Copy booking link" and "Send private link" at the top of the dashboard. */
 export function DashboardQuickActions({ links }: { links: DashboardBookingLinks }) {
+  const t = useTranslations('app.dashboard.quickActions');
   const [copied, setCopied] = React.useState(false);
 
   const copy = () => {
@@ -22,17 +24,17 @@ export function DashboardQuickActions({ links }: { links: DashboardBookingLinks 
       .writeText(links.profileUrl)
       .then(() => {
         setCopied(true);
-        toast.success('Booking link copied');
+        toast.success(t('copied'));
         setTimeout(() => setCopied(false), 2000);
       })
-      .catch(() => toast.error('Could not copy the link'));
+      .catch(() => toast.error(t('copyFailed')));
   };
 
   return (
     <div className="flex flex-wrap gap-2">
       <Button variant="outline" size="sm" onClick={copy}>
-        {copied ? <CopyCheck className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
-        Copy booking link
+        {copied ? <CopyCheck aria-hidden /> : <Copy aria-hidden />}
+        {t('copyLink')}
       </Button>
       {links.events.length > 0 && (
         <PrivateBookingLinkDialog
@@ -40,8 +42,8 @@ export function DashboardQuickActions({ links }: { links: DashboardBookingLinks 
           events={links.events}
           trigger={
             <Button size="sm">
-              <Send className="mr-2 h-4 w-4" />
-              Send private link
+              <Send aria-hidden />
+              {t('sendPrivateLink')}
             </Button>
           }
         />
