@@ -1,1 +1,67 @@
-{}
+{
+  "brand": {
+    "home": "Eleva Care Professional, home",
+    "professional": "Professional"
+  },
+  "groups": {
+    "appointments": "Appointments",
+    "booking": "Booking",
+    "account": "Account settings",
+    "administration": "Administration"
+  },
+  "items": {
+    "dashboard": "Dashboard",
+    "setup": "Setup",
+    "earnings": "Earnings",
+    "bookings": "Bookings",
+    "clients": "Clients",
+    "events": "Events",
+    "packs": "Session packs",
+    "calendar": "Calendar",
+    "profile": "Profile",
+    "personalInformation": "Personal information",
+    "security": "Security",
+    "notifications": "Notifications",
+    "billing": "Billing",
+    "identity": "Identity",
+    "users": "Users",
+    "categories": "Categories",
+    "payments": "Payments",
+    "publicProfile": "Public profile",
+    "help": "Need help?"
+  },
+  "subItems": {
+    "allEvents": "All events",
+    "newEvent": "New event",
+    "packs": "Packs",
+    "newPack": "New pack",
+    "purchases": "Purchases",
+    "weeklyHours": "Weekly hours",
+    "timeZone": "Time zone",
+    "blockedDates": "Blocked dates",
+    "bufferTimes": "Buffer times",
+    "bookingRules": "Booking rules",
+    "bookingWindow": "Booking window"
+  },
+  "more": "More options for {item}",
+  "backToDashboard": "Back to dashboard",
+  "userMenu": {
+    "privacy": "Privacy & data",
+    "administration": "Administration",
+    "logOut": "Log out"
+  },
+  "breadcrumb": {
+    "label": "Breadcrumb",
+    "account": "Account",
+    "admin": "Administration",
+    "booking": "Booking",
+    "limits": "Limits",
+    "new": "New",
+    "edit": "Edit",
+    "client": "Client",
+    "pack": "Pack",
+    "transfer": "Transfer",
+    "verifying": "Verifying",
+    "verified": "Verified"
+  }
+}

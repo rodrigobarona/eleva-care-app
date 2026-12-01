@@ -1,16 +1,8 @@
 'use client';
 
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
+import { Callout, Panel, PanelHeader } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -20,470 +12,399 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { formatCurrency } from '@/lib/utils';
+import { cn, formatCurrency } from '@/lib/utils';
+import type { PaymentTransfer } from '@/server/admin/payment-transfers';
 import {
   AlertCircle,
   Banknote,
-  Calendar,
   CheckCircle2,
   Clock,
   CreditCard,
+  type LucideIcon,
   ShieldAlert,
   ThumbsUp,
   User,
   XCircle,
 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { type ReactNode, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
-type PaymentTransfer = {
-  id: number;
-  paymentIntentId: string;
-  checkoutSessionId: string;
-  eventId: string;
-  expertConnectAccountId: string;
-  expertClerkUserId: string;
-  amount: number;
-  platformFee: number;
-  currency: string;
-  sessionStartTime: string;
-  scheduledTransferTime: string;
-  status: string;
-  transferId: string | null;
-  stripeErrorCode: string | null;
-  stripeErrorMessage: string | null;
-  retryCount: number;
-  requiresApproval: boolean;
-  adminUserId: string | null;
-  adminNotes: string | null;
-  guestName: string | null;
-  guestEmail: string | null;
-  serviceName: string | null;
-  created: string;
-  updated: string;
+import { TransferStatusBadge, useDateTimeFormatter } from '../transfer-status';
+
+const STATUS_ICONS: Record<string, LucideIcon> = {
+  PENDING: Clock,
+  APPROVED: ThumbsUp,
+  COMPLETED: CheckCircle2,
+  FAILED: XCircle,
 };
 
+const TIMELINE_TONES = {
+  info: 'bg-eleva-primary/10 text-eleva-primary',
+  neutral: 'bg-eleva-neutral-900/5 text-eleva-neutral-900/70',
+  success: 'bg-eleva-success/10 text-eleva-success',
+  warning: 'bg-eleva-warning/10 text-eleva-warning',
+  danger: 'bg-eleva-danger/10 text-eleva-danger',
+} as const;
+
+/** Reads the API's error message, falling back to a translated one. */
+async function apiError(response: Response, fallback: string) {
+  try {
+    const body = await response.json();
+    return typeof body.error === 'string' ? body.error : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function Field({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-sm font-medium text-eleva-neutral-900/60">{label}</p>
+      <div className="mt-0.5 text-sm text-eleva-neutral-900">{children}</div>
+    </div>
+  );
+}
+
+function TimelineItem({
+  icon: Icon,
+  tone,
+  title,
+  time,
+  children,
+}: {
+  icon: LucideIcon;
+  tone: keyof typeof TIMELINE_TONES;
+  title: ReactNode;
+  time: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <li className="flex gap-4">
+      <span
+        className={cn(
+          'flex size-10 shrink-0 items-center justify-center rounded-full',
+          TIMELINE_TONES[tone],
+        )}
+      >
+        <Icon className="size-4" aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-eleva-neutral-900">{title}</p>
+        <p className="text-sm text-eleva-neutral-900/60">{time}</p>
+        {children}
+      </div>
+    </li>
+  );
+}
+
 export function TransferDetailsClient({ transfer }: { transfer: PaymentTransfer }) {
+  const t = useTranslations('app.admin.transfer');
+  const tCommon = useTranslations('app.common');
   const router = useRouter();
-  const [isApproving, setIsApproving] = useState(false);
-  const [isUpdating, setIsUpdating] = useState(false);
+  const { intlLocale, formatDateTime } = useDateTimeFormatter();
+  const [isApproving, startApproving] = useTransition();
+  const [isSaving, startSaving] = useTransition();
   const [notes, setNotes] = useState(transfer.adminNotes || '');
-  const [requiresApproval, setRequiresApproval] = useState(transfer.requiresApproval);
+  const [requiresApproval, setRequiresApproval] = useState(Boolean(transfer.requiresApproval));
   const [openDialog, setOpenDialog] = useState(false);
 
-  // Format date for display
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleString();
-  };
+  const money = (amount: number) => formatCurrency(amount, transfer.currency, intlLocale);
+  const retryCount = transfer.retryCount ?? 0;
+  const StatusIcon = STATUS_ICONS[transfer.status];
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'PENDING':
-        return (
-          <Badge variant="outline" className="bg-yellow-50 text-yellow-700">
-            <Clock className="mr-1 h-3 w-3" />
-            Pending
-          </Badge>
-        );
-      case 'APPROVED':
-        return (
-          <Badge variant="outline" className="bg-blue-50 text-blue-700">
-            <ThumbsUp className="mr-1 h-3 w-3" />
-            Approved
-          </Badge>
-        );
-      case 'COMPLETED':
-        return (
-          <Badge variant="outline" className="bg-green-50 text-green-700">
-            <CheckCircle2 className="mr-1 h-3 w-3" />
-            Completed
-          </Badge>
-        );
-      case 'FAILED':
-        return (
-          <Badge variant="outline" className="bg-red-50 text-red-700">
-            <XCircle className="mr-1 h-3 w-3" />
-            Failed
-          </Badge>
-        );
-      default:
-        return <Badge variant="outline">{status}</Badge>;
-    }
-  };
+  const handleApprove = () => {
+    startApproving(async () => {
+      try {
+        const response = await fetch('/api/admin/payment-transfers/approve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ transferId: transfer.id, notes: notes.trim() || undefined }),
+        });
+        if (!response.ok) throw new Error(await apiError(response, t('approveError')));
 
-  // Handle approving a transfer
-  const handleApprove = async () => {
-    setIsApproving(true);
-    try {
-      const response = await fetch('/api/admin/payment-transfers/approve', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          transferId: transfer.id,
-          notes: notes.trim() || undefined,
-        }),
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to approve transfer');
+        toast.success(t('approved'));
+        router.refresh();
+      } catch (error) {
+        console.error('Error approving transfer:', error);
+        toast.error(error instanceof Error ? error.message : t('approveError'));
+      } finally {
+        setOpenDialog(false);
       }
-
-      toast.success('Transfer approved successfully');
-      router.refresh();
-    } catch (error) {
-      console.error('Error approving transfer:', error);
-      toast.error(error instanceof Error ? error.message : 'Failed to approve transfer');
-    } finally {
-      setIsApproving(false);
-      setOpenDialog(false);
-    }
+    });
   };
 
-  // Handle updating transfer settings
-  const handleUpdateSettings = async () => {
-    setIsUpdating(true);
-    try {
-      const response = await fetch('/api/admin/payment-transfers', {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          transferId: transfer.id,
-          requiresApproval,
-          adminNotes: notes.trim() || null,
-        }),
-      });
+  const handleSaveSettings = () => {
+    startSaving(async () => {
+      try {
+        const response = await fetch('/api/admin/payment-transfers', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            transferId: transfer.id,
+            requiresApproval,
+            adminNotes: notes.trim() || null,
+          }),
+        });
+        if (!response.ok) throw new Error(await apiError(response, t('settingsError')));
 
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to update transfer settings');
+        toast.success(t('settingsSaved'));
+        router.refresh();
+      } catch (error) {
+        console.error('Error updating transfer settings:', error);
+        toast.error(error instanceof Error ? error.message : t('settingsError'));
       }
-
-      toast.success('Transfer settings updated successfully');
-      router.refresh();
-    } catch (error) {
-      console.error('Error updating transfer settings:', error);
-      toast.error(error instanceof Error ? error.message : 'Failed to update transfer settings');
-    } finally {
-      setIsUpdating(false);
-    }
+    });
   };
 
   return (
     <div className="space-y-6">
-      {/* Status Alert */}
-      {transfer.status === 'FAILED' && (
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Transfer Failed</AlertTitle>
-          <AlertDescription>
-            This transfer failed with error: {transfer.stripeErrorMessage || 'Unknown error'}
-            {transfer.retryCount > 0 && ` (Retry attempts: ${transfer.retryCount})`}
-          </AlertDescription>
-        </Alert>
-      )}
+      {transfer.status === 'FAILED' ? (
+        <Callout tone="danger" title={t('failedTitle')}>
+          {t('failedDescription', { error: transfer.stripeErrorMessage || t('unknownError') })}
+          {retryCount > 0 ? ` (${t('retryAttempts', { count: retryCount })})` : null}
+        </Callout>
+      ) : null}
 
-      {transfer.requiresApproval && transfer.status === 'PENDING' && (
-        <Alert>
-          <ShieldAlert className="h-4 w-4" />
-          <AlertTitle>Approval Required</AlertTitle>
-          <AlertDescription>
-            This transfer requires manual approval before it can be processed.
-          </AlertDescription>
-        </Alert>
-      )}
+      {transfer.requiresApproval && transfer.status === 'PENDING' ? (
+        <Callout tone="warning" icon={ShieldAlert} title={t('approvalTitle')}>
+          {t('approvalDescription')}
+        </Callout>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        {/* Transfer Details Card */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center justify-between">
-              Transfer Details
-              {getStatusBadge(transfer.status)}
-            </CardTitle>
-            <CardDescription>Payment details and schedule</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">ID</p>
-                <p>{transfer.id}</p>
-              </div>
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Status</p>
-                <p>{transfer.status}</p>
-              </div>
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Amount</p>
-                <p className="font-semibold">
-                  {formatCurrency(transfer.amount, transfer.currency)}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Platform Fee</p>
-                <p>{formatCurrency(transfer.platformFee, transfer.currency)}</p>
-              </div>
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Session Time</p>
-                <p>{formatDate(transfer.sessionStartTime)}</p>
-              </div>
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Scheduled Transfer</p>
-                <p>{formatDate(transfer.scheduledTransferTime)}</p>
-              </div>
-            </div>
-
-            {(transfer.guestName || transfer.guestEmail || transfer.serviceName) && (
-              <>
-                <hr className="my-4" />
-                <div className="grid grid-cols-2 gap-4">
-                  {transfer.guestName && (
-                    <div>
-                      <p className="text-sm font-medium text-muted-foreground">Customer</p>
-                      <p>{transfer.guestName}</p>
-                    </div>
-                  )}
-                  {transfer.guestEmail && (
-                    <div>
-                      <p className="text-sm font-medium text-muted-foreground">Customer Email</p>
-                      <p className="text-sm">{transfer.guestEmail}</p>
-                    </div>
-                  )}
-                  {transfer.serviceName && (
-                    <div>
-                      <p className="text-sm font-medium text-muted-foreground">Service</p>
-                      <p>{transfer.serviceName}</p>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-
-            <hr className="my-4" />
-
-            <div>
-              <p className="mb-2 text-sm font-medium text-muted-foreground">Payment Intent ID</p>
-              <p className="break-all font-mono text-xs">{transfer.paymentIntentId}</p>
-            </div>
-
-            {transfer.transferId && (
-              <div>
-                <p className="mb-2 text-sm font-medium text-muted-foreground">Transfer ID</p>
-                <p className="break-all font-mono text-xs">{transfer.transferId}</p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Expert & Actions Card */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Expert & Actions</CardTitle>
-            <CardDescription>Manage transfer settings and approval</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <div className="mb-2 flex items-center text-sm font-medium text-muted-foreground">
-                <User className="mr-1 h-4 w-4" />
-                Expert Details
-              </div>
-              <div className="space-y-2">
-                <p>
-                  <span className="font-medium">Expert ID:</span>{' '}
-                  <span className="font-mono text-xs">{transfer.expertClerkUserId}</span>
-                </p>
-                <p>
-                  <span className="font-medium">Connect Account:</span>{' '}
-                  <span className="font-mono text-xs">{transfer.expertConnectAccountId}</span>
-                </p>
-                <p>
-                  <span className="font-medium">Event ID:</span>{' '}
-                  <span className="font-mono text-xs">{transfer.eventId}</span>
-                </p>
-              </div>
-            </div>
-
-            <hr className="my-4" />
-
-            <div>
-              <label
-                htmlFor="notes"
-                className="mb-2 block text-sm font-medium text-muted-foreground"
-              >
-                Admin Notes
-              </label>
-              <Textarea
-                id="notes"
-                placeholder="Add notes about this transfer..."
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                className="max-h-32"
+        {/* Transfer details */}
+        <Panel className="space-y-5">
+          <PanelHeader
+            title={t('details.title')}
+            description={t('details.description')}
+            actions={
+              <TransferStatusBadge
+                status={transfer.status}
+                icon={StatusIcon ? <StatusIcon className="size-3" aria-hidden /> : undefined}
               />
-            </div>
+            }
+          />
+          <div className="grid grid-cols-2 gap-4">
+            <Field label={t('details.id')}>{transfer.id}</Field>
+            <Field label={t('details.status')}>{transfer.status}</Field>
+            <Field label={t('details.amount')}>
+              <span className="font-semibold tabular-nums">{money(transfer.amount)}</span>
+            </Field>
+            <Field label={t('details.platformFee')}>
+              <span className="tabular-nums">{money(transfer.platformFee)}</span>
+            </Field>
+            <Field label={t('details.sessionTime')}>
+              {formatDateTime(transfer.sessionStartTime)}
+            </Field>
+            <Field label={t('details.scheduledTransfer')}>
+              {formatDateTime(transfer.scheduledTransferTime)}
+            </Field>
+          </div>
 
-            <div>
-              <label className="mb-2 flex items-center gap-2 text-sm font-medium text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={requiresApproval}
-                  onChange={(e) => setRequiresApproval(e.target.checked)}
-                  className="focus:ring-brand rounded border-gray-300"
-                />
-                Requires approval
-              </label>
+          {transfer.guestName || transfer.guestEmail || transfer.serviceName ? (
+            <div className="grid grid-cols-2 gap-4 border-t border-eleva-neutral-200 pt-5">
+              {transfer.guestName ? (
+                <Field label={t('details.customer')}>{transfer.guestName}</Field>
+              ) : null}
+              {transfer.guestEmail ? (
+                <Field label={t('details.customerEmail')}>
+                  <span className="break-all">{transfer.guestEmail}</span>
+                </Field>
+              ) : null}
+              {transfer.serviceName ? (
+                <Field label={t('details.service')}>{transfer.serviceName}</Field>
+              ) : null}
             </div>
-          </CardContent>
-          <CardFooter className="flex justify-between">
-            <Button variant="outline" onClick={handleUpdateSettings} disabled={isUpdating}>
-              {isUpdating ? 'Saving...' : 'Save Settings'}
+          ) : null}
+
+          <div className="space-y-4 border-t border-eleva-neutral-200 pt-5">
+            <Field label={t('details.paymentIntentId')}>
+              <span className="break-all font-mono text-xs">{transfer.paymentIntentId}</span>
+            </Field>
+            {transfer.transferId ? (
+              <Field label={t('details.transferId')}>
+                <span className="break-all font-mono text-xs">{transfer.transferId}</span>
+              </Field>
+            ) : null}
+          </div>
+        </Panel>
+
+        {/* Expert and actions */}
+        <Panel className="flex flex-col gap-5">
+          <PanelHeader title={t('expert.title')} description={t('expert.description')} />
+          <div>
+            <p className="mb-2 flex items-center gap-1 text-sm font-medium text-eleva-neutral-900/60">
+              <User className="size-4" aria-hidden />
+              {t('expert.details')}
+            </p>
+            <dl className="space-y-2 text-sm">
+              <div>
+                <dt className="inline font-medium">{t('expert.expertId')}:</dt>{' '}
+                <dd className="inline break-all font-mono text-xs">{transfer.expertClerkUserId}</dd>
+              </div>
+              <div>
+                <dt className="inline font-medium">{t('expert.connectAccount')}:</dt>{' '}
+                <dd className="inline break-all font-mono text-xs">
+                  {transfer.expertConnectAccountId}
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-medium">{t('expert.eventId')}:</dt>{' '}
+                <dd className="inline break-all font-mono text-xs">{transfer.eventId}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="space-y-2 border-t border-eleva-neutral-200 pt-5">
+            <Label htmlFor="transfer-notes">{t('expert.notes')}</Label>
+            <Textarea
+              id="transfer-notes"
+              placeholder={t('expert.notesPlaceholder')}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              className="max-h-32"
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="transfer-requires-approval"
+              checked={requiresApproval}
+              onCheckedChange={(checked) => setRequiresApproval(checked === true)}
+            />
+            <Label htmlFor="transfer-requires-approval">{t('expert.requiresApproval')}</Label>
+          </div>
+
+          <div className="mt-auto flex flex-wrap justify-between gap-2 border-t border-eleva-neutral-200 pt-5">
+            <Button variant="outline" onClick={handleSaveSettings} loading={isSaving}>
+              {isSaving ? tCommon('saving') : t('saveSettings')}
             </Button>
 
-            {transfer.status === 'PENDING' && (
+            {transfer.status === 'PENDING' ? (
               <Dialog open={openDialog} onOpenChange={setOpenDialog}>
                 <DialogTrigger asChild>
-                  <Button variant="default" disabled={isApproving || transfer.status !== 'PENDING'}>
-                    Approve Transfer
-                  </Button>
+                  <Button disabled={isApproving}>{t('approve')}</Button>
                 </DialogTrigger>
                 <DialogContent>
                   <DialogHeader>
-                    <DialogTitle>Approve Transfer</DialogTitle>
-                    <DialogDescription>
-                      Are you sure you want to approve this transfer? It will be processed
-                      immediately by the next scheduled job run.
-                    </DialogDescription>
+                    <DialogTitle>{t('approveDialog.title')}</DialogTitle>
+                    <DialogDescription>{t('approveDialog.description')}</DialogDescription>
                   </DialogHeader>
-                  <div className="py-4">
-                    <p className="mb-2 font-medium">Transfer Details:</p>
+                  <div className="py-2">
+                    <p className="mb-2 text-sm font-medium">{t('approveDialog.details')}</p>
                     <ul className="space-y-1 text-sm">
                       <li>
-                        <span className="text-muted-foreground">Amount:</span>{' '}
-                        {formatCurrency(transfer.amount, transfer.currency)}
+                        <span className="text-eleva-neutral-900/60">{t('details.amount')}:</span>{' '}
+                        {money(transfer.amount)}
                       </li>
                       <li>
-                        <span className="text-muted-foreground">Expert ID:</span>{' '}
+                        <span className="text-eleva-neutral-900/60">{t('expert.expertId')}:</span>{' '}
                         {transfer.expertClerkUserId}
                       </li>
                       <li>
-                        <span className="text-muted-foreground">Session Time:</span>{' '}
-                        {formatDate(transfer.sessionStartTime)}
+                        <span className="text-eleva-neutral-900/60">
+                          {t('details.sessionTime')}:
+                        </span>{' '}
+                        {formatDateTime(transfer.sessionStartTime)}
                       </li>
                     </ul>
                   </div>
                   <DialogFooter>
-                    <Button variant="outline" onClick={() => setOpenDialog(false)}>
-                      Cancel
+                    <Button
+                      variant="outline"
+                      onClick={() => setOpenDialog(false)}
+                      disabled={isApproving}
+                    >
+                      {tCommon('cancel')}
                     </Button>
-                    <Button variant="default" onClick={handleApprove} disabled={isApproving}>
-                      {isApproving ? 'Approving...' : 'Approve Transfer'}
+                    <Button onClick={handleApprove} loading={isApproving}>
+                      {isApproving ? t('approving') : t('approve')}
                     </Button>
                   </DialogFooter>
                 </DialogContent>
               </Dialog>
-            )}
-          </CardFooter>
-        </Card>
+            ) : null}
+          </div>
+        </Panel>
       </div>
 
-      {/* Timeline or Additional Details */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center">
-            <Calendar className="mr-2 h-5 w-5" />
-            Timeline
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            <div className="flex">
-              <div className="mr-4 flex h-10 w-10 items-center justify-center rounded-full bg-blue-100">
-                <CreditCard className="h-5 w-5 text-blue-600" />
-              </div>
-              <div className="flex-1">
-                <p className="font-medium">Payment received</p>
-                <p className="text-sm text-muted-foreground">{formatDate(transfer.created)}</p>
-              </div>
-            </div>
+      {/* Timeline */}
+      <Panel className="space-y-5">
+        <PanelHeader title={t('timeline.title')} />
+        <ol className="space-y-4">
+          <TimelineItem
+            icon={CreditCard}
+            tone="info"
+            title={t('timeline.paymentReceived')}
+            time={formatDateTime(transfer.created)}
+          />
 
-            {transfer.adminUserId && (
-              <div className="flex">
-                <div className="mr-4 flex h-10 w-10 items-center justify-center rounded-full bg-purple-100">
-                  <User className="h-5 w-5 text-purple-600" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-medium">Admin updated transfer</p>
-                  <p className="text-sm text-muted-foreground">{formatDate(transfer.updated)}</p>
-                  {transfer.adminNotes && (
-                    <p className="mt-1 rounded-md bg-gray-50 p-2 text-sm">{transfer.adminNotes}</p>
-                  )}
-                </div>
-              </div>
-            )}
+          {transfer.adminUserId ? (
+            <TimelineItem
+              icon={User}
+              tone="neutral"
+              title={t('timeline.adminUpdated')}
+              time={formatDateTime(transfer.updated)}
+            >
+              {transfer.adminNotes ? (
+                <p className="mt-1 rounded-md bg-eleva-neutral-900/5 p-2 text-sm">
+                  {transfer.adminNotes}
+                </p>
+              ) : null}
+            </TimelineItem>
+          ) : null}
 
-            {transfer.status === 'COMPLETED' && transfer.transferId && (
-              <div className="flex">
-                <div className="mr-4 flex h-10 w-10 items-center justify-center rounded-full bg-green-100">
-                  <Banknote className="h-5 w-5 text-green-600" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-medium">Funds transferred to expert</p>
-                  <p className="text-sm text-muted-foreground">{formatDate(transfer.updated)}</p>
-                  <p className="mt-1 text-sm font-medium">
-                    Transfer ID: <span className="font-mono text-xs">{transfer.transferId}</span>
-                  </p>
-                </div>
-              </div>
-            )}
+          {transfer.status === 'COMPLETED' && transfer.transferId ? (
+            <TimelineItem
+              icon={Banknote}
+              tone="success"
+              title={t('timeline.fundsTransferred')}
+              time={formatDateTime(transfer.updated)}
+            >
+              <p className="mt-1 text-sm font-medium">
+                {t('details.transferId')}:{' '}
+                <span className="font-mono text-xs">{transfer.transferId}</span>
+              </p>
+            </TimelineItem>
+          ) : null}
 
-            {transfer.status === 'FAILED' && (
-              <div className="flex">
-                <div className="mr-4 flex h-10 w-10 items-center justify-center rounded-full bg-red-100">
-                  <AlertCircle className="h-5 w-5 text-red-600" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-medium">Transfer failed</p>
-                  <p className="text-sm text-muted-foreground">{formatDate(transfer.updated)}</p>
-                  <div className="mt-1 rounded-md bg-red-50 p-2">
-                    <p className="text-sm text-red-700">
-                      {transfer.stripeErrorCode && (
-                        <span className="block font-mono text-xs">
-                          Error code: {transfer.stripeErrorCode}
-                        </span>
-                      )}
-                      {transfer.stripeErrorMessage}
-                    </p>
-                  </div>
-                  <p className="mt-2 text-sm">Retry attempts: {transfer.retryCount}</p>
-                </div>
+          {transfer.status === 'FAILED' ? (
+            <TimelineItem
+              icon={AlertCircle}
+              tone="danger"
+              title={t('timeline.failed')}
+              time={formatDateTime(transfer.updated)}
+            >
+              <div className="mt-1 rounded-md bg-eleva-danger/5 p-2 text-sm text-eleva-danger">
+                {transfer.stripeErrorCode ? (
+                  <span className="block font-mono text-xs">
+                    {t('timeline.errorCode', { code: transfer.stripeErrorCode })}
+                  </span>
+                ) : null}
+                {transfer.stripeErrorMessage}
               </div>
-            )}
+              <p className="mt-2 text-sm">{t('retryAttempts', { count: retryCount })}</p>
+            </TimelineItem>
+          ) : null}
 
-            {transfer.status === 'PENDING' && (
-              <div className="flex">
-                <div className="mr-4 flex h-10 w-10 items-center justify-center rounded-full bg-yellow-100">
-                  <Clock className="h-5 w-5 text-yellow-600" />
-                </div>
-                <div className="flex-1">
-                  <p className="font-medium">Scheduled for transfer</p>
-                  <p className="text-sm text-muted-foreground">
-                    {formatDate(transfer.scheduledTransferTime)}
-                  </p>
-                  {transfer.requiresApproval && (
-                    <p className="mt-1 text-sm text-yellow-700">Requires manual approval</p>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+          {transfer.status === 'PENDING' ? (
+            <TimelineItem
+              icon={Clock}
+              tone="warning"
+              title={t('timeline.scheduled')}
+              time={formatDateTime(transfer.scheduledTransferTime)}
+            >
+              {transfer.requiresApproval ? (
+                <p className="mt-1 text-sm text-eleva-warning">{t('timeline.requiresApproval')}</p>
+              ) : null}
+            </TimelineItem>
+          ) : null}
+        </ol>
+      </Panel>
     </div>
   );
 }

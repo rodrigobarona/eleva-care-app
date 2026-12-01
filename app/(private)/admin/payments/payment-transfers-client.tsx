@@ -1,9 +1,9 @@
 'use client';
 
-import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -21,50 +21,23 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { formatCurrency } from '@/lib/utils';
-import { Calendar, ChevronLeft, ChevronRight, Eye, Filter, RefreshCw } from 'lucide-react';
+import type { PaymentTransferList } from '@/server/admin/payment-transfers';
+import { ChevronLeft, ChevronRight, Eye, Filter, RefreshCw } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useTransition } from 'react';
 
-type PaymentTransfer = {
-  id: number;
-  paymentIntentId: string;
-  checkoutSessionId: string;
-  eventId: string;
-  expertConnectAccountId: string;
-  expertClerkUserId: string;
-  amount: number;
-  platformFee: number;
-  currency: string;
-  sessionStartTime: string;
-  scheduledTransferTime: string;
-  status: string;
-  transferId: string | null;
-  stripeErrorCode: string | null;
-  stripeErrorMessage: string | null;
-  retryCount: number;
-  requiresApproval: boolean;
-  adminUserId: string | null;
-  adminNotes: string | null;
-  guestName: string | null;
-  guestEmail: string | null;
-  serviceName: string | null;
-  created: string;
-  updated: string;
-};
+import { TransferStatusBadge, useDateTimeFormatter } from './transfer-status';
 
-type PaymentTransfersResponse = {
-  data: PaymentTransfer[];
-  pagination: {
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-  };
-};
+const FILTER_STATUSES = ['PENDING', 'APPROVED', 'COMPLETED', 'FAILED'] as const;
 
-export function PaymentTransfersClient({ data }: { data: PaymentTransfersResponse }) {
+export function PaymentTransfersClient({ data }: { data: PaymentTransferList }) {
+  const t = useTranslations('app.admin.payments');
+  const { intlLocale, formatDateTime } = useDateTimeFormatter();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [isRefreshing, startRefresh] = useTransition();
 
   const currentPage = Number(searchParams.get('page') || '1');
   const limit = Number(searchParams.get('limit') || '10');
@@ -73,19 +46,16 @@ export function PaymentTransfersClient({ data }: { data: PaymentTransfersRespons
   const startDate = searchParams.get('startDate') || '';
   const endDate = searchParams.get('endDate') || '';
 
-  // Status counts
+  // Counts for the transfers on this page.
   const statusCounts = {
-    pending: data.data.filter((t) => t.status === 'PENDING').length,
-    approved: data.data.filter((t) => t.status === 'APPROVED').length,
-    completed: data.data.filter((t) => t.status === 'COMPLETED').length,
-    failed: data.data.filter((t) => t.status === 'FAILED').length,
+    pending: data.data.filter((transfer) => transfer.status === 'PENDING').length,
+    approved: data.data.filter((transfer) => transfer.status === 'APPROVED').length,
+    completed: data.data.filter((transfer) => transfer.status === 'COMPLETED').length,
+    failed: data.data.filter((transfer) => transfer.status === 'FAILED').length,
   };
 
-  // Helper to create URL with search params
   const createQueryString = (params: Record<string, string>) => {
     const newParams = new URLSearchParams(searchParams.toString());
-
-    // Update with new values
     for (const [key, value] of Object.entries(params)) {
       if (value) {
         newParams.set(key, value);
@@ -93,233 +63,180 @@ export function PaymentTransfersClient({ data }: { data: PaymentTransfersRespons
         newParams.delete(key);
       }
     }
-
     return newParams.toString();
   };
 
-  // Handle navigation
   const handlePageChange = (page: number) => {
     router.push(`?${createQueryString({ page: page.toString() })}`);
   };
 
-  // Handle filter changes
   const handleStatusChange = (status: string) => {
     const statusParam = status === 'all' ? '' : status;
     router.push(`?${createQueryString({ status: statusParam, page: '1' })}`);
   };
 
-  const handleExpertIdChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    // Debounce could be added here
-    router.push(`?${createQueryString({ expertId: value, page: '1' })}`);
+  const handleExpertIdChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    router.push(`?${createQueryString({ expertId: event.target.value, page: '1' })}`);
   };
 
   const handleDateChange = (field: 'startDate' | 'endDate', value: string) => {
     router.push(`?${createQueryString({ [field]: value, page: '1' })}`);
   };
 
-  const handleLimitChange = (limit: string) => {
-    router.push(`?${createQueryString({ limit, page: '1' })}`);
+  const handleLimitChange = (value: string) => {
+    router.push(`?${createQueryString({ limit: value, page: '1' })}`);
   };
 
   const handleClearFilters = () => {
     router.push('/admin/payments');
   };
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'PENDING':
-        return (
-          <Badge variant="outline" className="bg-yellow-50 text-yellow-700">
-            Pending
-          </Badge>
-        );
-      case 'APPROVED':
-        return (
-          <Badge variant="outline" className="bg-blue-50 text-blue-700">
-            Approved
-          </Badge>
-        );
-      case 'COMPLETED':
-        return (
-          <Badge variant="outline" className="bg-green-50 text-green-700">
-            Completed
-          </Badge>
-        );
-      case 'FAILED':
-        return (
-          <Badge variant="outline" className="bg-red-50 text-red-700">
-            Failed
-          </Badge>
-        );
-      default:
-        return <Badge variant="outline">{status}</Badge>;
-    }
-  };
-
-  // Format date for display
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleString();
-  };
+  const { total, totalPages } = data.pagination;
+  const from = Math.min((currentPage - 1) * limit + 1, total);
+  const to = Math.min(currentPage * limit, total);
 
   return (
     <div className="space-y-6">
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm font-medium text-muted-foreground">Pending</div>
-            <div className="text-2xl font-bold">{statusCounts.pending}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm font-medium text-muted-foreground">Approved</div>
-            <div className="text-2xl font-bold">{statusCounts.approved}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm font-medium text-muted-foreground">Completed</div>
-            <div className="text-2xl font-bold">{statusCounts.completed}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm font-medium text-muted-foreground">Failed</div>
-            <div className="text-2xl font-bold">{statusCounts.failed}</div>
-          </CardContent>
-        </Card>
+      {/* Summary */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {(['pending', 'approved', 'completed', 'failed'] as const).map((key) => (
+          <div key={key} className="rounded-lg border border-eleva-neutral-200 bg-white p-4">
+            <p className="text-sm font-medium text-eleva-neutral-900/60">{t(`summary.${key}`)}</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-eleva-neutral-900">
+              {statusCounts[key]}
+            </p>
+            <p className="mt-1 text-xs text-eleva-neutral-900/50">{t('summary.hint')}</p>
+          </div>
+        ))}
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col items-start gap-4 md:flex-row md:items-end">
-        <div className="w-full md:w-auto">
-          <label htmlFor="status-filter" className="mb-2 block text-sm font-medium">
-            Status
-          </label>
+      <div className="flex flex-col items-start gap-4 md:flex-row md:flex-wrap md:items-end">
+        <div className="w-full space-y-2 md:w-auto">
+          <Label htmlFor="status-filter">{t('filters.status')}</Label>
           <Select value={currentStatus} onValueChange={handleStatusChange}>
             <SelectTrigger id="status-filter" className="w-full md:w-[180px]">
-              <SelectValue placeholder="All statuses" />
+              <SelectValue placeholder={t('filters.allStatuses')} />
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="PENDING">Pending</SelectItem>
-                <SelectItem value="APPROVED">Approved</SelectItem>
-                <SelectItem value="COMPLETED">Completed</SelectItem>
-                <SelectItem value="FAILED">Failed</SelectItem>
+                <SelectItem value="all">{t('filters.allStatuses')}</SelectItem>
+                {FILTER_STATUSES.map((status) => (
+                  <SelectItem key={status} value={status}>
+                    {t(`status.${status}`)}
+                  </SelectItem>
+                ))}
               </SelectGroup>
             </SelectContent>
           </Select>
         </div>
 
-        <div className="w-full md:w-auto">
-          <label htmlFor="expert-id-filter" className="mb-2 block text-sm font-medium">
-            Expert ID
-          </label>
+        <div className="w-full space-y-2 md:w-auto">
+          <Label htmlFor="expert-id-filter">{t('filters.expertId')}</Label>
           <Input
             id="expert-id-filter"
-            placeholder="Filter by expert ID"
+            placeholder={t('filters.expertIdPlaceholder')}
             value={expertId}
             onChange={handleExpertIdChange}
             className="w-full md:w-[280px]"
           />
         </div>
 
-        <div className="w-full md:w-auto">
-          <label htmlFor="start-date-filter" className="mb-2 block text-sm font-medium">
-            Start Date
-          </label>
-          <div className="relative">
-            <Input
-              id="start-date-filter"
-              type="date"
-              value={startDate}
-              onChange={(e) => handleDateChange('startDate', e.target.value)}
-              className="w-full md:w-[180px]"
-            />
-            <Calendar className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
-          </div>
+        <div className="w-full space-y-2 md:w-auto">
+          <Label htmlFor="start-date-filter">{t('filters.startDate')}</Label>
+          <Input
+            id="start-date-filter"
+            type="date"
+            value={startDate}
+            onChange={(event) => handleDateChange('startDate', event.target.value)}
+            className="w-full md:w-[180px]"
+          />
         </div>
 
-        <div className="w-full md:w-auto">
-          <label htmlFor="end-date-filter" className="mb-2 block text-sm font-medium">
-            End Date
-          </label>
-          <div className="relative">
-            <Input
-              id="end-date-filter"
-              type="date"
-              value={endDate}
-              onChange={(e) => handleDateChange('endDate', e.target.value)}
-              className="w-full md:w-[180px]"
-            />
-            <Calendar className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
-          </div>
+        <div className="w-full space-y-2 md:w-auto">
+          <Label htmlFor="end-date-filter">{t('filters.endDate')}</Label>
+          <Input
+            id="end-date-filter"
+            type="date"
+            value={endDate}
+            onChange={(event) => handleDateChange('endDate', event.target.value)}
+            className="w-full md:w-[180px]"
+          />
         </div>
 
-        <div className="ml-auto flex gap-2">
-          <Button variant="outline" onClick={handleClearFilters} className="h-10">
-            <Filter className="mr-2 h-4 w-4" />
-            Clear Filters
+        <div className="flex gap-2 md:ml-auto">
+          <Button variant="outline" onClick={handleClearFilters}>
+            <Filter aria-hidden />
+            {t('filters.clear')}
           </Button>
-          <Button variant="default" onClick={() => router.refresh()} className="h-10">
-            <RefreshCw className="mr-2 h-4 w-4" />
-            Refresh
+          <Button
+            variant="outline"
+            onClick={() => startRefresh(() => router.refresh())}
+            loading={isRefreshing}
+          >
+            {!isRefreshing ? <RefreshCw aria-hidden /> : null}
+            {t('filters.refresh')}
           </Button>
         </div>
       </div>
 
       {/* Table */}
-      <div className="rounded-md border">
+      <div className="overflow-hidden rounded-lg border border-eleva-neutral-200 bg-white">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>ID</TableHead>
-              <TableHead>Customer</TableHead>
-              <TableHead>Expert</TableHead>
-              <TableHead>Amount</TableHead>
-              <TableHead>Session Date</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Actions</TableHead>
+              <TableHead>{t('columns.id')}</TableHead>
+              <TableHead>{t('columns.customer')}</TableHead>
+              <TableHead>{t('columns.expert')}</TableHead>
+              <TableHead>{t('columns.amount')}</TableHead>
+              <TableHead>{t('columns.sessionDate')}</TableHead>
+              <TableHead>{t('columns.status')}</TableHead>
+              <TableHead>
+                <span className="sr-only">{t('columns.actions')}</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {data.data.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
-                  No payment transfers found
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={7} className="p-0">
+                  <EmptyState variant="inline" title={t('empty')} />
                 </TableCell>
               </TableRow>
             ) : (
               data.data.map((transfer) => (
                 <TableRow key={transfer.id}>
-                  <TableCell className="font-medium">{transfer.id}</TableCell>
+                  <TableCell className="font-medium tabular-nums">{transfer.id}</TableCell>
                   <TableCell>
                     <div className="max-w-[160px]">
-                      <p className="truncate font-medium">{transfer.guestName || 'N/A'}</p>
-                      {transfer.serviceName && (
-                        <p className="truncate text-xs text-muted-foreground">
+                      <p className="truncate font-medium">
+                        {transfer.guestName || t('notAvailable')}
+                      </p>
+                      {transfer.serviceName ? (
+                        <p className="truncate text-xs text-eleva-neutral-900/60">
                           {transfer.serviceName}
                         </p>
-                      )}
+                      ) : null}
                     </div>
                   </TableCell>
                   <TableCell className="font-mono text-xs">{transfer.expertClerkUserId}</TableCell>
-                  <TableCell>{formatCurrency(transfer.amount, transfer.currency)}</TableCell>
-                  <TableCell>{formatDate(transfer.sessionStartTime)}</TableCell>
-                  <TableCell>{getStatusBadge(transfer.status)}</TableCell>
+                  <TableCell className="tabular-nums">
+                    {formatCurrency(transfer.amount, transfer.currency, intlLocale)}
+                  </TableCell>
+                  <TableCell>{formatDateTime(transfer.sessionStartTime)}</TableCell>
                   <TableCell>
-                    <div className="flex items-center gap-2">
-                      <Link href={`/admin/payments/${transfer.id}`}>
-                        <Button size="sm" variant="ghost">
-                          <Eye className="mr-1 h-4 w-4" />
-                          View
-                        </Button>
+                    <TransferStatusBadge status={transfer.status} />
+                  </TableCell>
+                  <TableCell>
+                    <Button size="sm" variant="ghost" asChild>
+                      <Link
+                        href={`/admin/payments/${transfer.id}`}
+                        aria-label={t('viewLabel', { id: transfer.id })}
+                      >
+                        <Eye aria-hidden />
+                        {t('view')}
                       </Link>
-                    </div>
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))
@@ -329,48 +246,47 @@ export function PaymentTransfersClient({ data }: { data: PaymentTransfersRespons
       </div>
 
       {/* Pagination */}
-      <div className="flex items-center justify-between">
-        <div className="text-sm text-muted-foreground">
-          Showing {Math.min((currentPage - 1) * limit + 1, data.pagination.total)} to{' '}
-          {Math.min(currentPage * limit, data.pagination.total)} of {data.pagination.total}{' '}
-          transfers
-        </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-eleva-neutral-900/60">{t('showing', { from, to, total })}</p>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center gap-2">
           <Select value={limit.toString()} onValueChange={handleLimitChange}>
-            <SelectTrigger className="w-[70px]">
+            <SelectTrigger className="w-[70px]" aria-label={t('perPage')}>
               <SelectValue placeholder="10" />
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
-                <SelectItem value="5">5</SelectItem>
-                <SelectItem value="10">10</SelectItem>
-                <SelectItem value="20">20</SelectItem>
-                <SelectItem value="50">50</SelectItem>
+                {['5', '10', '20', '50'].map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {value}
+                  </SelectItem>
+                ))}
               </SelectGroup>
             </SelectContent>
           </Select>
 
           <Button
             variant="outline"
-            size="sm"
+            size="icon"
             onClick={() => handlePageChange(currentPage - 1)}
             disabled={currentPage <= 1}
+            aria-label={t('previousPage')}
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft aria-hidden />
           </Button>
 
-          <div className="text-sm font-medium">
-            Page {currentPage} of {data.pagination.totalPages}
-          </div>
+          <p className="text-sm font-medium text-eleva-neutral-900">
+            {t('pageOf', { page: currentPage, total: totalPages })}
+          </p>
 
           <Button
             variant="outline"
-            size="sm"
+            size="icon"
             onClick={() => handlePageChange(currentPage + 1)}
-            disabled={currentPage >= data.pagination.totalPages}
+            disabled={currentPage >= totalPages}
+            aria-label={t('nextPage')}
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight aria-hidden />
           </Button>
         </div>
       </div>

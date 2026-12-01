@@ -30,9 +30,9 @@ import {
   Lock,
   LogOut,
   Shield,
-  Tag,
   Users,
 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 
 function NavUserSkeleton() {
@@ -40,7 +40,7 @@ function NavUserSkeleton() {
     <SidebarMenu>
       <SidebarMenuItem>
         <div className="flex w-full items-center gap-3 rounded-lg px-3 py-2">
-          <Skeleton className="h-8 w-8 shrink-0 rounded-lg" />
+          <Skeleton className="size-8 shrink-0 rounded-lg" />
           <div className="grid flex-1 gap-1">
             <Skeleton className="h-4 w-24" />
             <Skeleton className="h-3 w-32" />
@@ -53,6 +53,7 @@ function NavUserSkeleton() {
 }
 
 export function NavUser({ initialUser }: { initialUser?: SidebarUser }) {
+  const t = useTranslations('app.nav');
   const { user: clerkUser, isLoaded } = useUser();
   const { signOut } = useClerk();
   const { isMobile } = useSidebar();
@@ -70,7 +71,8 @@ export function NavUser({ initialUser }: { initialUser?: SidebarUser }) {
           email: clerkUser.primaryEmailAddress?.emailAddress ?? null,
         }
       : null;
-  if (!user) return null;
+  // Keep the footer's space while Clerk's script loads (no server copy).
+  if (!user) return <NavUserSkeleton />;
 
   return (
     <SidebarMenu>
@@ -81,7 +83,7 @@ export function NavUser({ initialUser }: { initialUser?: SidebarUser }) {
               size="lg"
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
-              <Avatar className="h-8 w-8 shrink-0 rounded-lg">
+              <Avatar className="size-8 shrink-0 rounded-lg">
                 <AvatarImage src={user.imageUrl} alt={user.fullName || ''} />
                 <AvatarFallback className="rounded-lg">
                   {user.firstName?.[0]}
@@ -92,7 +94,7 @@ export function NavUser({ initialUser }: { initialUser?: SidebarUser }) {
                 <span className="truncate font-semibold">{user.fullName}</span>
                 <span className="truncate text-xs">{user.email}</span>
               </div>
-              <ChevronsUpDown className="ml-auto size-4" />
+              <ChevronsUpDown className="ml-auto size-4" aria-hidden />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -106,7 +108,7 @@ export function NavUser({ initialUser }: { initialUser?: SidebarUser }) {
                 href="/account"
                 className="flex items-center gap-2 rounded-md px-1 py-1.5 text-left text-sm transition-colors hover:bg-accent"
               >
-                <Avatar className="h-8 w-8 rounded-lg">
+                <Avatar className="size-8 rounded-lg">
                   <AvatarImage src={user.imageUrl} alt={user.fullName || ''} />
                   <AvatarFallback className="rounded-lg">
                     {user.firstName?.[0]}
@@ -123,54 +125,48 @@ export function NavUser({ initialUser }: { initialUser?: SidebarUser }) {
             <DropdownMenuGroup>
               <DropdownMenuItem asChild>
                 <Link href="/account">
-                  <Home className="mr-2 h-4 w-4" />
-                  <span>Account</span>
+                  <Home className="size-4" aria-hidden />
+                  <span>{t('items.personalInformation')}</span>
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <Link href="/account/billing">
-                  <CreditCard className="mr-2 h-4 w-4" />
-                  <span>Billing</span>
+                  <CreditCard className="size-4" aria-hidden />
+                  <span>{t('items.billing')}</span>
                 </Link>
               </DropdownMenuItem>
               <RequireRole roles={['community_expert', 'top_expert']}>
                 <DropdownMenuItem asChild>
                   <Link href="/dashboard/earnings">
-                    <BanknoteIcon className="mr-2 h-4 w-4" />
-                    <span>Earnings</span>
+                    <BanknoteIcon className="size-4" aria-hidden />
+                    <span>{t('items.earnings')}</span>
                   </Link>
                 </DropdownMenuItem>
               </RequireRole>
               <DropdownMenuItem asChild>
                 <Link href="/account/identity">
-                  <BadgeCheck className="mr-2 h-4 w-4" />
-                  <span>Identity</span>
+                  <BadgeCheck className="size-4" aria-hidden />
+                  <span>{t('items.identity')}</span>
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <Link href="/account/security">
-                  <Shield className="mr-2 h-4 w-4" />
-                  <span>Security</span>
+                  <Shield className="size-4" aria-hidden />
+                  <span>{t('items.security')}</span>
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <Link href="/account/notifications">
-                  <Bell className="mr-2 h-4 w-4" />
-                  <span>Notification settings</span>
+                  <Bell className="size-4" aria-hidden />
+                  <span>{t('items.notifications')}</span>
                 </Link>
               </DropdownMenuItem>
-              <RequireRole roles={['superadmin']}>
+              <RequireRole roles={['admin', 'superadmin']}>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
-                  <Link href="/admin">
-                    <Users className="mr-2 h-4 w-4" />
-                    <span>Admin Portal</span>
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/admin/tags">
-                    <Tag className="mr-2 h-4 w-4" />
-                    <span>Tags Management</span>
+                  <Link href="/admin/users">
+                    <Users className="size-4" aria-hidden />
+                    <span>{t('userMenu.administration')}</span>
                   </Link>
                 </DropdownMenuItem>
               </RequireRole>
@@ -178,14 +174,14 @@ export function NavUser({ initialUser }: { initialUser?: SidebarUser }) {
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
               <Link href="/account/security">
-                <Lock className="mr-2 h-4 w-4" />
-                <span>Privacy & Data</span>
+                <Lock className="size-4" aria-hidden />
+                <span>{t('userMenu.privacy')}</span>
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => signOut({ redirectUrl: '/' })}>
-              <LogOut className="mr-2 h-4 w-4" />
-              <span>Log out</span>
+              <LogOut className="size-4" aria-hidden />
+              <span>{t('userMenu.logOut')}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

@@ -1,1 +1,177 @@
-{}
+{
+  "title": "Administration",
+  "description": "Manage user roles, expert categories and payouts to experts.",
+  "tabs": {
+    "label": "Administration sections",
+    "users": "Users",
+    "categories": "Categories",
+    "payments": "Payments"
+  },
+  "users": {
+    "metaTitle": "Users | Administration",
+    "columns": {
+      "email": "Email",
+      "name": "Name",
+      "roles": "Roles"
+    },
+    "empty": "No users yet.",
+    "selectRoles": "Select roles",
+    "requiresSuperadmin": "Requires superadmin",
+    "apply": "Apply",
+    "applying": "Applying…",
+    "updated": "Roles updated to {roles}",
+    "updateError": "Couldn't update the roles. Try again.",
+    "showing": "Showing the first {count} of {total} users."
+  },
+  "categories": {
+    "metaTitle": "Categories | Administration",
+    "add": "Add category",
+    "addTitle": "New category",
+    "editTitle": "Edit category",
+    "editLabel": "Edit {name}",
+    "deleteLabel": "Delete {name}",
+    "toggleLabel": "Show or hide the subcategories of {name}",
+    "empty": {
+      "title": "No categories yet",
+      "description": "Add the first category experts can pick for their profile."
+    },
+    "fields": {
+      "name": "Name",
+      "description": "Description",
+      "image": "Image",
+      "parent": "Parent category",
+      "parentPlaceholder": "Select a parent category",
+      "parentNone": "None (main category)"
+    },
+    "uploadImage": "Upload image",
+    "uploading": "Uploading…",
+    "removeImage": "Remove image",
+    "imagePreview": "Image preview",
+    "imageTooLarge": "The image must be smaller than 4.5 MB.",
+    "imageTooLargeHint": "Choose a smaller image file.",
+    "uploadError": "Couldn't upload the image. Try again.",
+    "deleteImageError": "Couldn't delete the old image.",
+    "create": "Add category",
+    "update": "Save category",
+    "added": "Category added",
+    "addError": "Couldn't add the category. Try again.",
+    "updated": "Category updated",
+    "updateError": "Couldn't update the category. Try again.",
+    "deleted": "Category deleted",
+    "deleteError": "Couldn't delete the category. Try again."
+  },
+  "payments": {
+    "metaTitle": "Payments | Administration",
+    "summary": {
+      "pending": "Pending",
+      "approved": "Approved",
+      "completed": "Completed",
+      "failed": "Failed",
+      "hint": "On this page"
+    },
+    "filters": {
+      "status": "Status",
+      "allStatuses": "All statuses",
+      "expertId": "Expert ID",
+      "expertIdPlaceholder": "Filter by expert ID",
+      "startDate": "Start date",
+      "endDate": "End date",
+      "clear": "Clear filters",
+      "refresh": "Refresh"
+    },
+    "columns": {
+      "id": "ID",
+      "customer": "Customer",
+      "expert": "Expert",
+      "amount": "Amount",
+      "sessionDate": "Session date",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "notAvailable": "N/A",
+    "view": "View",
+    "viewLabel": "View transfer {id}",
+    "empty": "No payment transfers found.",
+    "showing": "Showing {from} to {to} of {total} transfers",
+    "perPage": "Transfers per page",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageOf": "Page {page} of {total}",
+    "loadError": "Couldn't load the payment transfers.",
+    "invalidStatus": "Unknown status filter. Clear the filters and try again.",
+    "status": {
+      "PENDING": "Pending",
+      "APPROVED": "Approved",
+      "READY": "Ready",
+      "COMPLETED": "Completed",
+      "FAILED": "Failed",
+      "REFUNDED": "Refunded",
+      "DISPUTED": "Disputed",
+      "PAID_OUT": "Paid out"
+    }
+  },
+  "transfer": {
+    "metaTitle": "Transfer {id} | Administration",
+    "back": "Back to payments",
+    "title": "Transfer #{id}",
+    "description": "Payment details, schedule and approval.",
+    "failedTitle": "Transfer failed",
+    "failedDescription": "This transfer failed with error: {error}",
+    "unknownError": "Unknown error",
+    "retryAttempts": "Retry attempts: {count}",
+    "approvalTitle": "Approval required",
+    "approvalDescription": "This transfer needs manual approval before it can be processed.",
+    "details": {
+      "title": "Transfer details",
+      "description": "Payment details and schedule",
+      "id": "ID",
+      "status": "Status",
+      "amount": "Amount",
+      "platformFee": "Platform fee",
+      "sessionTime": "Session time",
+      "scheduledTransfer": "Scheduled transfer",
+      "customer": "Customer",
+      "customerEmail": "Customer email",
+      "service": "Service",
+      "paymentIntentId": "Payment intent ID",
+      "transferId": "Transfer ID"
+    },
+    "expert": {
+      "title": "Expert and actions",
+      "description": "Manage transfer settings and approval",
+      "details": "Expert details",
+      "expertId": "Expert ID",
+      "connectAccount": "Connect account",
+      "eventId": "Event ID",
+      "notes": "Admin notes",
+      "notesPlaceholder": "Add notes about this transfer…",
+      "requiresApproval": "Requires approval"
+    },
+    "saveSettings": "Save settings",
+    "settingsSaved": "Transfer settings saved",
+    "settingsError": "Couldn't save the transfer settings. Try again.",
+    "approve": "Approve transfer",
+    "approving": "Approving…",
+    "approved": "Transfer approved",
+    "approveError": "Couldn't approve the transfer. Try again.",
+    "approveDialog": {
+      "title": "Approve this transfer?",
+      "description": "It will be processed by the next scheduled job run.",
+      "details": "Transfer details"
+    },
+    "timeline": {
+      "title": "Timeline",
+      "paymentReceived": "Payment received",
+      "adminUpdated": "Admin updated the transfer",
+      "fundsTransferred": "Funds transferred to the expert",
+      "failed": "Transfer failed",
+      "errorCode": "Error code: {code}",
+      "scheduled": "Scheduled for transfer",
+      "requiresApproval": "Requires manual approval"
+    },
+    "notFound": {
+      "title": "Transfer not found",
+      "description": "This transfer doesn't exist or has been deleted."
+    }
+  }
+}

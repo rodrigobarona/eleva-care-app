@@ -1,21 +1,22 @@
 import { CategoryList } from '@/components/features/categories/CategoryList';
+import { getPrivateLocale } from '@/lib/i18n/private-locale';
+import { listCategories } from '@/server/admin/categories';
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 
-export const metadata: Metadata = {
-  title: 'Categories Management',
-  description: 'Manage categories and subcategories for expert profiles',
-};
+import { requireAdmin } from '../require-admin';
 
-export default function CategoriesPage() {
-  return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Categories Management</h1>
-        <p className="text-sm text-muted-foreground">
-          Create, edit, and organize categories and subcategories for expert profiles.
-        </p>
-      </div>
-      <CategoryList />
-    </div>
-  );
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations({
+    locale: await getPrivateLocale(),
+    namespace: 'app.admin.categories',
+  });
+  return { title: t('metaTitle') };
+}
+
+export default async function CategoriesPage() {
+  await requireAdmin();
+  const categories = await listCategories();
+
+  return <CategoryList initialCategories={categories} />;
 }

@@ -1,7 +1,7 @@
 'use client';
 
+import { EmptyState, Panel } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -20,9 +20,19 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import { ChevronDown, ChevronUp, Edit, ImageIcon, Plus, Trash2, X } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  FolderTree,
+  ImageIcon,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import Image from 'next/image';
-import { useEffect, useState } from 'react';
+import { useId, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
 type Category = {
@@ -31,207 +41,265 @@ type Category = {
   description: string | null;
   image: string | null;
   parentId: string | null;
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt: Date | string;
+  updatedAt: Date | string;
 };
 
-type ImageUploadResponse = {
-  url: string;
-  success: boolean;
-};
+type AdminCategoriesTranslator = ReturnType<typeof useTranslations<'app.admin.categories'>>;
 
-export function CategoryList() {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
+const MAX_IMAGE_BYTES = 4.5 * 1024 * 1024;
+
+/** Uploads a category image to blob storage; returns its URL or null. */
+async function uploadCategoryImage(file: File, t: AdminCategoriesTranslator) {
+  if (file.size > MAX_IMAGE_BYTES) {
+    toast.error(t('imageTooLarge'), { description: t('imageTooLargeHint') });
+    return null;
+  }
+
+  try {
+    const filename = `${Date.now()}-${file.name}`;
+    const response = await fetch(
+      `/api/upload?filename=${encodeURIComponent(filename)}&folder=categories`,
+      { method: 'POST', body: file },
+    );
+    if (!response.ok) throw new Error('Failed to upload image');
+
+    const data = await response.json();
+    if (!data.success) throw new Error(data.error || 'Failed to upload image');
+    return data.url as string;
+  } catch (error) {
+    console.error('Error uploading image:', error);
+    toast.error(t('uploadError'));
+    return null;
+  }
+}
+
+async function deleteCategoryImage(imageUrl: string, t: AdminCategoriesTranslator) {
+  try {
+    const response = await fetch(`/api/upload?url=${encodeURIComponent(imageUrl)}`, {
+      method: 'DELETE',
+    });
+    if (!response.ok) throw new Error('Failed to delete image');
+  } catch (error) {
+    console.error('Error deleting image:', error);
+    toast.error(t('deleteImageError'));
+  }
+}
+
+function isBlobImage(url: string | null | undefined): url is string {
+  return Boolean(url?.includes('public.blob.vercel-storage.com'));
+}
+
+async function errorMessage(response: Response) {
+  const text = await response.text();
+  try {
+    const json = JSON.parse(text);
+    return typeof json.error === 'string' ? json.error : text;
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * The add / edit form. The image is uploaded as soon as it's picked; the
+ * form sends its URL in a hidden `image` field.
+ */
+function CategoryForm({
+  category,
+  mainCategories,
+  onSubmit,
+}: {
+  category?: Category;
+  /** Parent choices; only when adding a category. */
+  mainCategories?: Category[];
+  /** Resolves true when saved (the dialog then closes). */
+  onSubmit: (formData: FormData) => Promise<boolean>;
+}) {
+  const t = useTranslations('app.admin.categories');
+  const id = useId();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [imageUrl, setImageUrl] = useState(category?.image ?? '');
+  const [imagePreview, setImagePreview] = useState<string | null>(category?.image ?? null);
   const [isUploading, setIsUploading] = useState(false);
-
-  // Load categories on mount
-  useEffect(() => {
-    async function loadCategories() {
-      try {
-        const response = await fetch('/api/admin/categories');
-        if (!response.ok) throw new Error('Failed to load categories');
-        const { success, data, error } = await response.json();
-
-        if (!success) {
-          throw new Error(error || 'Failed to load categories');
-        }
-
-        // Ensure we have an array of categories
-        const categoriesArray = Array.isArray(data) ? data : [];
-        setCategories(categoriesArray);
-      } catch (error) {
-        console.error('Error loading categories:', error);
-        toast.error('Failed to load categories');
-        // Set empty array on error to prevent filter issues
-        setCategories([]);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    loadCategories();
-  }, []);
-
-  const mainCategories = categories.filter((cat) => !cat.parentId);
-  const getSubcategories = (parentId: string) =>
-    categories.filter((cat) => cat.parentId === parentId);
-
-  const handleImageUpload = async (file: File): Promise<ImageUploadResponse> => {
-    try {
-      if (file.size > 4.5 * 1024 * 1024) {
-        toast.error('Image must be less than 4.5MB', {
-          description: 'Please choose a smaller image file.',
-        });
-        return { url: '', success: false };
-      }
-
-      const filename = `${Date.now()}-${file.name}`;
-      const response = await fetch(
-        `/api/upload?filename=${encodeURIComponent(filename)}&folder=categories`,
-        {
-          method: 'POST',
-          body: file,
-        },
-      );
-
-      if (!response.ok) {
-        throw new Error('Failed to upload image');
-      }
-
-      const data = await response.json();
-      if (!data.success) {
-        throw new Error(data.error || 'Failed to upload image');
-      }
-
-      return { url: data.url, success: true };
-    } catch (error) {
-      console.error('Error uploading image:', error);
-      return { url: '', success: false };
-    }
-  };
-
-  const handleDeleteImage = async (imageUrl: string) => {
-    try {
-      const response = await fetch(`/api/upload?url=${encodeURIComponent(imageUrl)}`, {
-        method: 'DELETE',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to delete image');
-      }
-    } catch (error) {
-      console.error('Error deleting image:', error);
-      toast.error('Failed to delete old image');
-    }
-  };
+  const [isSaving, startSaving] = useTransition();
 
   const handleImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    // Preview
     const reader = new FileReader();
-    reader.onloadend = () => {
-      setImagePreview(reader.result as string);
-    };
+    reader.onloadend = () => setImagePreview(reader.result as string);
     reader.readAsDataURL(file);
 
-    // Upload
     setIsUploading(true);
-    const { url, success } = await handleImageUpload(file);
+    const url = await uploadCategoryImage(file, t);
     setIsUploading(false);
 
-    if (success && url) {
-      const imageInput = document.querySelector(`input[name="image"]`) as HTMLInputElement;
-      if (imageInput) {
-        imageInput.value = url;
-      }
+    if (url) {
+      setImageUrl(url);
     } else {
-      toast.error('Failed to upload image');
-      setImagePreview(null);
-      const imageInput = document.querySelector(`input[name="image"]`) as HTMLInputElement;
-      if (imageInput) {
-        imageInput.value = '';
-      }
+      setImagePreview(category?.image ?? null);
+      setImageUrl(category?.image ?? '');
     }
+    event.target.value = '';
   };
+
+  const handleRemoveImage = () => {
+    setImagePreview(null);
+    setImageUrl('');
+  };
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        const formData = new FormData(event.currentTarget);
+        startSaving(async () => {
+          await onSubmit(formData);
+        });
+      }}
+      className="space-y-4"
+    >
+      <div className="space-y-2">
+        <Label htmlFor={`${id}-name`}>{t('fields.name')}</Label>
+        <Input id={`${id}-name`} name="name" defaultValue={category?.name} required />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`${id}-description`}>{t('fields.description')}</Label>
+        <Textarea
+          id={`${id}-description`}
+          name="description"
+          defaultValue={category?.description ?? ''}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`${id}-upload`}>{t('fields.image')}</Label>
+        <input
+          ref={fileInputRef}
+          id={`${id}-upload`}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={handleImageChange}
+        />
+        <input type="hidden" name="image" value={imageUrl} />
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => fileInputRef.current?.click()}
+            loading={isUploading}
+          >
+            {!isUploading ? <ImageIcon aria-hidden /> : null}
+            {isUploading ? t('uploading') : t('uploadImage')}
+          </Button>
+          {imagePreview ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={handleRemoveImage}
+              aria-label={t('removeImage')}
+            >
+              <X aria-hidden />
+            </Button>
+          ) : null}
+        </div>
+        {imagePreview ? (
+          <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-eleva-neutral-200">
+            <Image src={imagePreview} alt={t('imagePreview')} fill className="object-cover" />
+          </div>
+        ) : null}
+      </div>
+      {mainCategories ? (
+        <div className="space-y-2">
+          <Label htmlFor={`${id}-parent`}>{t('fields.parent')}</Label>
+          <Select name="parentId">
+            <SelectTrigger id={`${id}-parent`}>
+              <SelectValue placeholder={t('fields.parentPlaceholder')} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="null">{t('fields.parentNone')}</SelectItem>
+              {mainCategories.map((cat) => (
+                <SelectItem key={cat.id} value={cat.id}>
+                  {cat.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+      <div className="flex justify-end">
+        <Button type="submit" loading={isSaving} disabled={isUploading}>
+          {category ? t('update') : t('create')}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function CategoryList({ initialCategories }: { initialCategories: Category[] }) {
+  const t = useTranslations('app.admin.categories');
+  const [categories, setCategories] = useState<Category[]>(initialCategories);
+  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+
+  const mainCategories = categories.filter((cat) => !cat.parentId);
+  const getSubcategories = (parentId: string) =>
+    categories.filter((cat) => cat.parentId === parentId);
 
   const handleAddCategory = async (formData: FormData) => {
     try {
-      // Get the image URL from the hidden input
-      const imageUrl = formData.get('image') as string;
+      // Only send the image when one was uploaded.
+      if (!formData.get('image')) formData.delete('image');
 
-      // Only include image in formData if we have a URL
-      if (!imageUrl) {
-        formData.delete('image');
-      }
+      const response = await fetch('/api/admin/categories', { method: 'POST', body: formData });
+      if (!response.ok) throw new Error(await errorMessage(response));
 
-      const response = await fetch('/api/admin/categories', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const error = await response.text();
-        throw new Error(error || 'Failed to add category');
-      }
-
-      const newCategory = await response.json();
-      setCategories([...categories, newCategory]);
+      const newCategory: Category = await response.json();
+      setCategories((current) => [...current, newCategory]);
       setIsAddDialogOpen(false);
-      setImagePreview(null);
-      toast.success('Category added successfully');
+      toast.success(t('added'));
+      return true;
     } catch (error) {
       console.error('Error adding category:', error);
-      toast.error(error instanceof Error ? error.message : 'Failed to add category');
+      toast.error(t('addError'), {
+        description: error instanceof Error && error.message ? error.message : undefined,
+      });
+      return false;
     }
   };
 
   const handleEditCategory = async (id: string, formData: FormData) => {
     try {
       const oldCategory = categories.find((cat) => cat.id === id);
-
-      // Get the image URL from the hidden input
       const imageUrl = formData.get('image') as string;
-
-      // Only include image in formData if we have a URL or if we're removing the image
-      if (!imageUrl) {
-        formData.delete('image');
-      }
+      // No image: the route clears it.
+      if (!imageUrl) formData.delete('image');
 
       const response = await fetch(`/api/admin/categories/${id}`, {
         method: 'PATCH',
-        headers: {
-          Accept: 'application/json',
-          // Do not set Content-Type here, it will be automatically set with the correct boundary for FormData
-        },
+        // No Content-Type: the browser sets it with the FormData boundary.
+        headers: { Accept: 'application/json' },
         body: formData,
       });
+      if (!response.ok) throw new Error(await errorMessage(response));
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(errorText || 'Failed to update category');
+      const updatedCategory: Category = await response.json();
+      setCategories((current) => current.map((cat) => (cat.id === id ? updatedCategory : cat)));
+
+      // The old image is replaced or removed: delete it from storage.
+      if (isBlobImage(oldCategory?.image) && oldCategory.image !== imageUrl) {
+        await deleteCategoryImage(oldCategory.image, t);
       }
 
-      const updatedCategory = await response.json();
-      setCategories(categories.map((cat) => (cat.id === id ? updatedCategory : cat)));
-
-      // Delete old image if it exists and has changed
-      if (
-        oldCategory?.image &&
-        oldCategory.image !== imageUrl &&
-        oldCategory.image.includes('public.blob.vercel-storage.com')
-      ) {
-        await handleDeleteImage(oldCategory.image);
-      }
-
-      toast.success('Category updated successfully');
+      toast.success(t('updated'));
+      return true;
     } catch (error) {
       console.error('Error updating category:', error);
-      toast.error(error instanceof Error ? error.message : 'Failed to update category');
+      toast.error(t('updateError'), {
+        description: error instanceof Error && error.message ? error.message : undefined,
+      });
+      return false;
     }
   };
 
@@ -241,392 +309,171 @@ export function CategoryList() {
 
       const response = await fetch(`/api/admin/categories/${id}`, {
         method: 'DELETE',
-        headers: {
-          Accept: 'application/json',
-        },
+        headers: { Accept: 'application/json' },
       });
+      if (!response.ok) throw new Error(await errorMessage(response));
 
-      if (!response.ok) {
-        const error = await response.text();
-        throw new Error(error || 'Failed to delete category');
+      setCategories((current) => current.filter((cat) => cat.id !== id));
+
+      if (isBlobImage(category?.image)) {
+        await deleteCategoryImage(category.image, t);
       }
 
-      setCategories(categories.filter((cat) => cat.id !== id));
-
-      // Delete image if it exists
-      if (category?.image?.includes('public.blob.vercel-storage.com')) {
-        await handleDeleteImage(category.image);
-      }
-
-      toast.success('Category deleted successfully');
+      toast.success(t('deleted'));
     } catch (error) {
       console.error('Error deleting category:', error);
-      toast.error(error instanceof Error ? error.message : 'Failed to delete category');
+      toast.error(t('deleteError'), {
+        description: error instanceof Error && error.message ? error.message : undefined,
+      });
     }
   };
 
-  if (isLoading) {
+  const addButton = (
+    <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+      <DialogTrigger asChild>
+        <Button>
+          <Plus aria-hidden />
+          {t('add')}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('addTitle')}</DialogTitle>
+        </DialogHeader>
+        {/* Remounted on each open so the form starts empty. */}
+        {isAddDialogOpen ? (
+          <CategoryForm mainCategories={mainCategories} onSubmit={handleAddCategory} />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+
+  if (mainCategories.length === 0) {
     return (
-      <div className="space-y-4">
-        <div className="flex justify-end">
-          <Button disabled>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Category
-          </Button>
-        </div>
-        {[1, 2, 3].map((i) => (
-          <Card key={i} className="animate-pulse">
-            <CardHeader className="h-20" />
-          </Card>
-        ))}
-      </div>
+      <EmptyState
+        icon={FolderTree}
+        title={t('empty.title')}
+        description={t('empty.description')}
+        action={addButton}
+      />
     );
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-          <DialogTrigger asChild>
-            <Button>
-              <Plus className="mr-2 h-4 w-4" />
-              Add Category
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Add New Category</DialogTitle>
-            </DialogHeader>
-            <form action={handleAddCategory} className="space-y-4">
-              <div>
-                <Label htmlFor="name">Name</Label>
-                <Input id="name" name="name" required />
-              </div>
-              <div>
-                <Label htmlFor="description">Description</Label>
-                <Textarea id="description" name="description" />
-              </div>
-              <div>
-                <Label htmlFor="image">Image</Label>
-                <div className="space-y-2">
-                  <Input
-                    id="imageUpload"
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handleImageChange}
-                  />
-                  <Input id="image" name="image" type="url" className="hidden" />
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => document.getElementById('imageUpload')?.click()}
-                      disabled={isUploading}
-                    >
-                      <ImageIcon className="mr-2 h-4 w-4" />
-                      {isUploading ? 'Uploading...' : 'Upload Image'}
-                    </Button>
-                    {imagePreview && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 w-7 p-0"
-                        onClick={() => {
-                          setImagePreview(null);
-                          const imageInput = document.querySelector(
-                            'input[name="image"]',
-                          ) as HTMLInputElement;
-                          if (imageInput) {
-                            imageInput.value = '';
-                          }
-                        }}
-                      >
-                        <X className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </div>
-                  {imagePreview && (
-                    <div className="relative aspect-video w-full overflow-hidden rounded-lg border">
-                      <Image src={imagePreview} alt="Preview" fill className="object-cover" />
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div>
-                <Label htmlFor="parentId">Parent Category</Label>
-                <Select name="parentId">
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select a parent category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="null">None (Main Category)</SelectItem>
-                    {mainCategories.map((cat) => (
-                      <SelectItem key={cat.id} value={cat.id}>
-                        {cat.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <Button type="submit">Add Category</Button>
-            </form>
-          </DialogContent>
-        </Dialog>
-      </div>
-
-      {mainCategories.length === 0 ? (
-        <Card>
-          <CardHeader className="text-center">
-            <CardTitle>No Categories</CardTitle>
-            <CardDescription>Start by adding your first category</CardDescription>
-          </CardHeader>
-        </Card>
-      ) : (
-        mainCategories.map((category) => (
-          <CategoryCard
+      <div className="flex justify-end">{addButton}</div>
+      <Panel variant="list">
+        {mainCategories.map((category) => (
+          <CategoryRow
             key={category.id}
             category={category}
             subcategories={getSubcategories(category.id)}
             onEdit={handleEditCategory}
             onDelete={handleDeleteCategory}
           />
-        ))
-      )}
+        ))}
+      </Panel>
     </div>
   );
 }
 
-function CategoryCard({
+function CategoryRow({
   category,
   subcategories,
   onEdit,
   onDelete,
+  nested = false,
 }: {
   category: Category;
   subcategories: Category[];
-  onEdit: (id: string, formData: FormData) => Promise<void>;
+  onEdit: (id: string, formData: FormData) => Promise<boolean>;
   onDelete: (id: string) => Promise<void>;
+  nested?: boolean;
 }) {
+  const t = useTranslations('app.admin.categories');
   const [isExpanded, setIsExpanded] = useState(true);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
-  const [imagePreview, setImagePreview] = useState<string | null>(category.image);
-  const [isUploading, setIsUploading] = useState(false);
+  const [isDeleting, startDeleting] = useTransition();
 
-  const handleImageUpload = async (file: File): Promise<ImageUploadResponse> => {
-    try {
-      if (file.size > 4.5 * 1024 * 1024) {
-        toast.error('Image must be less than 4.5MB', {
-          description: 'Please choose a smaller image file.',
-        });
-        return { url: '', success: false };
-      }
-
-      const filename = `${Date.now()}-${file.name}`;
-      const response = await fetch(
-        `/api/upload?filename=${encodeURIComponent(filename)}&folder=categories`,
-        {
-          method: 'POST',
-          body: file,
-        },
-      );
-
-      if (!response.ok) {
-        throw new Error('Failed to upload image');
-      }
-
-      const data = await response.json();
-      if (!data.success) {
-        throw new Error(data.error || 'Failed to upload image');
-      }
-
-      return { url: data.url, success: true };
-    } catch (error) {
-      console.error('Error uploading image:', error);
-      return { url: '', success: false };
-    }
-  };
-
-  const handleImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    // Preview
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setImagePreview(reader.result as string);
-    };
-    reader.readAsDataURL(file);
-
-    // Upload
-    setIsUploading(true);
-    const { url, success } = await handleImageUpload(file);
-    setIsUploading(false);
-
-    if (success && url) {
-      const imageInput = document.querySelector(`input[name="image"]`) as HTMLInputElement;
-      if (imageInput) {
-        imageInput.value = url;
-      }
-    } else {
-      toast.error('Failed to upload image');
-      setImagePreview(category.image);
-      const imageInput = document.querySelector(`input[name="image"]`) as HTMLInputElement;
-      if (imageInput) {
-        imageInput.value = category.image || '';
-      }
-    }
+  const handleEdit = async (formData: FormData) => {
+    const saved = await onEdit(category.id, formData);
+    if (saved) setIsEditDialogOpen(false);
+    return saved;
   };
 
   return (
-    <Card className="border-0 shadow-none">
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 p-2">
-        <div className="flex items-center gap-1">
-          {subcategories.length > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 w-6 p-0"
-              onClick={() => setIsExpanded(!isExpanded)}
-            >
-              {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-            </Button>
-          )}
-          <div className="flex items-center gap-2">
-            {category.image && (
-              <div className="relative h-8 w-8 overflow-hidden rounded-full">
-                <Image src={category.image} alt={category.name} fill className="object-cover" />
-              </div>
-            )}
-            <div>
-              <CardTitle className="text-base">{category.name}</CardTitle>
-              {category.description && (
-                <CardDescription className="text-xs">{category.description}</CardDescription>
-              )}
-            </div>
+    <div>
+      <div className={cn('flex items-center gap-3 px-4 py-3', nested && 'py-2')}>
+        {subcategories.length > 0 ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            onClick={() => setIsExpanded(!isExpanded)}
+            aria-expanded={isExpanded}
+            aria-label={t('toggleLabel', { name: category.name })}
+          >
+            {isExpanded ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+          </Button>
+        ) : (
+          !nested && <span className="size-7 shrink-0" aria-hidden />
+        )}
+        {category.image ? (
+          <div className="relative size-8 shrink-0 overflow-hidden rounded-full">
+            <Image src={category.image} alt="" fill className="object-cover" />
           </div>
+        ) : null}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium text-eleva-neutral-900">{category.name}</p>
+          {category.description ? (
+            <p className="truncate text-xs text-eleva-neutral-900/60">{category.description}</p>
+          ) : null}
         </div>
-        <div className="flex gap-1">
+        <div className="flex shrink-0 gap-1">
           <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
             <DialogTrigger asChild>
-              <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
-                <Edit className="h-3 w-3" />
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8"
+                aria-label={t('editLabel', { name: category.name })}
+              >
+                <Pencil aria-hidden />
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Edit Category</DialogTitle>
+                <DialogTitle>{t('editTitle')}</DialogTitle>
               </DialogHeader>
-              <form
-                action={(formData) => {
-                  onEdit(category.id, formData);
-                  setIsEditDialogOpen(false);
-                }}
-                className="space-y-4"
-              >
-                <div>
-                  <Label htmlFor={`name-${category.id}`}>Name</Label>
-                  <Input
-                    id={`name-${category.id}`}
-                    name="name"
-                    defaultValue={category.name}
-                    required
-                  />
-                </div>
-                <div>
-                  <Label htmlFor={`description-${category.id}`}>Description</Label>
-                  <Textarea
-                    id={`description-${category.id}`}
-                    name="description"
-                    defaultValue={category.description || ''}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor={`image-${category.id}`}>Image</Label>
-                  <div className="space-y-2">
-                    <Input
-                      id={`imageUpload-${category.id}`}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={handleImageChange}
-                    />
-                    <Input
-                      id={`image-${category.id}`}
-                      name="image"
-                      type="url"
-                      className="hidden"
-                      defaultValue={category.image || ''}
-                    />
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() =>
-                          document.getElementById(`imageUpload-${category.id}`)?.click()
-                        }
-                        disabled={isUploading}
-                      >
-                        <ImageIcon className="mr-2 h-4 w-4" />
-                        {isUploading ? 'Uploading...' : 'Upload Image'}
-                      </Button>
-                      {imagePreview && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 w-7 p-0"
-                          onClick={() => {
-                            setImagePreview(null);
-                            const imageInput = document.querySelector(
-                              `input[name="image"]`,
-                            ) as HTMLInputElement;
-                            if (imageInput) {
-                              imageInput.value = '';
-                            }
-                          }}
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </div>
-                    {imagePreview && (
-                      <div className="relative aspect-video w-full overflow-hidden rounded-lg border">
-                        <Image src={imagePreview} alt="Preview" fill className="object-cover" />
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <Button type="submit">Update Category</Button>
-              </form>
+              {isEditDialogOpen ? <CategoryForm category={category} onSubmit={handleEdit} /> : null}
             </DialogContent>
           </Dialog>
           <Button
             variant="ghost"
-            size="sm"
-            className="h-7 w-7 p-0"
-            onClick={() => onDelete(category.id)}
+            size="icon"
+            className="size-8 text-eleva-danger hover:text-eleva-danger"
+            onClick={() => startDeleting(() => onDelete(category.id))}
+            loading={isDeleting}
+            aria-label={t('deleteLabel', { name: category.name })}
           >
-            <Trash2 className="h-3 w-3" />
+            {!isDeleting ? <Trash2 aria-hidden /> : null}
           </Button>
         </div>
-      </CardHeader>
-      {subcategories.length > 0 && (
-        <CardContent className={cn('py-0 pl-6', !isExpanded && 'hidden')}>
-          <div className="space-y-1 border-l pl-2">
-            {subcategories.map((subcategory) => (
-              <CategoryCard
-                key={subcategory.id}
-                category={subcategory}
-                subcategories={[]}
-                onEdit={onEdit}
-                onDelete={onDelete}
-              />
-            ))}
-          </div>
-        </CardContent>
-      )}
-    </Card>
+      </div>
+      {subcategories.length > 0 && isExpanded ? (
+        <div className="mb-2 ml-14 mr-4 border-l border-eleva-neutral-200 pl-2">
+          {subcategories.map((subcategory) => (
+            <CategoryRow
+              key={subcategory.id}
+              category={subcategory}
+              subcategories={[]}
+              onEdit={onEdit}
+              onDelete={onDelete}
+              nested
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }

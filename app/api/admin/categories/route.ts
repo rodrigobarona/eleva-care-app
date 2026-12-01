@@ -1,6 +1,7 @@
 import { db } from '@/drizzle/db';
 import { CategoryTable } from '@/drizzle/schema';
 import { adminAuthMiddleware } from '@/lib/auth/admin-middleware';
+import { listCategories } from '@/server/admin/categories';
 import type { ApiResponse } from '@/types/api';
 import { checkBotId } from 'botid/server';
 import { NextResponse } from 'next/server';
@@ -11,7 +12,7 @@ export async function GET() {
   if (authResponse) return authResponse;
 
   try {
-    const categories = await db.select().from(CategoryTable);
+    const categories = await listCategories();
     return NextResponse.json({
       success: true,
       data: categories,

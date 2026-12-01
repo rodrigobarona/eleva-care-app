@@ -142,7 +142,7 @@
   },
   "notifications": {
     "metaTitle": "Definições de notificações | Eleva Care",
-    "title": "Definições de notificações",
+    "title": "Notificações",
     "description": "Escolha que alertas de segurança recebe e como. As alterações são guardadas automaticamente.",
     "general": {
       "title": "Alertas de segurança",

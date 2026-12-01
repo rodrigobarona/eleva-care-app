@@ -142,7 +142,7 @@
   },
   "notifications": {
     "metaTitle": "Configurações de notificações | Eleva Care",
-    "title": "Configurações de notificações",
+    "title": "Notificações",
     "description": "Escolha quais alertas de segurança você recebe e como. As alterações são salvas automaticamente.",
     "general": {
       "title": "Alertas de segurança",

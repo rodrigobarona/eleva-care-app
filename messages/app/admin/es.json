@@ -1,1 +1,177 @@
-{}
+{
+  "title": "Administración",
+  "description": "Gestiona los roles de los usuarios, las categorías de expertos y los pagos a expertos.",
+  "tabs": {
+    "label": "Secciones de administración",
+    "users": "Usuarios",
+    "categories": "Categorías",
+    "payments": "Pagos"
+  },
+  "users": {
+    "metaTitle": "Usuarios | Administración",
+    "columns": {
+      "email": "Correo electrónico",
+      "name": "Nombre",
+      "roles": "Roles"
+    },
+    "empty": "Todavía no hay usuarios.",
+    "selectRoles": "Seleccionar roles",
+    "requiresSuperadmin": "Requiere superadmin",
+    "apply": "Aplicar",
+    "applying": "Aplicando…",
+    "updated": "Roles actualizados a {roles}",
+    "updateError": "No se pudieron actualizar los roles. Inténtalo de nuevo.",
+    "showing": "Mostrando los primeros {count} de {total} usuarios."
+  },
+  "categories": {
+    "metaTitle": "Categorías | Administración",
+    "add": "Añadir categoría",
+    "addTitle": "Nueva categoría",
+    "editTitle": "Editar categoría",
+    "editLabel": "Editar {name}",
+    "deleteLabel": "Eliminar {name}",
+    "toggleLabel": "Mostrar u ocultar las subcategorías de {name}",
+    "empty": {
+      "title": "Todavía no hay categorías",
+      "description": "Añade la primera categoría que los expertos pueden elegir para su perfil."
+    },
+    "fields": {
+      "name": "Nombre",
+      "description": "Descripción",
+      "image": "Imagen",
+      "parent": "Categoría principal",
+      "parentPlaceholder": "Selecciona una categoría principal",
+      "parentNone": "Ninguna (categoría principal)"
+    },
+    "uploadImage": "Subir imagen",
+    "uploading": "Subiendo…",
+    "removeImage": "Quitar imagen",
+    "imagePreview": "Vista previa de la imagen",
+    "imageTooLarge": "La imagen debe pesar menos de 4,5 MB.",
+    "imageTooLargeHint": "Elige un archivo de imagen más pequeño.",
+    "uploadError": "No se pudo subir la imagen. Inténtalo de nuevo.",
+    "deleteImageError": "No se pudo eliminar la imagen anterior.",
+    "create": "Añadir categoría",
+    "update": "Guardar categoría",
+    "added": "Categoría añadida",
+    "addError": "No se pudo añadir la categoría. Inténtalo de nuevo.",
+    "updated": "Categoría actualizada",
+    "updateError": "No se pudo actualizar la categoría. Inténtalo de nuevo.",
+    "deleted": "Categoría eliminada",
+    "deleteError": "No se pudo eliminar la categoría. Inténtalo de nuevo."
+  },
+  "payments": {
+    "metaTitle": "Pagos | Administración",
+    "summary": {
+      "pending": "Pendientes",
+      "approved": "Aprobados",
+      "completed": "Completados",
+      "failed": "Fallidos",
+      "hint": "En esta página"
+    },
+    "filters": {
+      "status": "Estado",
+      "allStatuses": "Todos los estados",
+      "expertId": "ID del experto",
+      "expertIdPlaceholder": "Filtrar por ID del experto",
+      "startDate": "Fecha de inicio",
+      "endDate": "Fecha de fin",
+      "clear": "Borrar filtros",
+      "refresh": "Actualizar"
+    },
+    "columns": {
+      "id": "ID",
+      "customer": "Cliente",
+      "expert": "Experto",
+      "amount": "Importe",
+      "sessionDate": "Fecha de la sesión",
+      "status": "Estado",
+      "actions": "Acciones"
+    },
+    "notAvailable": "N/D",
+    "view": "Ver",
+    "viewLabel": "Ver la transferencia {id}",
+    "empty": "No se encontraron transferencias.",
+    "showing": "Mostrando de {from} a {to} de {total} transferencias",
+    "perPage": "Transferencias por página",
+    "previousPage": "Página anterior",
+    "nextPage": "Página siguiente",
+    "pageOf": "Página {page} de {total}",
+    "loadError": "No se pudieron cargar las transferencias.",
+    "invalidStatus": "Filtro de estado desconocido. Borra los filtros e inténtalo de nuevo.",
+    "status": {
+      "PENDING": "Pendiente",
+      "APPROVED": "Aprobada",
+      "READY": "Lista",
+      "COMPLETED": "Completada",
+      "FAILED": "Fallida",
+      "REFUNDED": "Reembolsada",
+      "DISPUTED": "En disputa",
+      "PAID_OUT": "Pagada"
+    }
+  },
+  "transfer": {
+    "metaTitle": "Transferencia {id} | Administración",
+    "back": "Volver a pagos",
+    "title": "Transferencia n.º {id}",
+    "description": "Detalles del pago, calendario y aprobación.",
+    "failedTitle": "La transferencia falló",
+    "failedDescription": "Esta transferencia falló con el error: {error}",
+    "unknownError": "Error desconocido",
+    "retryAttempts": "Reintentos: {count}",
+    "approvalTitle": "Requiere aprobación",
+    "approvalDescription": "Esta transferencia necesita aprobación manual antes de procesarse.",
+    "details": {
+      "title": "Detalles de la transferencia",
+      "description": "Detalles del pago y calendario",
+      "id": "ID",
+      "status": "Estado",
+      "amount": "Importe",
+      "platformFee": "Comisión de la plataforma",
+      "sessionTime": "Hora de la sesión",
+      "scheduledTransfer": "Transferencia programada",
+      "customer": "Cliente",
+      "customerEmail": "Correo del cliente",
+      "service": "Servicio",
+      "paymentIntentId": "ID del PaymentIntent",
+      "transferId": "ID de la transferencia"
+    },
+    "expert": {
+      "title": "Experto y acciones",
+      "description": "Gestiona los ajustes y la aprobación de la transferencia",
+      "details": "Datos del experto",
+      "expertId": "ID del experto",
+      "connectAccount": "Cuenta de Connect",
+      "eventId": "ID del evento",
+      "notes": "Notas de administración",
+      "notesPlaceholder": "Añade notas sobre esta transferencia…",
+      "requiresApproval": "Requiere aprobación"
+    },
+    "saveSettings": "Guardar ajustes",
+    "settingsSaved": "Ajustes de la transferencia guardados",
+    "settingsError": "No se pudieron guardar los ajustes de la transferencia. Inténtalo de nuevo.",
+    "approve": "Aprobar transferencia",
+    "approving": "Aprobando…",
+    "approved": "Transferencia aprobada",
+    "approveError": "No se pudo aprobar la transferencia. Inténtalo de nuevo.",
+    "approveDialog": {
+      "title": "¿Aprobar esta transferencia?",
+      "description": "Se procesará en la próxima ejecución programada.",
+      "details": "Detalles de la transferencia"
+    },
+    "timeline": {
+      "title": "Cronología",
+      "paymentReceived": "Pago recibido",
+      "adminUpdated": "Un administrador actualizó la transferencia",
+      "fundsTransferred": "Fondos transferidos al experto",
+      "failed": "La transferencia falló",
+      "errorCode": "Código de error: {code}",
+      "scheduled": "Programada para transferir",
+      "requiresApproval": "Requiere aprobación manual"
+    },
+    "notFound": {
+      "title": "Transferencia no encontrada",
+      "description": "Esta transferencia no existe o se ha eliminado."
+    }
+  }
+}

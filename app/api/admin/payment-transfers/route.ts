@@ -1,26 +1,15 @@
 import { db } from '@/drizzle/db';
 import { PaymentTransferTable } from '@/drizzle/schema';
 import { adminAuthMiddleware } from '@/lib/auth/admin-middleware';
+import { PAYMENT_TRANSFER_STATUSES } from '@/lib/constants/payment-transfers';
 import {
-  PAYMENT_TRANSFER_STATUSES,
-  type PaymentTransferStatus,
-} from '@/lib/constants/payment-transfers';
+  DEFAULT_TRANSFERS_LIMIT,
+  InvalidTransferStatusError,
+  listPaymentTransfers,
+} from '@/server/admin/payment-transfers';
 import { auth } from '@clerk/nextjs/server';
-import { and, asc, desc, eq, gte, like, lte, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { type NextRequest, NextResponse } from 'next/server';
-
-// Define valid filter parameters
-type FilterParams = {
-  status?: string;
-  expertId?: string;
-  startDate?: string;
-  endDate?: string;
-  eventId?: string;
-  sortBy?: string;
-  sortDirection?: 'asc' | 'desc';
-  page?: number;
-  limit?: number;
-};
 
 /**
  * GET endpoint to list and filter payment transfers
@@ -32,9 +21,8 @@ export async function GET(request: NextRequest) {
   if (authResponse) return authResponse;
 
   try {
-    // Parse query parameters
     const searchParams = request.nextUrl.searchParams;
-    const filters: FilterParams = {
+    const result = await listPaymentTransfers({
       status: searchParams.get('status') || undefined,
       expertId: searchParams.get('expertId') || undefined,
       startDate: searchParams.get('startDate') || undefined,
@@ -43,92 +31,20 @@ export async function GET(request: NextRequest) {
       sortBy: searchParams.get('sortBy') || 'scheduledTransferTime',
       sortDirection: (searchParams.get('sortDirection') as 'asc' | 'desc') || 'desc',
       page: Number.parseInt(searchParams.get('page') || '1', 10),
-      limit: Math.min(Number.parseInt(searchParams.get('limit') || '20', 10), 50), // Cap at 50
-    };
-
-    // Build query conditions
-    const conditions = [];
-
-    if (filters.status) {
-      if (!PAYMENT_TRANSFER_STATUSES.includes(filters.status as PaymentTransferStatus)) {
-        return NextResponse.json(
-          {
-            error: 'Invalid status format',
-            details: `Valid statuses are: ${PAYMENT_TRANSFER_STATUSES.join(', ')}`,
-          },
-          { status: 400 },
-        );
-      }
-      conditions.push(eq(PaymentTransferTable.status, filters.status as PaymentTransferStatus));
-    }
-
-    if (filters.expertId) {
-      conditions.push(eq(PaymentTransferTable.expertClerkUserId, filters.expertId));
-    }
-
-    if (filters.eventId) {
-      conditions.push(like(PaymentTransferTable.eventId, `%${filters.eventId}%`));
-    }
-
-    if (filters.startDate) {
-      const startDate = new Date(filters.startDate);
-      if (!Number.isNaN(startDate.getTime())) {
-        conditions.push(gte(PaymentTransferTable.scheduledTransferTime, startDate));
-      }
-    }
-
-    if (filters.endDate) {
-      const endDate = new Date(filters.endDate);
-      if (!Number.isNaN(endDate.getTime())) {
-        conditions.push(lte(PaymentTransferTable.scheduledTransferTime, endDate));
-      }
-    }
-
-    // Calculate pagination
-    const offset = ((filters.page ?? 1) - 1) * (filters.limit ?? 20);
-
-    // Get count of total records matching filter
-    const countResult = await db
-      .select({ count: sql<number>`count(*)` })
-      .from(PaymentTransferTable)
-      .where(conditions.length ? and(...conditions) : undefined);
-
-    const totalCount = countResult[0]?.count || 0;
-
-    // Determine sort column and direction
-    const getSortColumn = () => {
-      switch (filters.sortBy) {
-        case 'amount':
-          return PaymentTransferTable.amount;
-        case 'created':
-          return PaymentTransferTable.created;
-        case 'status':
-          return PaymentTransferTable.status;
-        case 'sessionStartTime':
-          return PaymentTransferTable.sessionStartTime;
-        default:
-          return PaymentTransferTable.scheduledTransferTime;
-      }
-    };
-
-    // Get paginated results with sorting
-    const transfers = await db.query.PaymentTransferTable.findMany({
-      where: conditions.length ? and(...conditions) : undefined,
-      orderBy: filters.sortDirection === 'asc' ? asc(getSortColumn()) : desc(getSortColumn()),
-      offset,
-      limit: filters.limit,
+      limit: Number.parseInt(searchParams.get('limit') || String(DEFAULT_TRANSFERS_LIMIT), 10),
     });
 
-    return NextResponse.json({
-      data: transfers,
-      pagination: {
-        total: totalCount,
-        page: filters.page ?? 1,
-        limit: filters.limit ?? 20,
-        totalPages: Math.ceil(totalCount / (filters.limit ?? 20)),
-      },
-    });
+    return NextResponse.json(result);
   } catch (error) {
+    if (error instanceof InvalidTransferStatusError) {
+      return NextResponse.json(
+        {
+          error: 'Invalid status format',
+          details: `Valid statuses are: ${PAYMENT_TRANSFER_STATUSES.join(', ')}`,
+        },
+        { status: 400 },
+      );
+    }
     console.error('Error fetching payment transfers:', error);
     return NextResponse.json(
       { error: 'Failed to fetch payment transfers', details: (error as Error).message },

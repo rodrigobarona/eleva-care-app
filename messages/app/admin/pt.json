@@ -1,1 +1,177 @@
-{}
+{
+  "title": "Administração",
+  "description": "Gira as funções dos utilizadores, as categorias de especialistas e os pagamentos aos especialistas.",
+  "tabs": {
+    "label": "Secções da administração",
+    "users": "Utilizadores",
+    "categories": "Categorias",
+    "payments": "Pagamentos"
+  },
+  "users": {
+    "metaTitle": "Utilizadores | Administração",
+    "columns": {
+      "email": "Email",
+      "name": "Nome",
+      "roles": "Funções"
+    },
+    "empty": "Ainda não há utilizadores.",
+    "selectRoles": "Selecionar funções",
+    "requiresSuperadmin": "Requer superadmin",
+    "apply": "Aplicar",
+    "applying": "A aplicar…",
+    "updated": "Funções atualizadas para {roles}",
+    "updateError": "Não foi possível atualizar as funções. Tente novamente.",
+    "showing": "A mostrar os primeiros {count} de {total} utilizadores."
+  },
+  "categories": {
+    "metaTitle": "Categorias | Administração",
+    "add": "Adicionar categoria",
+    "addTitle": "Nova categoria",
+    "editTitle": "Editar categoria",
+    "editLabel": "Editar {name}",
+    "deleteLabel": "Eliminar {name}",
+    "toggleLabel": "Mostrar ou ocultar as subcategorias de {name}",
+    "empty": {
+      "title": "Ainda não há categorias",
+      "description": "Adicione a primeira categoria que os especialistas podem escolher para o seu perfil."
+    },
+    "fields": {
+      "name": "Nome",
+      "description": "Descrição",
+      "image": "Imagem",
+      "parent": "Categoria principal",
+      "parentPlaceholder": "Selecione uma categoria principal",
+      "parentNone": "Nenhuma (categoria principal)"
+    },
+    "uploadImage": "Carregar imagem",
+    "uploading": "A carregar…",
+    "removeImage": "Remover imagem",
+    "imagePreview": "Pré-visualização da imagem",
+    "imageTooLarge": "A imagem tem de ter menos de 4,5 MB.",
+    "imageTooLargeHint": "Escolha um ficheiro de imagem mais pequeno.",
+    "uploadError": "Não foi possível carregar a imagem. Tente novamente.",
+    "deleteImageError": "Não foi possível eliminar a imagem anterior.",
+    "create": "Adicionar categoria",
+    "update": "Guardar categoria",
+    "added": "Categoria adicionada",
+    "addError": "Não foi possível adicionar a categoria. Tente novamente.",
+    "updated": "Categoria atualizada",
+    "updateError": "Não foi possível atualizar a categoria. Tente novamente.",
+    "deleted": "Categoria eliminada",
+    "deleteError": "Não foi possível eliminar a categoria. Tente novamente."
+  },
+  "payments": {
+    "metaTitle": "Pagamentos | Administração",
+    "summary": {
+      "pending": "Pendentes",
+      "approved": "Aprovadas",
+      "completed": "Concluídas",
+      "failed": "Falhadas",
+      "hint": "Nesta página"
+    },
+    "filters": {
+      "status": "Estado",
+      "allStatuses": "Todos os estados",
+      "expertId": "ID do especialista",
+      "expertIdPlaceholder": "Filtrar por ID do especialista",
+      "startDate": "Data de início",
+      "endDate": "Data de fim",
+      "clear": "Limpar filtros",
+      "refresh": "Atualizar"
+    },
+    "columns": {
+      "id": "ID",
+      "customer": "Cliente",
+      "expert": "Especialista",
+      "amount": "Montante",
+      "sessionDate": "Data da sessão",
+      "status": "Estado",
+      "actions": "Ações"
+    },
+    "notAvailable": "N/D",
+    "view": "Ver",
+    "viewLabel": "Ver a transferência {id}",
+    "empty": "Não foram encontradas transferências.",
+    "showing": "A mostrar {from} a {to} de {total} transferências",
+    "perPage": "Transferências por página",
+    "previousPage": "Página anterior",
+    "nextPage": "Página seguinte",
+    "pageOf": "Página {page} de {total}",
+    "loadError": "Não foi possível carregar as transferências.",
+    "invalidStatus": "Filtro de estado desconhecido. Limpe os filtros e tente novamente.",
+    "status": {
+      "PENDING": "Pendente",
+      "APPROVED": "Aprovada",
+      "READY": "Pronta",
+      "COMPLETED": "Concluída",
+      "FAILED": "Falhada",
+      "REFUNDED": "Reembolsada",
+      "DISPUTED": "Em disputa",
+      "PAID_OUT": "Paga"
+    }
+  },
+  "transfer": {
+    "metaTitle": "Transferência {id} | Administração",
+    "back": "Voltar aos pagamentos",
+    "title": "Transferência n.º {id}",
+    "description": "Detalhes do pagamento, calendário e aprovação.",
+    "failedTitle": "A transferência falhou",
+    "failedDescription": "Esta transferência falhou com o erro: {error}",
+    "unknownError": "Erro desconhecido",
+    "retryAttempts": "Tentativas: {count}",
+    "approvalTitle": "Aprovação necessária",
+    "approvalDescription": "Esta transferência precisa de aprovação manual antes de ser processada.",
+    "details": {
+      "title": "Detalhes da transferência",
+      "description": "Detalhes do pagamento e calendário",
+      "id": "ID",
+      "status": "Estado",
+      "amount": "Montante",
+      "platformFee": "Comissão da plataforma",
+      "sessionTime": "Hora da sessão",
+      "scheduledTransfer": "Transferência agendada",
+      "customer": "Cliente",
+      "customerEmail": "Email do cliente",
+      "service": "Serviço",
+      "paymentIntentId": "ID do PaymentIntent",
+      "transferId": "ID da transferência"
+    },
+    "expert": {
+      "title": "Especialista e ações",
+      "description": "Gira as definições e a aprovação da transferência",
+      "details": "Dados do especialista",
+      "expertId": "ID do especialista",
+      "connectAccount": "Conta Connect",
+      "eventId": "ID do evento",
+      "notes": "Notas da administração",
+      "notesPlaceholder": "Adicione notas sobre esta transferência…",
+      "requiresApproval": "Requer aprovação"
+    },
+    "saveSettings": "Guardar definições",
+    "settingsSaved": "Definições da transferência guardadas",
+    "settingsError": "Não foi possível guardar as definições da transferência. Tente novamente.",
+    "approve": "Aprovar transferência",
+    "approving": "A aprovar…",
+    "approved": "Transferência aprovada",
+    "approveError": "Não foi possível aprovar a transferência. Tente novamente.",
+    "approveDialog": {
+      "title": "Aprovar esta transferência?",
+      "description": "Será processada na próxima execução agendada.",
+      "details": "Detalhes da transferência"
+    },
+    "timeline": {
+      "title": "Cronologia",
+      "paymentReceived": "Pagamento recebido",
+      "adminUpdated": "Um administrador atualizou a transferência",
+      "fundsTransferred": "Fundos transferidos para o especialista",
+      "failed": "A transferência falhou",
+      "errorCode": "Código de erro: {code}",
+      "scheduled": "Agendada para transferência",
+      "requiresApproval": "Requer aprovação manual"
+    },
+    "notFound": {
+      "title": "Transferência não encontrada",
+      "description": "Esta transferência não existe ou foi eliminada."
+    }
+  }
+}

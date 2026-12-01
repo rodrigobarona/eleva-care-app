@@ -1,10 +1,8 @@
-import type { UserRoles } from '@/lib/auth/roles';
 import { hasRole, RoleUpdateError, updateUserRole } from '@/lib/auth/roles.server';
+import { listAdminUsers } from '@/server/admin/users';
 import type { ApiResponse, ApiUser, UpdateRoleRequest } from '@/types/api';
-import { auth, clerkClient } from '@clerk/nextjs/server';
+import { auth } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
-
-const ITEMS_PER_PAGE = 10;
 
 export async function GET(req: Request) {
   try {
@@ -35,32 +33,16 @@ export async function GET(req: Request) {
 
     // Get query parameters
     const url = new URL(req.url);
-    const page = Number.parseInt(url.searchParams.get('page') || '1');
+    const page = Number.parseInt(url.searchParams.get('page') || '1') || 1;
     const search = url.searchParams.get('search') || '';
 
-    // Fetch users
-    const clerk = await clerkClient();
-    const users = await clerk.users.getUserList({
-      query: search,
-      limit: ITEMS_PER_PAGE,
-      offset: (page - 1) * ITEMS_PER_PAGE,
-    });
-
-    // Get total count for pagination
-    const totalUsers = await clerk.users.getCount();
-
-    const formattedUsers: ApiUser[] = users.data.map((user) => ({
-      id: user.id,
-      email: user.emailAddresses[0]?.emailAddress || '',
-      name: user.firstName || '',
-      role: (user.publicMetadata.role as UserRoles) || 'user',
-    }));
+    const { users, total } = await listAdminUsers({ page, search });
 
     return NextResponse.json({
       success: true,
       data: {
-        users: formattedUsers,
-        total: totalUsers,
+        users,
+        total,
       },
     } as ApiResponse<{ users: ApiUser[]; total: number }>);
   } catch (error) {

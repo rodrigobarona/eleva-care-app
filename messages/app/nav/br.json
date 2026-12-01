@@ -1,1 +1,67 @@
-{}
+{
+  "brand": {
+    "home": "Eleva Care Professional, início",
+    "professional": "Profissional"
+  },
+  "groups": {
+    "appointments": "Agendamentos",
+    "booking": "Reservas",
+    "account": "Configurações da conta",
+    "administration": "Administração"
+  },
+  "items": {
+    "dashboard": "Painel",
+    "setup": "Configuração inicial",
+    "earnings": "Ganhos",
+    "bookings": "Agendamentos",
+    "clients": "Clientes",
+    "events": "Eventos",
+    "packs": "Pacotes de sessões",
+    "calendar": "Calendário",
+    "profile": "Perfil",
+    "personalInformation": "Informações pessoais",
+    "security": "Segurança",
+    "notifications": "Notificações",
+    "billing": "Faturamento",
+    "identity": "Identidade",
+    "users": "Usuários",
+    "categories": "Categorias",
+    "payments": "Pagamentos",
+    "publicProfile": "Perfil público",
+    "help": "Precisa de ajuda?"
+  },
+  "subItems": {
+    "allEvents": "Todos os eventos",
+    "newEvent": "Novo evento",
+    "packs": "Pacotes",
+    "newPack": "Novo pacote",
+    "purchases": "Compras",
+    "weeklyHours": "Horário semanal",
+    "timeZone": "Fuso horário",
+    "blockedDates": "Datas bloqueadas",
+    "bufferTimes": "Intervalos",
+    "bookingRules": "Regras de agendamento",
+    "bookingWindow": "Janela de agendamento"
+  },
+  "more": "Mais opções de {item}",
+  "backToDashboard": "Voltar ao painel",
+  "userMenu": {
+    "privacy": "Privacidade e dados",
+    "administration": "Administração",
+    "logOut": "Sair"
+  },
+  "breadcrumb": {
+    "label": "Navegação estrutural",
+    "account": "Conta",
+    "admin": "Administração",
+    "booking": "Reservas",
+    "limits": "Limites",
+    "new": "Novo",
+    "edit": "Editar",
+    "client": "Cliente",
+    "pack": "Pacote",
+    "transfer": "Transferência",
+    "verifying": "Verificando",
+    "verified": "Verificada"
+  }
+}

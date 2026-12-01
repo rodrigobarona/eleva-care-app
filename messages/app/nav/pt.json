@@ -1,1 +1,67 @@
-{}
+{
+  "brand": {
+    "home": "Eleva Care Professional, início",
+    "professional": "Profissional"
+  },
+  "groups": {
+    "appointments": "Marcações",
+    "booking": "Reservas",
+    "account": "Definições da conta",
+    "administration": "Administração"
+  },
+  "items": {
+    "dashboard": "Painel",
+    "setup": "Configuração inicial",
+    "earnings": "Ganhos",
+    "bookings": "Marcações",
+    "clients": "Clientes",
+    "events": "Eventos",
+    "packs": "Pacotes de sessões",
+    "calendar": "Calendário",
+    "profile": "Perfil",
+    "personalInformation": "Informação pessoal",
+    "security": "Segurança",
+    "notifications": "Notificações",
+    "billing": "Faturação",
+    "identity": "Identidade",
+    "users": "Utilizadores",
+    "categories": "Categorias",
+    "payments": "Pagamentos",
+    "publicProfile": "Perfil público",
+    "help": "Precisa de ajuda?"
+  },
+  "subItems": {
+    "allEvents": "Todos os eventos",
+    "newEvent": "Novo evento",
+    "packs": "Pacotes",
+    "newPack": "Novo pacote",
+    "purchases": "Compras",
+    "weeklyHours": "Horário semanal",
+    "timeZone": "Fuso horário",
+    "blockedDates": "Datas bloqueadas",
+    "bufferTimes": "Intervalos",
+    "bookingRules": "Regras de marcação",
+    "bookingWindow": "Janela de marcação"
+  },
+  "more": "Mais opções de {item}",
+  "backToDashboard": "Voltar ao painel",
+  "userMenu": {
+    "privacy": "Privacidade e dados",
+    "administration": "Administração",
+    "logOut": "Terminar sessão"
+  },
+  "breadcrumb": {
+    "label": "Navegação estrutural",
+    "account": "Conta",
+    "admin": "Administração",
+    "booking": "Reservas",
+    "limits": "Limites",
+    "new": "Novo",
+    "edit": "Editar",
+    "client": "Cliente",
+    "pack": "Pacote",
+    "transfer": "Transferência",
+    "verifying": "A verificar",
+    "verified": "Verificada"
+  }
+}

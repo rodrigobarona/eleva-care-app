@@ -1,112 +1,66 @@
-import { auth } from '@clerk/nextjs/server';
-import { redirect } from 'next/navigation';
-import { Suspense } from 'react';
+import { ErrorState } from '@/components/shared/page';
+import { getPrivateLocale } from '@/lib/i18n/private-locale';
+import {
+  InvalidTransferStatusError,
+  listPaymentTransfers,
+  type PaymentTransferFilters,
+} from '@/server/admin/payment-transfers';
+import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 
+import { requireAdmin } from '../require-admin';
 import { PaymentTransfersClient } from './payment-transfers-client';
 
-// Note: Route is dynamic by default with cacheComponents enabled in Next.js 16
+type SearchParams = { [key: string]: string | string[] | undefined };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations({
+    locale: await getPrivateLocale(),
+    namespace: 'app.admin.payments',
+  });
+  return { title: t('metaTitle') };
+}
+
+function first(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/** The URL's filters, with this page's defaults (10 per page, newest first). */
+function filtersFrom(params: SearchParams): PaymentTransferFilters {
+  return {
+    status: first(params.status) || undefined,
+    expertId: first(params.expertId) || undefined,
+    startDate: first(params.startDate) || undefined,
+    endDate: first(params.endDate) || undefined,
+    eventId: first(params.eventId) || undefined,
+    sortBy: first(params.sortBy) || 'scheduledTransferTime',
+    sortDirection: first(params.sortDirection) === 'asc' ? 'asc' : 'desc',
+    page: Number.parseInt(first(params.page) || '1', 10),
+    limit: Number.parseInt(first(params.limit) || '10', 10),
+  };
+}
 
 export default async function PaymentTransfersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+  searchParams: Promise<SearchParams>;
 }) {
-  const resolvedSearchParams = await searchParams;
-  const { userId } = await auth();
-  if (!userId) {
-    redirect('/sign-in');
-  }
+  await requireAdmin();
+  const [params, locale] = await Promise.all([searchParams, getPrivateLocale()]);
+  const t = await getTranslations({ locale, namespace: 'app.admin.payments' });
 
-  // Convert search params to query string for API call
-  const queryParams = new URLSearchParams();
-
-  // Add all search params to query string
-  for (const [key, value] of Object.entries(resolvedSearchParams)) {
-    if (value) {
-      if (Array.isArray(value)) {
-        for (const v of value) {
-          queryParams.append(key, v);
-        }
-      } else {
-        queryParams.append(key, value);
-      }
-    }
-  }
-
-  // Add default values if not provided
-  if (!resolvedSearchParams.page) queryParams.set('page', '1');
-  if (!resolvedSearchParams.limit) queryParams.set('limit', '10');
-  if (!resolvedSearchParams.sortBy) queryParams.set('sortBy', 'scheduledTransferTime');
-  if (!resolvedSearchParams.sortDirection) queryParams.set('sortDirection', 'desc');
-
-  return (
-    <div className="container py-8">
-      <div className="mb-8">
-        <h1 className="mb-2 text-3xl font-bold">Manage Payments</h1>
-        <p className="text-muted-foreground">Manage and monitor payments to experts</p>
-      </div>
-
-      <Suspense fallback={<PaymentTransfersLoading />}>
-        <PaymentTransfersList queryParams={queryParams.toString()} />
-      </Suspense>
-    </div>
-  );
-}
-
-// Server component to fetch and display payment transfers
-async function PaymentTransfersList({ queryParams }: { queryParams: string }) {
-  const { getToken } = await auth();
-  const token = await getToken();
-
-  if (!token) {
-    return <div>Authentication error. Please reload the page.</div>;
-  }
-
-  // Fetch payment transfers data
-  const response = await fetch(
-    `${process.env.NEXT_PUBLIC_APP_URL}/api/admin/payment-transfers?${queryParams}`,
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-      cache: 'no-store',
-    },
+  const result = await listPaymentTransfers(filtersFrom(params)).then(
+    (data) => ({ data, error: null }),
+    (error: unknown) => ({ data: null, error }),
   );
 
-  if (!response.ok) {
+  if (!result.data) {
+    const invalidStatus = result.error instanceof InvalidTransferStatusError;
+    if (!invalidStatus) console.error('Error loading payment transfers:', result.error);
     return (
-      <div className="rounded-lg border p-8 text-center">
-        <h2 className="mb-2 text-xl font-semibold">Error loading payment transfers</h2>
-        <p className="text-muted-foreground">
-          Status: {response.status} {response.statusText}
-        </p>
-      </div>
+      <ErrorState variant="section" title={invalidStatus ? t('invalidStatus') : t('loadError')} />
     );
   }
 
-  const data = await response.json();
-
-  return <PaymentTransfersClient data={data} />;
-}
-
-// Loading state component
-function PaymentTransfersLoading() {
-  return (
-    <div className="space-y-4">
-      <div className="mb-4 flex items-center space-x-4">
-        <div className="h-8 w-24 animate-pulse rounded bg-gray-200" />
-        <div className="h-8 w-32 animate-pulse rounded bg-gray-200" />
-        <div className="h-8 w-40 animate-pulse rounded bg-gray-200" />
-      </div>
-      <div className="rounded-lg border">
-        <div className="h-12 border-b bg-gray-50" />
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-16 animate-pulse border-b bg-gray-50 opacity-70 last:border-0"
-          />
-        ))}
-      </div>
-    </div>
-  );
+  return <PaymentTransfersClient data={result.data} />;
 }

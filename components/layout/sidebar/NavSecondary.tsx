@@ -8,15 +8,12 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from '@/components/layout/sidebar/sidebar';
-import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 
+import type { SidebarNavItem } from './types';
+
 interface NavSecondaryProps extends React.ComponentPropsWithoutRef<typeof SidebarGroup> {
-  items: {
-    title: string;
-    url: string;
-    icon: LucideIcon;
-  }[];
+  items: Omit<SidebarNavItem, 'items'>[];
 }
 
 export function NavSecondary({ items, ...props }: NavSecondaryProps) {
@@ -25,10 +22,10 @@ export function NavSecondary({ items, ...props }: NavSecondaryProps) {
       <SidebarGroupContent>
         <SidebarMenu>
           {items.map((item) => (
-            <SidebarMenuItem key={item.title}>
+            <SidebarMenuItem key={item.url}>
               <SidebarMenuButton asChild size="sm">
                 <Link href={item.url}>
-                  <item.icon className="size-4" />
+                  <item.icon className="size-4" aria-hidden />
                   <span>{item.title}</span>
                 </Link>
               </SidebarMenuButton>
