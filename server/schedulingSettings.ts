@@ -68,6 +68,35 @@ export async function getUserSchedulingSettings(userId: string): Promise<Schedul
   }
 }
 
+export type SchedulingSettingsValues = typeof DEFAULT_SCHEDULING_SETTINGS;
+
+/**
+ * The settings an expert edits on the Limits page, for rendering that page.
+ *
+ * Read-only (no default row is inserted while rendering) and errors are not
+ * swallowed: the page shows its error screen instead of default values the
+ * expert might save over their real settings.
+ *
+ * @param userId - Clerk user ID
+ */
+export async function getSchedulingSettingsForEditing(
+  userId: string,
+): Promise<SchedulingSettingsValues> {
+  const [settings] = await db
+    .select({
+      beforeEventBuffer: schedulingSettings.beforeEventBuffer,
+      afterEventBuffer: schedulingSettings.afterEventBuffer,
+      minimumNotice: schedulingSettings.minimumNotice,
+      timeSlotInterval: schedulingSettings.timeSlotInterval,
+      bookingWindowDays: schedulingSettings.bookingWindowDays,
+    })
+    .from(schedulingSettings)
+    .where(eq(schedulingSettings.userId, userId))
+    .limit(1);
+
+  return settings ?? { ...DEFAULT_SCHEDULING_SETTINGS };
+}
+
 /**
  * Create default scheduling settings for a user
  *

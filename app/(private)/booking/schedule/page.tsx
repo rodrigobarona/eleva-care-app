@@ -30,9 +30,5 @@ export default async function SchedulePage() {
       }
     : undefined;
 
-  return (
-    <div className="w-full">
-      <ScheduleForm schedule={schedule} blockedDates={blockedDates} />
-    </div>
-  );
+  return <ScheduleForm schedule={schedule} blockedDates={blockedDates} />;
 }

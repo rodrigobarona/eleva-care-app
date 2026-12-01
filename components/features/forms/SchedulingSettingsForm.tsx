@@ -3,10 +3,11 @@
 /**
  * SchedulingSettingsForm Component
  *
- * A form for managing scheduling settings like buffer times, minimum notice, and time slot intervals.
- * Similar to Cal.com's approach to managing availability and scheduling.
+ * The Limits tab: buffer times, minimum notice, time slot interval and booking
+ * window. The page loads the current settings on the server and passes them in.
  */
 import * as z from 'zod';
+import { FloatingSaveButton, SettingsSection, SettingsStack } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
 import {
   Form,
@@ -23,519 +24,246 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { DEFAULT_SCHEDULING_SETTINGS } from '@/lib/constants/scheduling';
+import type { DEFAULT_SCHEDULING_SETTINGS } from '@/lib/constants/scheduling';
 import { cn } from '@/lib/utils';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Info, Loader2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Info } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { useMemo } from 'react';
+import { type Control, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
-// Define schema for scheduling settings form
-const formSchema = z.object({
-  beforeEventBuffer: z.coerce
-    .number()
-    .min(0, 'Buffer time cannot be negative')
-    .max(120, 'Buffer time cannot exceed 2 hours'),
-  afterEventBuffer: z.coerce
-    .number()
-    .min(0, 'Buffer time cannot be negative')
-    .max(120, 'Buffer time cannot exceed 2 hours'),
-  minimumNotice: z.coerce
-    .number()
-    .min(60, 'Minimum notice must be at least 1 hour')
-    .max(20160, 'Minimum notice cannot exceed 2 weeks')
-    .refine(
-      (val) => MINIMUM_NOTICE_OPTIONS.some((option) => option.value === val),
-      'Please select a valid minimum notice period',
-    ),
-  timeSlotInterval: z.coerce
-    .number()
-    .refine((val) => val % 5 === 0, 'Time slot interval must be in 5-minute increments')
-    .refine((val) => val >= 5, 'Time slot interval must be at least 5 minutes')
-    .refine((val) => val <= 120, 'Time slot interval cannot exceed 2 hours'),
-  bookingWindowDays: z.coerce
-    .number()
-    .min(7, 'Booking window must be at least 1 week')
-    .max(365, 'Booking window cannot exceed 1 year'),
-});
+type FormValues = typeof DEFAULT_SCHEDULING_SETTINGS;
+type FieldName = keyof FormValues;
 
-type FormValues = z.infer<typeof formSchema>;
+type Unit = 'minutes' | 'hours' | 'days' | 'weeks' | 'months' | 'years';
+type Option = { value: number; unit: Unit; count: number } | { value: 0; none: true };
 
-// Time slot interval options
-const TIME_SLOT_INTERVALS = [
-  { value: 5, label: '5 minutes' },
-  { value: 10, label: '10 minutes' },
-  { value: 15, label: '15 minutes' },
-  { value: 20, label: '20 minutes' },
-  { value: 30, label: '30 minutes' },
-  { value: 60, label: '1 hour' },
-  { value: 120, label: '2 hours' },
+const BUFFER_TIME_OPTIONS: Option[] = [
+  { value: 0, none: true },
+  { value: 5, unit: 'minutes', count: 5 },
+  { value: 10, unit: 'minutes', count: 10 },
+  { value: 15, unit: 'minutes', count: 15 },
+  { value: 20, unit: 'minutes', count: 20 },
+  { value: 30, unit: 'minutes', count: 30 },
+  { value: 45, unit: 'minutes', count: 45 },
+  { value: 60, unit: 'hours', count: 1 },
+  { value: 90, unit: 'hours', count: 1.5 },
+  { value: 120, unit: 'hours', count: 2 },
 ];
 
-// Replace BOOKING_WINDOW_OPTIONS with the new options including weeks
-const BOOKING_WINDOW_OPTIONS = [
-  { value: 7, label: '1 week' },
-  { value: 14, label: '2 weeks' },
-  { value: 30, label: '1 month' },
-  { value: 60, label: '2 months' },
-  { value: 90, label: '3 months' },
-  { value: 180, label: '6 months' },
-  { value: 365, label: '1 year' },
+const MINIMUM_NOTICE_OPTIONS: Option[] = [
+  { value: 60, unit: 'hours', count: 1 },
+  { value: 180, unit: 'hours', count: 3 },
+  { value: 360, unit: 'hours', count: 6 },
+  { value: 720, unit: 'hours', count: 12 },
+  { value: 1440, unit: 'hours', count: 24 }, // default
+  { value: 2880, unit: 'days', count: 2 },
+  { value: 4320, unit: 'days', count: 3 },
+  { value: 7200, unit: 'days', count: 5 },
+  { value: 10080, unit: 'weeks', count: 1 },
+  { value: 20160, unit: 'weeks', count: 2 },
 ];
 
-// Add this constant near the other options constants
-const MINIMUM_NOTICE_OPTIONS = [
-  { value: 60, label: '1 hour' },
-  { value: 180, label: '3 hours' },
-  { value: 360, label: '6 hours' },
-  { value: 720, label: '12 hours' },
-  { value: 1440, label: '24 hours' }, // 1 day (default)
-  { value: 2880, label: '2 days' },
-  { value: 4320, label: '3 days' },
-  { value: 7200, label: '5 days' },
-  { value: 10080, label: '1 week' },
-  { value: 20160, label: '2 weeks' },
+const TIME_SLOT_INTERVALS: Option[] = [
+  { value: 5, unit: 'minutes', count: 5 },
+  { value: 10, unit: 'minutes', count: 10 },
+  { value: 15, unit: 'minutes', count: 15 },
+  { value: 20, unit: 'minutes', count: 20 },
+  { value: 30, unit: 'minutes', count: 30 },
+  { value: 60, unit: 'hours', count: 1 },
+  { value: 120, unit: 'hours', count: 2 },
 ];
 
-// Buffer time options in minutes
-const BUFFER_TIME_OPTIONS = [
-  { value: 0, label: 'No buffer' },
-  { value: 5, label: '5 minutes' },
-  { value: 10, label: '10 minutes' },
-  { value: 15, label: '15 minutes' },
-  { value: 20, label: '20 minutes' },
-  { value: 30, label: '30 minutes' },
-  { value: 45, label: '45 minutes' },
-  { value: 60, label: '1 hour' },
-  { value: 90, label: '1.5 hours' },
-  { value: 120, label: '2 hours' },
+const BOOKING_WINDOW_OPTIONS: Option[] = [
+  { value: 7, unit: 'weeks', count: 1 },
+  { value: 14, unit: 'weeks', count: 2 },
+  { value: 30, unit: 'months', count: 1 },
+  { value: 60, unit: 'months', count: 2 },
+  { value: 90, unit: 'months', count: 3 },
+  { value: 180, unit: 'months', count: 6 },
+  { value: 365, unit: 'years', count: 1 },
 ];
 
-// Default values imported from shared constants
-const DEFAULT_VALUES: FormValues = DEFAULT_SCHEDULING_SETTINGS;
+/** Same rules as before (and as the API route); every field is a select, so one message. */
+function createFormSchema(message: string) {
+  const buffer = z.coerce.number().min(0, message).max(120, message);
+  return z.object({
+    beforeEventBuffer: buffer,
+    afterEventBuffer: buffer,
+    minimumNotice: z.coerce
+      .number()
+      .refine((val) => MINIMUM_NOTICE_OPTIONS.some((option) => option.value === val), message),
+    timeSlotInterval: z.coerce
+      .number()
+      .refine((val) => val % 5 === 0 && val >= 5 && val <= 120, message),
+    bookingWindowDays: z.coerce.number().min(7, message).max(365, message),
+  });
+}
 
-export function SchedulingSettingsForm() {
-  const [isLoading, setIsLoading] = useState(true);
+export function SchedulingSettingsForm({ settings }: { settings: FormValues }) {
+  const t = useTranslations('app.schedule.limits');
 
-  // Initialize form with react-hook-form
+  const schema = useMemo(() => createFormSchema(t('invalidOption')), [t]);
   const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
-    defaultValues: DEFAULT_VALUES,
+    resolver: zodResolver(schema),
+    defaultValues: settings,
   });
 
-  // Add protection against unsaved changes
-  useEffect(() => {
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (form.formState.isDirty) {
-        e.preventDefault();
-        e.returnValue = '';
-      }
-    };
+  const optionLabel = (option: Option) =>
+    'none' in option ? t('noBuffer') : t(`units.${option.unit}`, { count: option.count });
 
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [form.formState.isDirty]);
-
-  // Fetch current settings on component mount
-  useEffect(() => {
-    const fetchSettings = async () => {
-      try {
-        setIsLoading(true);
-        const response = await fetch('/api/scheduling-settings');
-
-        if (!response.ok) {
-          throw new Error('Failed to fetch scheduling settings');
-        }
-
-        const settings = await response.json();
-
-        // Update form with fetched settings
-        form.reset(settings);
-      } catch (error) {
-        console.error('Error fetching scheduling settings:', error);
-        toast.error('Failed to load scheduling settings. Using default values.');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchSettings();
-  }, [form]);
-
-  // Handle form submission
   const onSubmit = async (values: FormValues) => {
     try {
-      setIsLoading(true);
-
       const response = await fetch('/api/scheduling-settings', {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(values),
       });
 
       if (!response.ok) {
-        throw new Error('Failed to update scheduling settings');
+        throw new Error(`Failed to update scheduling settings (${response.status})`);
       }
 
-      toast.success('Scheduling settings updated successfully.');
+      toast.success(t('saved'));
       // Mark form as pristine with current values
       form.reset(values);
     } catch (error) {
       console.error('Error updating scheduling settings:', error);
-      toast.error('Failed to update scheduling settings.');
-    } finally {
-      setIsLoading(false);
+      toast.error(t('saveError'));
     }
   };
 
+  const field = (name: FieldName, options: Option[], className?: string) => (
+    <SettingField
+      control={form.control}
+      name={name}
+      options={options}
+      optionLabel={optionLabel}
+      label={t(`fields.${name}.label`)}
+      tooltip={t(`fields.${name}.tooltip`)}
+      description={t(`fields.${name}.description`)}
+      placeholder={t(`fields.${name}.placeholder`)}
+      className={className}
+    />
+  );
+
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 pb-10">
-        <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-3">
-          <div className="space-y-1">
-            <h3
-              id="buffer-times"
-              className="font-regular font-serif text-xl tracking-tight text-eleva-primary"
-            >
-              Buffer Times
-            </h3>
-            <p className="text-sm leading-6 text-eleva-neutral-900/70">
-              Add padding before and after events to prepare or wrap up.
-            </p>
-          </div>
+      <form onSubmit={form.handleSubmit(onSubmit)}>
+        <SettingsStack>
+          <SettingsSection
+            id="buffer-times"
+            title={t('bufferTimes.title')}
+            description={t('bufferTimes.description')}
+          >
+            {field('beforeEventBuffer', BUFFER_TIME_OPTIONS)}
+            {field('afterEventBuffer', BUFFER_TIME_OPTIONS, 'pt-6')}
+          </SettingsSection>
 
-          <div className="lg:col-span-2">
-            <div className="">
-              <FormField
-                control={form.control}
-                name="beforeEventBuffer"
-                render={({ field }) => (
-                  <FormItem className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <div className="text-sm font-medium text-eleva-neutral-900">
-                        Buffer before events
-                      </div>
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button variant="ghost" size="icon" className="size-6">
-                              <Info className="size-4 text-eleva-neutral-900/60" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent className="bg-eleva-primary px-3 py-1.5 text-xs text-white">
-                            Add padding time before events to prepare and avoid back-to-back
-                            meetings
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    </div>
-                    <FormControl>
-                      <Select
-                        onValueChange={(value) => field.onChange(Number.parseInt(value, 10))}
-                        value={field.value.toString()}
-                      >
-                        <SelectTrigger className="w-[240px] border-eleva-neutral-200">
-                          <SelectValue placeholder="Select buffer time" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {BUFFER_TIME_OPTIONS.map((option) => (
-                            <SelectItem
-                              key={option.value}
-                              value={option.value.toString()}
-                              className="cursor-pointer"
-                            >
-                              <span className="font-mono text-sm">{option.label}</span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </FormControl>
-                    <FormDescription className="text-xs text-eleva-neutral-900/60">
-                      Time blocked before each event starts
-                    </FormDescription>
-                    <FormMessage className="text-xs text-eleva-highlight-red" />
-                  </FormItem>
-                )}
-              />
+          <SettingsSection
+            id="booking-rules"
+            title={t('bookingRules.title')}
+            description={t('bookingRules.description')}
+          >
+            {field('minimumNotice', MINIMUM_NOTICE_OPTIONS)}
+            {field('timeSlotInterval', TIME_SLOT_INTERVALS, 'pt-6')}
+          </SettingsSection>
 
-              <FormField
-                control={form.control}
-                name="afterEventBuffer"
-                render={({ field }) => (
-                  <FormItem className="space-y-2 pt-6">
-                    <div className="flex items-center gap-2">
-                      <div className="text-sm font-medium text-eleva-neutral-900">
-                        Buffer after events
-                      </div>
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button variant="ghost" size="icon" className="size-6">
-                              <Info className="size-4 text-eleva-neutral-900/60" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent className="bg-eleva-primary px-3 py-1.5 text-xs text-white">
-                            Add padding time after events for notes and wrap-up tasks
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    </div>
-                    <FormControl>
-                      <Select
-                        onValueChange={(value) => field.onChange(Number.parseInt(value, 10))}
-                        value={field.value.toString()}
-                      >
-                        <SelectTrigger className="w-[240px] border-eleva-neutral-200">
-                          <SelectValue placeholder="Select buffer time" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {BUFFER_TIME_OPTIONS.map((option) => (
-                            <SelectItem
-                              key={option.value}
-                              value={option.value.toString()}
-                              className="cursor-pointer"
-                            >
-                              <span className="font-mono text-sm">{option.label}</span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </FormControl>
-                    <FormDescription className="text-xs text-eleva-neutral-900/60">
-                      Time blocked after each event ends
-                    </FormDescription>
-                    <FormMessage className="text-xs text-eleva-highlight-red" />
-                  </FormItem>
-                )}
-              />
-            </div>
-          </div>
-        </div>
+          <SettingsSection
+            id="booking-window"
+            title={t('bookingWindow.title')}
+            description={t('bookingWindow.description')}
+          >
+            {field('bookingWindowDays', BOOKING_WINDOW_OPTIONS)}
+          </SettingsSection>
+        </SettingsStack>
 
-        <Separator className="bg-eleva-neutral-200" />
-
-        <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-3">
-          <div className="space-y-1">
-            <h3
-              id="booking-rules"
-              className="font-regular font-serif text-xl tracking-tight text-eleva-primary"
-            >
-              Booking Rules
-            </h3>
-            <p className="text-sm leading-6 text-eleva-neutral-900/70">
-              Configure advance notice requirements and scheduling intervals.
-            </p>
-          </div>
-
-          <div className="lg:col-span-2">
-            <div className="">
-              <FormField
-                control={form.control}
-                name="minimumNotice"
-                render={({ field }) => (
-                  <FormItem className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <div className="text-sm font-medium text-eleva-neutral-900">
-                        Minimum notice period
-                      </div>
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button variant="ghost" size="icon" className="size-6">
-                              <Info className="size-4 text-eleva-neutral-900/60" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent className="bg-eleva-primary px-3 py-1.5 text-xs text-white">
-                            The minimum time required before someone can book an appointment
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    </div>
-                    <FormControl>
-                      <Select
-                        onValueChange={(value) => field.onChange(Number.parseInt(value, 10))}
-                        value={field.value.toString()}
-                      >
-                        <SelectTrigger className="w-[240px] border-eleva-neutral-200">
-                          <SelectValue placeholder="Select notice period" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {MINIMUM_NOTICE_OPTIONS.map((option) => (
-                            <SelectItem
-                              key={option.value}
-                              value={option.value.toString()}
-                              className="cursor-pointer"
-                            >
-                              <span className="font-mono text-sm">{option.label}</span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </FormControl>
-                    <FormDescription className="text-xs text-eleva-neutral-900/60">
-                      Required advance notice for new bookings
-                    </FormDescription>
-                    <FormMessage className="text-xs text-eleva-highlight-red" />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="timeSlotInterval"
-                render={({ field }) => (
-                  <FormItem className="space-y-2 pt-6">
-                    <div className="flex items-center gap-2">
-                      <div className="text-sm font-medium text-eleva-neutral-900">
-                        Time slot duration
-                      </div>
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button variant="ghost" size="icon" className="size-6">
-                              <Info className="size-4 text-eleva-neutral-900/60" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent className="bg-eleva-primary px-3 py-1.5 text-xs text-white">
-                            Determines how finely you can schedule appointments
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    </div>
-                    <FormControl>
-                      <Select
-                        onValueChange={(value) => field.onChange(Number.parseInt(value, 10))}
-                        value={field.value.toString()}
-                      >
-                        <SelectTrigger className="w-[240px] border-eleva-neutral-200">
-                          <SelectValue placeholder="Select time slot length" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {TIME_SLOT_INTERVALS.map((interval) => (
-                            <SelectItem
-                              key={interval.value}
-                              value={interval.value.toString()}
-                              className="cursor-pointer"
-                            >
-                              <span className="font-mono text-sm">{interval.label}</span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </FormControl>
-                    <FormDescription className="text-xs text-eleva-neutral-900/60">
-                      Length of each bookable time slot
-                    </FormDescription>
-                    <FormMessage className="text-xs text-eleva-highlight-red" />
-                  </FormItem>
-                )}
-              />
-            </div>
-          </div>
-        </div>
-
-        <Separator className="bg-eleva-neutral-200" />
-
-        <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-3">
-          <div className="space-y-1">
-            <h3
-              id="booking-window"
-              className="font-regular font-serif text-xl tracking-tight text-eleva-primary"
-            >
-              Booking Window
-            </h3>
-            <p className="text-sm leading-6 text-eleva-neutral-900/70">
-              Control how far in advance people can schedule appointments.
-            </p>
-          </div>
-
-          <div className="lg:col-span-2">
-            <div className="">
-              <FormField
-                control={form.control}
-                name="bookingWindowDays"
-                render={({ field }) => (
-                  <FormItem className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <div className="text-sm font-medium text-eleva-neutral-900">
-                        Maximum booking period
-                      </div>
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button variant="ghost" size="icon" className="size-6">
-                              <Info className="size-4 text-eleva-neutral-900/60" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent className="bg-eleva-primary px-3 py-1.5 text-xs text-white">
-                            The furthest in the future that appointments can be scheduled
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    </div>
-                    <FormControl>
-                      <Select
-                        onValueChange={(value) => field.onChange(Number.parseInt(value, 10))}
-                        value={field.value.toString()}
-                      >
-                        <SelectTrigger className="w-[240px] border-eleva-neutral-200">
-                          <SelectValue placeholder="Select booking period" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {BOOKING_WINDOW_OPTIONS.map((option) => (
-                            <SelectItem
-                              key={option.value}
-                              value={option.value.toString()}
-                              className="cursor-pointer"
-                            >
-                              <span className="font-mono text-sm">{option.label}</span>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </FormControl>
-                    <FormDescription className="text-xs text-eleva-neutral-900/60">
-                      How far ahead appointments can be booked
-                    </FormDescription>
-                    <FormMessage className="text-xs text-eleva-highlight-red" />
-                  </FormItem>
-                )}
-              />
-            </div>
-
-            {/* Save Button - Clean primary style */}
-            {form.formState.isDirty && (
-              <div className="animate-in fade-in slide-in-from-bottom-4 fixed bottom-6 right-6 z-10">
-                <Button
-                  type="submit"
-                  disabled={isLoading}
-                  className={cn(
-                    'px-6 py-2.5 font-medium shadow-lg transition-all',
-                    'bg-eleva-primary text-white hover:bg-eleva-primary/90',
-                    'focus:ring-2 focus:ring-eleva-primary/50 focus:ring-offset-2',
-                    'disabled:cursor-not-allowed disabled:opacity-50',
-                    'rounded-full',
-                  )}
-                >
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="mr-2 size-4 animate-spin" />
-                      Saving...
-                    </>
-                  ) : (
-                    'Save changes'
-                  )}
-                </Button>
-              </div>
-            )}
-          </div>
-        </div>
+        <FloatingSaveButton visible={form.formState.isDirty} saving={form.formState.isSubmitting} />
       </form>
     </Form>
+  );
+}
+
+type SettingFieldProps = {
+  control: Control<FormValues>;
+  name: FieldName;
+  options: Option[];
+  optionLabel: (option: Option) => string;
+  label: string;
+  tooltip: string;
+  description: string;
+  placeholder: string;
+  className?: string;
+};
+
+/** One labelled select with an info tooltip (all Limits fields look the same). */
+function SettingField({
+  control,
+  name,
+  options,
+  optionLabel,
+  label,
+  tooltip,
+  description,
+  placeholder,
+  className,
+}: SettingFieldProps) {
+  return (
+    <FormField
+      control={control}
+      name={name}
+      render={({ field }) => (
+        <FormItem className={cn('space-y-2', className)}>
+          <div className="flex items-center gap-2">
+            <div className="text-sm font-medium text-eleva-neutral-900">{label}</div>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-6"
+                    aria-label={tooltip}
+                  >
+                    <Info className="text-eleva-neutral-900/60" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent className="bg-eleva-primary px-3 py-1.5 text-xs text-white">
+                  {tooltip}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          </div>
+          <FormControl>
+            <Select
+              onValueChange={(value) => field.onChange(Number.parseInt(value, 10))}
+              value={field.value.toString()}
+            >
+              <SelectTrigger className="w-[240px] border-eleva-neutral-200" aria-label={label}>
+                <SelectValue placeholder={placeholder} />
+              </SelectTrigger>
+              <SelectContent>
+                {options.map((option) => (
+                  <SelectItem
+                    key={option.value}
+                    value={option.value.toString()}
+                    className="cursor-pointer"
+                  >
+                    <span className="font-mono text-sm">{optionLabel(option)}</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FormControl>
+          <FormDescription className="text-xs text-eleva-neutral-900/60">
+            {description}
+          </FormDescription>
+          <FormMessage className="text-xs text-eleva-danger" />
+        </FormItem>
+      )}
+    />
   );
 }

@@ -1,1 +1,123 @@
-{}
+{
+  "title": "Calendario",
+  "description": "Define cuándo estás disponible y las reglas para que los clientes reserven contigo.",
+  "tabsLabel": "Secciones del calendario",
+  "tabs": {
+    "availability": "Disponibilidad",
+    "limits": "Límites"
+  },
+  "availability": {
+    "weeklyHours": {
+      "title": "Horario semanal",
+      "description": "Define las horas en las que estás disponible para reservas."
+    },
+    "timezone": {
+      "title": "Zona horaria",
+      "description": "Elige tu zona horaria para que las reservas aparezcan a la hora correcta."
+    },
+    "blockedDates": {
+      "title": "Bloquear fechas",
+      "description": "Añade los días en los que no quieres recibir reservas."
+    },
+    "unavailable": "No disponible",
+    "to": "a",
+    "startTime": "Hora de inicio",
+    "endTime": "Hora de fin",
+    "addSlot": "Añadir franja horaria",
+    "removeSlot": "Quitar franja horaria",
+    "saved": "Horario guardado",
+    "saveError": "No se pudo guardar tu horario. Inténtalo de nuevo.",
+    "errors": {
+      "overlap": "Esta franja se solapa con otra.",
+      "endBeforeStart": "La hora de fin debe ser posterior a la de inicio.",
+      "timeFormat": "Usa el formato HH:MM.",
+      "required": "Obligatorio"
+    }
+  },
+  "blockedDates": {
+    "empty": "Aún no hay fechas bloqueadas.",
+    "add": "Bloquear una fecha",
+    "edit": "Editar fecha bloqueada",
+    "delete": "Eliminar fecha bloqueada",
+    "dialog": {
+      "addTitle": "Bloquear una fecha",
+      "editTitle": "Editar fecha bloqueada",
+      "addDescription": "Elige una fecha y añade una nota opcional. Ese día no recibirás reservas.",
+      "editDescription": "Cambia la fecha o la nota.",
+      "date": "Fecha",
+      "pickDate": "Elige una fecha",
+      "note": "Nota (opcional)",
+      "notePlaceholder": "Añade una nota para esta fecha…",
+      "add": "Añadir fecha",
+      "adding": "Añadiendo…",
+      "update": "Actualizar fecha",
+      "updating": "Actualizando…"
+    },
+    "toast": {
+      "added": "Fecha bloqueada",
+      "addError": "No se pudo bloquear la fecha. Inténtalo de nuevo.",
+      "removed": "Fecha desbloqueada",
+      "removeError": "No se pudo desbloquear la fecha. Inténtalo de nuevo.",
+      "updated": "Fecha actualizada",
+      "updateError": "No se pudo actualizar la fecha. Inténtalo de nuevo."
+    }
+  },
+  "limits": {
+    "bufferTimes": {
+      "title": "Tiempos de margen",
+      "description": "Añade tiempo antes y después de las sesiones para prepararte o terminar."
+    },
+    "bookingRules": {
+      "title": "Reglas de reserva",
+      "description": "Define con cuánta antelación se puede reservar y cada cuánto empiezan las franjas."
+    },
+    "bookingWindow": {
+      "title": "Periodo de reserva",
+      "description": "Elige con cuánta antelación pueden reservar los clientes."
+    },
+    "fields": {
+      "beforeEventBuffer": {
+        "label": "Margen antes de las sesiones",
+        "tooltip": "Tiempo libre antes de cada sesión para prepararte y evitar sesiones seguidas.",
+        "description": "Se bloquea antes de que empiece cada sesión",
+        "placeholder": "Elige el margen"
+      },
+      "afterEventBuffer": {
+        "label": "Margen después de las sesiones",
+        "tooltip": "Tiempo libre después de cada sesión para notas y cierre.",
+        "description": "Se bloquea después de que termine cada sesión",
+        "placeholder": "Elige el margen"
+      },
+      "minimumNotice": {
+        "label": "Antelación mínima",
+        "tooltip": "Hasta cuánto tiempo antes de una sesión los clientes pueden reservarla.",
+        "description": "Antelación que necesitas para nuevas reservas",
+        "placeholder": "Elige la antelación"
+      },
+      "timeSlotInterval": {
+        "label": "Intervalo entre franjas",
+        "tooltip": "Cada cuánto tiempo empiezan las horas que los clientes pueden elegir.",
+        "description": "Separación entre las horas de inicio reservables",
+        "placeholder": "Elige el intervalo"
+      },
+      "bookingWindowDays": {
+        "label": "Periodo máximo de reserva",
+        "tooltip": "Con cuánta antelación máxima los clientes pueden reservar una sesión.",
+        "description": "Con cuánta antelación se pueden reservar sesiones",
+        "placeholder": "Elige el periodo"
+      }
+    },
+    "noBuffer": "Sin margen",
+    "units": {
+      "minutes": "{count, plural, one {# minuto} other {# minutos}}",
+      "hours": "{count, plural, one {# hora} other {# horas}}",
+      "days": "{count, plural, one {# día} other {# días}}",
+      "weeks": "{count, plural, one {# semana} other {# semanas}}",
+      "months": "{count, plural, one {# mes} other {# meses}}",
+      "years": "{count, plural, one {# año} other {# años}}"
+    },
+    "invalidOption": "Elige una de las opciones.",
+    "saved": "Límites guardados",
+    "saveError": "No se pudieron guardar tus límites. Inténtalo de nuevo."
+  }
+}

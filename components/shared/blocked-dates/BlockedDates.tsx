@@ -1,3 +1,6 @@
+'use client';
+
+import { EmptyState, Panel } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import {
@@ -11,11 +14,16 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { getIntlLocale } from '@/lib/i18n/utils';
 import { cn } from '@/lib/utils';
-import { format } from 'date-fns';
 import { formatInTimeZone, toZonedTime } from 'date-fns-tz';
-import { CalendarIcon, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { type Locale as DateFnsLocale, enUS, es, pt, ptBR } from 'date-fns/locale';
+import { CalendarIcon, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { useMemo, useState } from 'react';
+
+// Month and weekday names in the date picker.
+const CALENDAR_LOCALES: Record<string, DateFnsLocale> = { en: enUS, es, pt, 'pt-BR': ptBR };
 
 interface BlockedDate {
   id: number;
@@ -37,6 +45,11 @@ export function BlockedDates({
   onRemoveBlockedDate,
   onEditBlockedDate,
 }: BlockedDatesProps) {
+  const t = useTranslations('app.schedule.blockedDates');
+  const tCommon = useTranslations('app.common');
+  const locale = useLocale();
+  const intlLocale = getIntlLocale(locale);
+
   const [isOpen, setIsOpen] = useState(false);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date>();
@@ -44,6 +57,18 @@ export function BlockedDates({
   const [isAdding, setIsAdding] = useState(false);
   const [deletingIds, setDeletingIds] = useState<number[]>([]);
   const [editingDate, setEditingDate] = useState<BlockedDate | null>(null);
+
+  const sortedBlockedDates = useMemo(
+    () => blockedDates.toSorted((a, b) => a.date.getTime() - b.date.getTime()),
+    [blockedDates],
+  );
+
+  // Each blocked date is midnight in its own timezone, so format it there.
+  const formatBlockedDate = (blocked: BlockedDate) =>
+    new Intl.DateTimeFormat(intlLocale, {
+      dateStyle: 'medium',
+      timeZone: blocked.timezone,
+    }).format(blocked.date);
 
   const handleDateSelect = (date: Date | undefined) => {
     setSelectedDate(date);
@@ -111,20 +136,28 @@ export function BlockedDates({
     }
   };
 
+  const saveLabel = editingDate
+    ? isAdding
+      ? t('dialog.updating')
+      : t('dialog.update')
+    : isAdding
+      ? t('dialog.adding')
+      : t('dialog.add');
+
   return (
     <div className="flex flex-col gap-4">
-      {blockedDates.length > 0 ? (
-        <div className="divide-y divide-eleva-neutral-200 rounded-lg border border-eleva-neutral-200">
-          {blockedDates
-            .sort((a, b) => a.date.getTime() - b.date.getTime())
-            .map((blocked) => (
+      <Panel variant="list">
+        {sortedBlockedDates.length > 0 ? (
+          sortedBlockedDates.map((blocked) => {
+            const isDeleting = deletingIds.includes(blocked.id);
+            return (
               <div
                 key={blocked.id}
-                className="hover:bg-eleva-neutral-50 group flex items-center justify-between px-4 py-3"
+                className="group flex items-center justify-between px-4 py-3 hover:bg-eleva-neutral-50"
               >
                 <div className="flex items-center gap-4">
                   <span className="font-mono text-sm font-medium text-eleva-neutral-900">
-                    {formatInTimeZone(blocked.date, blocked.timezone, 'MMM dd, yyyy')}
+                    {formatBlockedDate(blocked)}
                   </span>
                   {blocked.reason && (
                     <span className="text-sm text-eleva-neutral-900/70">{blocked.reason}</span>
@@ -135,16 +168,18 @@ export function BlockedDates({
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
+                          type="button"
                           variant="ghost"
                           size="icon"
+                          aria-label={t('edit')}
                           onClick={(e) => handleEdit(blocked, e)}
-                          className="rounded-full text-eleva-neutral-900/60 opacity-0 transition-opacity hover:bg-eleva-primary/10 hover:text-eleva-primary group-hover:opacity-100"
+                          className="rounded-full text-eleva-neutral-900/60 opacity-0 transition-opacity hover:bg-eleva-primary/10 hover:text-eleva-primary focus-visible:opacity-100 group-hover:opacity-100"
                         >
-                          <Pencil className="size-4" />
+                          <Pencil />
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>
-                        <p>Edit blocked date</p>
+                        <p>{t('edit')}</p>
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
@@ -152,73 +187,79 @@ export function BlockedDates({
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
+                          type="button"
                           variant="ghost"
                           size="icon"
+                          aria-label={t('delete')}
                           onClick={() => handleDelete(blocked.id)}
-                          disabled={deletingIds.includes(blocked.id)}
+                          loading={isDeleting}
                           className={cn(
-                            'rounded-full opacity-0 transition-opacity group-hover:opacity-100',
-                            'text-eleva-neutral-900/60 hover:bg-eleva-highlight-red/10 hover:text-eleva-highlight-red',
-                            deletingIds.includes(blocked.id) && 'cursor-not-allowed opacity-50',
+                            'rounded-full opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100',
+                            'text-eleva-neutral-900/60 hover:bg-eleva-danger/10 hover:text-eleva-danger',
                           )}
                         >
-                          {deletingIds.includes(blocked.id) ? (
-                            <Loader2 className="size-4 animate-spin" />
-                          ) : (
-                            <Trash2 className="size-4" />
-                          )}
+                          {isDeleting ? null : <Trash2 />}
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>
-                        <p>Delete blocked date</p>
+                        <p>{t('delete')}</p>
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
                 </div>
               </div>
-            ))}
-        </div>
-      ) : (
-        <p className="text-sm text-eleva-neutral-900/60">No blocked dates added yet.</p>
-      )}
+            );
+          })
+        ) : (
+          <EmptyState variant="inline" title={t('empty')} />
+        )}
+      </Panel>
 
       <Dialog open={isOpen} onOpenChange={handleDialogChange}>
         <Button
+          type="button"
           variant="outline"
           onClick={(e) => handleAdd(e)}
-          className="w-fit gap-2 rounded-md border-eleva-primary-light text-eleva-primary transition-colors hover:bg-eleva-primary-light hover:text-white"
+          className="w-fit rounded-md border-eleva-primary-light text-eleva-primary transition-colors hover:bg-eleva-primary-light hover:text-white"
         >
-          <Plus className="size-4" />
-          Add blockout date
+          <Plus />
+          {t('add')}
         </Button>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle>{editingDate ? 'Edit blockout date' : 'Select blockout date'}</DialogTitle>
+            <DialogTitle>{editingDate ? t('dialog.editTitle') : t('dialog.addTitle')}</DialogTitle>
             <DialogDescription>
-              {editingDate
-                ? 'Update the date or note for this blocked time'
-                : 'Choose a date and add an optional note to block it out from your schedule'}
+              {editingDate ? t('dialog.editDescription') : t('dialog.addDescription')}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
             <div className="grid gap-2">
-              <Label className="text-sm font-medium text-eleva-neutral-900">Date</Label>
+              <Label
+                htmlFor="blocked-date-picker"
+                className="text-sm font-medium text-eleva-neutral-900"
+              >
+                {t('dialog.date')}
+              </Label>
               <Popover open={isCalendarOpen} onOpenChange={setIsCalendarOpen}>
                 <PopoverTrigger asChild>
                   <Button
+                    id="blocked-date-picker"
+                    type="button"
                     variant="outline"
                     className={cn(
                       'h-10 w-full justify-start rounded border-eleva-neutral-200 text-left font-normal',
                       !selectedDate && 'text-muted-foreground',
                     )}
                   >
-                    <CalendarIcon className="mr-2 size-4" />
+                    <CalendarIcon />
                     {selectedDate ? (
                       <span className="font-mono text-sm">
-                        {format(selectedDate, 'MMM dd, yyyy')}
+                        {new Intl.DateTimeFormat(intlLocale, { dateStyle: 'medium' }).format(
+                          selectedDate,
+                        )}
                       </span>
                     ) : (
-                      <span>Pick a date</span>
+                      <span>{t('dialog.pickDate')}</span>
                     )}
                   </Button>
                 </PopoverTrigger>
@@ -227,6 +268,7 @@ export function BlockedDates({
                     mode="single"
                     selected={selectedDate}
                     onSelect={handleDateSelect}
+                    locale={CALENDAR_LOCALES[locale] ?? enUS}
                     classNames={{
                       months: 'sm:space-x-0',
                       month_caption: 'flex justify-between items-center pt-1 pb-2 relative',
@@ -254,27 +296,36 @@ export function BlockedDates({
               </Popover>
             </div>
             <div className="grid gap-2">
-              <Label className="text-sm font-medium text-eleva-neutral-900">Note (optional)</Label>
+              <Label
+                htmlFor="blocked-date-note"
+                className="text-sm font-medium text-eleva-neutral-900"
+              >
+                {t('dialog.note')}
+              </Label>
               <Input
+                id="blocked-date-note"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Add a note for this blocked date..."
+                placeholder={t('dialog.notePlaceholder')}
                 className="h-10 rounded border-eleva-neutral-200 focus:border-eleva-primary focus:ring-eleva-primary/20"
               />
             </div>
           </div>
           <div className="flex justify-end gap-3">
             <Button
+              type="button"
               variant="outline"
               onClick={handleCloseDialog}
               disabled={isAdding}
               className="rounded border-eleva-neutral-200 text-eleva-neutral-900 transition-colors hover:bg-eleva-neutral-100"
             >
-              Cancel
+              {tCommon('cancel')}
             </Button>
             <Button
+              type="button"
               onClick={handleSave}
-              disabled={!selectedDate || isAdding}
+              disabled={!selectedDate}
+              loading={isAdding}
               className={cn(
                 'min-w-[100px] rounded-lg font-medium transition-all',
                 'bg-eleva-primary text-white hover:bg-eleva-primary/90',
@@ -282,16 +333,7 @@ export function BlockedDates({
                 'disabled:cursor-not-allowed disabled:opacity-50',
               )}
             >
-              {isAdding ? (
-                <>
-                  <Loader2 className="mr-2 size-4 animate-spin" />
-                  {editingDate ? 'Updating...' : 'Adding...'}
-                </>
-              ) : editingDate ? (
-                'Update date'
-              ) : (
-                'Add date'
-              )}
+              {saveLabel}
             </Button>
           </div>
         </DialogContent>

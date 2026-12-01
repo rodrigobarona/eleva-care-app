@@ -21,7 +21,30 @@ interface BlockedDate {
   timezone: string;
 }
 
-export async function addBlockedDates(dates: BlockedDateInput[]): Promise<void> {
+/** A blocked_dates row as the schedule page uses it: midnight of that day in its timezone. */
+function toBlockedDate(row: {
+  id: number;
+  date: string;
+  reason: string | null;
+  timezone: string;
+}): BlockedDate {
+  return {
+    id: row.id,
+    date: toDate(`${row.date}T00:00:00`, { timeZone: row.timezone }),
+    reason: row.reason || undefined,
+    timezone: row.timezone,
+  };
+}
+
+const BLOCKED_DATE_COLUMNS = {
+  id: BlockedDatesTable.id,
+  date: BlockedDatesTable.date,
+  timezone: BlockedDatesTable.timezone,
+  reason: BlockedDatesTable.reason,
+};
+
+/** Blocks the given days and returns the new rows, so the page can show them without refetching. */
+export async function addBlockedDates(dates: BlockedDateInput[]): Promise<BlockedDate[]> {
   // Expert-only: actions are callable from any URL, so check the role here.
   const userId = await getAuthorizedExpertId();
   if (!userId) throw new Error('Unauthorized');
@@ -45,8 +68,13 @@ export async function addBlockedDates(dates: BlockedDateInput[]): Promise<void> 
     };
   });
 
-  await db.insert(BlockedDatesTable).values(values);
+  const inserted = await db
+    .insert(BlockedDatesTable)
+    .values(values)
+    .returning(BLOCKED_DATE_COLUMNS);
   revalidatePath('/booking/schedule');
+
+  return inserted.map(toBlockedDate);
 }
 
 export async function removeBlockedDate(id: number): Promise<void> {
@@ -71,18 +99,7 @@ export async function getBlockedDates(): Promise<BlockedDate[]> {
     orderBy: (table) => [table.date],
   });
 
-  return blockedDates.map((blocked) => {
-    // Create a date object at midnight in the blocked timezone
-    const dateStr = `${blocked.date}T00:00:00`;
-    const date = toDate(dateStr, { timeZone: blocked.timezone });
-
-    return {
-      id: blocked.id,
-      date,
-      reason: blocked.reason || undefined,
-      timezone: blocked.timezone,
-    };
-  });
+  return blockedDates.map(toBlockedDate);
 }
 
 /**
@@ -113,12 +130,7 @@ export async function updateBlockedDate(
       updatedAt: new Date(),
     })
     .where(and(eq(BlockedDatesTable.id, id), eq(BlockedDatesTable.clerkUserId, userId)))
-    .returning({
-      id: BlockedDatesTable.id,
-      date: BlockedDatesTable.date,
-      timezone: BlockedDatesTable.timezone,
-      reason: BlockedDatesTable.reason,
-    });
+    .returning(BLOCKED_DATE_COLUMNS);
 
   if (!updatedRecord) {
     throw new Error('Blocked date not found or you do not have permission to update it');
@@ -127,14 +139,5 @@ export async function updateBlockedDate(
   // Revalidate the schedule page
   revalidatePath('/booking/schedule');
 
-  // Convert the date string back to Date object (consistent with existing functions)
-  const dateStr = `${updatedRecord.date}T00:00:00`;
-  const date = toDate(dateStr, { timeZone: updatedRecord.timezone });
-
-  return {
-    id: updatedRecord.id,
-    date,
-    timezone: updatedRecord.timezone,
-    reason: updatedRecord.reason || undefined,
-  };
+  return toBlockedDate(updatedRecord);
 }

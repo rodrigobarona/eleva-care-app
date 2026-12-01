@@ -1,1 +1,123 @@
-{}
+{
+  "title": "Calendar",
+  "description": "Set when you're available and the rules for how clients can book you.",
+  "tabsLabel": "Calendar sections",
+  "tabs": {
+    "availability": "Availability",
+    "limits": "Limits"
+  },
+  "availability": {
+    "weeklyHours": {
+      "title": "Weekly hours",
+      "description": "Set the times when you're available for bookings."
+    },
+    "timezone": {
+      "title": "Time zone",
+      "description": "Pick your time zone so bookings show at the right time."
+    },
+    "blockedDates": {
+      "title": "Block out dates",
+      "description": "Add days when you don't want to get bookings."
+    },
+    "unavailable": "Unavailable",
+    "to": "to",
+    "startTime": "Start time",
+    "endTime": "End time",
+    "addSlot": "Add time slot",
+    "removeSlot": "Remove time slot",
+    "saved": "Schedule saved",
+    "saveError": "Couldn't save your schedule. Try again.",
+    "errors": {
+      "overlap": "This time overlaps with another one.",
+      "endBeforeStart": "End time must be after start time.",
+      "timeFormat": "Use the HH:MM format.",
+      "required": "Required"
+    }
+  },
+  "blockedDates": {
+    "empty": "No blocked dates yet.",
+    "add": "Add blockout date",
+    "edit": "Edit blocked date",
+    "delete": "Delete blocked date",
+    "dialog": {
+      "addTitle": "Block out a date",
+      "editTitle": "Edit blocked date",
+      "addDescription": "Pick a date and add an optional note. You won't get bookings that day.",
+      "editDescription": "Change the date or the note.",
+      "date": "Date",
+      "pickDate": "Pick a date",
+      "note": "Note (optional)",
+      "notePlaceholder": "Add a note for this date…",
+      "add": "Add date",
+      "adding": "Adding…",
+      "update": "Update date",
+      "updating": "Updating…"
+    },
+    "toast": {
+      "added": "Date blocked",
+      "addError": "Couldn't block the date. Try again.",
+      "removed": "Date unblocked",
+      "removeError": "Couldn't unblock the date. Try again.",
+      "updated": "Date updated",
+      "updateError": "Couldn't update the date. Try again."
+    }
+  },
+  "limits": {
+    "bufferTimes": {
+      "title": "Buffer times",
+      "description": "Add time before and after sessions to prepare or wrap up."
+    },
+    "bookingRules": {
+      "title": "Booking rules",
+      "description": "Set how much notice you need and how slots are spaced."
+    },
+    "bookingWindow": {
+      "title": "Booking window",
+      "description": "Choose how far ahead clients can book."
+    },
+    "fields": {
+      "beforeEventBuffer": {
+        "label": "Buffer before sessions",
+        "tooltip": "Time kept free before each session so you can prepare and avoid back-to-back sessions.",
+        "description": "Blocked before each session starts",
+        "placeholder": "Select buffer time"
+      },
+      "afterEventBuffer": {
+        "label": "Buffer after sessions",
+        "tooltip": "Time kept free after each session for notes and wrap-up.",
+        "description": "Blocked after each session ends",
+        "placeholder": "Select buffer time"
+      },
+      "minimumNotice": {
+        "label": "Minimum notice",
+        "tooltip": "How long before a session clients can still book it.",
+        "description": "Notice you need for new bookings",
+        "placeholder": "Select notice period"
+      },
+      "timeSlotInterval": {
+        "label": "Time slot interval",
+        "tooltip": "How far apart the start times clients can pick are.",
+        "description": "Space between bookable start times",
+        "placeholder": "Select interval"
+      },
+      "bookingWindowDays": {
+        "label": "Maximum booking period",
+        "tooltip": "The furthest in the future clients can book a session.",
+        "description": "How far ahead sessions can be booked",
+        "placeholder": "Select booking period"
+      }
+    },
+    "noBuffer": "No buffer",
+    "units": {
+      "minutes": "{count, plural, one {# minute} other {# minutes}}",
+      "hours": "{count, plural, one {# hour} other {# hours}}",
+      "days": "{count, plural, one {# day} other {# days}}",
+      "weeks": "{count, plural, one {# week} other {# weeks}}",
+      "months": "{count, plural, one {# month} other {# months}}",
+      "years": "{count, plural, one {# year} other {# years}}"
+    },
+    "invalidOption": "Pick one of the options.",
+    "saved": "Limits saved",
+    "saveError": "Couldn't save your limits. Try again."
+  }
+}

@@ -2,6 +2,12 @@
 
 import { DAYS_OF_WEEK_IN_ORDER } from '@/app/data/constants';
 import { BlockedDates } from '@/components/shared/blocked-dates/BlockedDates';
+import {
+  FloatingSaveButton,
+  Panel,
+  SettingsSection,
+  SettingsStack,
+} from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import {
@@ -11,44 +17,53 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { TimezoneSelect } from '@/components/ui/timezone-select';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { cn, timeToInt } from '@/lib/utils';
+import { getIntlLocale } from '@/lib/i18n/utils';
+import { timeToInt } from '@/lib/utils';
 import { scheduleFormSchema } from '@/schema/schedule';
 import {
   addBlockedDates,
-  getBlockedDates,
   removeBlockedDate,
   updateBlockedDate,
 } from '@/server/actions/blocked-dates';
 import { saveSchedule } from '@/server/actions/schedule';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { useCallback, useMemo, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import type { z } from 'zod';
 
-// Generate time options in 15-minute intervals
-const generateTimeOptions = () => {
-  const options = [];
-  for (let hour = 0; hour < 24; hour++) {
-    for (let minute = 0; minute < 60; minute += 15) {
-      const time = `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
-      options.push({ value: time, label: time });
-    }
-  }
-  return options;
-};
+type DayOfWeek = (typeof DAYS_OF_WEEK_IN_ORDER)[number];
 
-const TIME_OPTIONS = generateTimeOptions();
+// Stored values in 15-minute steps ("09:00"); labels are formatted per locale.
+const TIME_VALUES = Array.from({ length: 24 * 4 }, (_, index) => {
+  const hour = Math.floor(index / 4);
+  const minute = (index % 4) * 15;
+  return `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
+});
+
+// 2024-01-01 was a Monday, matching DAYS_OF_WEEK_IN_ORDER.
+const WEEK_START_UTC = Date.UTC(2024, 0, 1);
+
+// schema/schedule.ts has English messages; show them in the app's language.
+const SCHEDULE_ERROR_KEYS: Record<
+  string,
+  'overlap' | 'endBeforeStart' | 'timeFormat' | 'required'
+> = {
+  'Availability overlaps with another': 'overlap',
+  'End time must be after start time': 'endBeforeStart',
+  'Time must be in the format HH:MM': 'timeFormat',
+  Required: 'required',
+};
 
 type Availability = {
   startTime: string;
   endTime: string;
-  dayOfWeek: (typeof DAYS_OF_WEEK_IN_ORDER)[number];
+  dayOfWeek: DayOfWeek;
 };
 
 interface BlockedDate {
@@ -57,6 +72,8 @@ interface BlockedDate {
   reason?: string;
   timezone: string;
 }
+
+const NEW_SLOT = { startTime: '09:00', endTime: '17:00' } as const;
 
 export function ScheduleForm({
   schedule,
@@ -68,6 +85,8 @@ export function ScheduleForm({
   };
   blockedDates?: BlockedDate[];
 }) {
+  const t = useTranslations('app.schedule');
+  const locale = useLocale();
   const [blockedDates, setBlockedDates] = useState<BlockedDate[]>(initialBlockedDates);
 
   const form = useForm<z.infer<typeof scheduleFormSchema>>({
@@ -91,253 +110,199 @@ export function ScheduleForm({
     (availability) => availability.dayOfWeek,
   );
 
-  // Add protection against unsaved changes
-  useEffect(() => {
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (form.formState.isDirty) {
-        e.preventDefault();
-        e.returnValue = '';
-      }
+  const { dayLabels, timeOptions } = useMemo(() => {
+    const intlLocale = getIntlLocale(locale);
+    const weekday = new Intl.DateTimeFormat(intlLocale, { weekday: 'long', timeZone: 'UTC' });
+    const time = new Intl.DateTimeFormat(intlLocale, {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: 'UTC',
+    });
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    return {
+      dayLabels: Object.fromEntries(
+        DAYS_OF_WEEK_IN_ORDER.map((day, index) => [
+          day,
+          weekday.format(WEEK_START_UTC + index * DAY_MS),
+        ]),
+      ) as Record<DayOfWeek, string>,
+      timeOptions: TIME_VALUES.map((value) => {
+        const [hour, minute] = value.split(':').map(Number);
+        return { value, label: time.format(Date.UTC(1970, 0, 1, hour, minute)) };
+      }),
     };
+  }, [locale]);
 
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [form.formState.isDirty]);
+  const translateError = (message?: string) => {
+    if (!message) return null;
+    const key = SCHEDULE_ERROR_KEYS[message];
+    return key ? t(`availability.errors.${key}`) : message;
+  };
 
-  // Add handlers for blocked dates
   const handleAddBlockedDates = useCallback(
     async (dates: { date: Date; reason?: string }[]) => {
       try {
         const timezone = form.getValues('timezone');
-        await addBlockedDates(
+        const added = await addBlockedDates(
           dates.map((date) => ({
             date: date.date,
             reason: date.reason,
             timezone,
           })),
         );
-        // Refresh blocked dates after adding
-        const updatedBlockedDates = await getBlockedDates();
-        setBlockedDates(updatedBlockedDates);
-        toast.success('Dates blocked successfully');
+        setBlockedDates((prev) => [...prev, ...added]);
+        toast.success(t('blockedDates.toast.added'));
       } catch (error) {
         console.error('Error adding blocked dates:', error);
-        toast.error('Failed to add blocked dates');
+        toast.error(t('blockedDates.toast.addError'));
       }
     },
-    [form],
+    [form, t],
   );
 
-  const handleRemoveBlockedDate = useCallback(async (id: number) => {
-    try {
-      await removeBlockedDate(id);
-      // Refresh blocked dates after removing
-      const updatedBlockedDates = await getBlockedDates();
-      setBlockedDates(updatedBlockedDates);
-      toast.success('Date unblocked successfully');
-    } catch (error) {
-      console.error('Error removing blocked date:', error);
-      toast.error('Failed to remove blocked date');
-    }
-  }, []);
+  const handleRemoveBlockedDate = useCallback(
+    async (id: number) => {
+      try {
+        await removeBlockedDate(id);
+        setBlockedDates((prev) => prev.filter((blocked) => blocked.id !== id));
+        toast.success(t('blockedDates.toast.removed'));
+      } catch (error) {
+        console.error('Error removing blocked date:', error);
+        toast.error(t('blockedDates.toast.removeError'));
+      }
+    },
+    [t],
+  );
 
-  // Add handlers for blocked dates
   const handleEditBlockedDate = useCallback(
     async (id: number, updates: { date: Date; reason?: string }) => {
       const timezone = form.getValues('timezone');
-
-      // Store the original for rollback
       const originalDate = blockedDates.find((d) => d.id === id);
-      if (!originalDate) {
-        toast.error('Original date not found');
-        return;
-      }
+      if (!originalDate) return;
+
+      // Optimistic update, rolled back if the server rejects it.
+      setBlockedDates((prev) =>
+        prev.map((d) => (d.id === id ? { ...d, ...updates, timezone } : d)),
+      );
 
       try {
-        // Optimistically update UI first
-        setBlockedDates((prev) =>
-          prev.map((d) => (d.id === id ? { ...d, ...updates, timezone } : d)),
-        );
-
-        // Perform atomic update operation
         const updatedDate = await updateBlockedDate(id, { ...updates, timezone });
-
-        // Update state with the returned data from server
         setBlockedDates((prev) => prev.map((d) => (d.id === id ? updatedDate : d)));
-
-        toast.success('Date updated successfully');
+        toast.success(t('blockedDates.toast.updated'));
       } catch (error) {
         console.error('Error updating blocked date:', error);
-
-        // Rollback optimistic update on failure
         setBlockedDates((prev) => prev.map((d) => (d.id === id ? originalDate : d)));
-
-        toast.error('Failed to update blocked date');
-
-        // Refresh the list to ensure we're in sync with the server
-        try {
-          const updatedBlockedDates = await getBlockedDates();
-          setBlockedDates(updatedBlockedDates);
-        } catch (refreshError) {
-          console.error('Error refreshing blocked dates:', refreshError);
-          toast.error('Failed to refresh blocked dates. Please reload the page.');
-        }
+        toast.error(t('blockedDates.toast.updateError'));
       }
     },
-    [form, blockedDates],
+    [form, blockedDates, t],
   );
-
-  // Load blocked dates on component mount
-  useEffect(() => {
-    const loadBlockedDates = async () => {
-      try {
-        const dates = await getBlockedDates();
-        setBlockedDates(dates);
-      } catch (error) {
-        console.error('Error loading blocked dates:', error);
-        toast.error('Failed to load blocked dates');
-      }
-    };
-
-    loadBlockedDates();
-  }, []);
 
   async function onSubmit(values: z.infer<typeof scheduleFormSchema>) {
     try {
       const data = await saveSchedule(values);
       if (data?.error) {
-        toast.error('Failed to save schedule');
-        form.setError('root', {
-          message: 'There was an error saving your schedule',
-        });
-      } else {
-        toast.success('Schedule saved successfully!');
-        // Mark form as pristine with current values
-        form.reset(values);
+        toast.error(t('availability.saveError'));
+        return;
       }
-    } catch {
-      toast.error('An unexpected error occurred');
+      toast.success(t('availability.saved'));
+      // Mark form as pristine with current values
+      form.reset(values);
+    } catch (error) {
+      console.error('Error saving schedule:', error);
+      toast.error(t('availability.saveError'));
     }
   }
 
+  const renderTimeSelect = (
+    name: `availabilities.${number}.startTime` | `availabilities.${number}.endTime`,
+    placeholder: string,
+  ) => (
+    <FormField
+      control={form.control}
+      name={name}
+      render={({ field }) => (
+        <FormItem>
+          <FormControl>
+            <Select value={field.value} onValueChange={field.onChange}>
+              <SelectTrigger
+                aria-label={placeholder}
+                className="w-32 rounded border-eleva-neutral-200 font-mono text-sm"
+              >
+                <SelectValue placeholder={placeholder} />
+              </SelectTrigger>
+              <SelectContent>
+                {timeOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value} className="font-mono text-sm">
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FormControl>
+          <FormMessage className="text-xs text-eleva-danger" />
+        </FormItem>
+      )}
+    />
+  );
+
   return (
-    <>
-      <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="relative pb-10">
-          <div className="space-y-8">
-            <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-3">
-              <div>
-                <h3
-                  id="weekly-hours"
-                  className="font-regular font-serif text-xl tracking-tight text-eleva-primary"
-                >
-                  Weekly hours
-                </h3>
-                <p className="mt-1 text-sm leading-6 text-eleva-neutral-900/70">
-                  Configure times when you are available for bookings.
-                </p>
-              </div>
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit(onSubmit)}>
+        <SettingsStack>
+          <SettingsSection
+            id="weekly-hours"
+            title={t('availability.weeklyHours.title')}
+            description={t('availability.weeklyHours.description')}
+          >
+            <Panel variant="list">
+              {DAYS_OF_WEEK_IN_ORDER.map((dayOfWeek) => {
+                const dayFields = groupedAvailabilityFields[dayOfWeek] ?? [];
+                const hasAvailability = dayFields.length > 0;
+                const dayLabel = dayLabels[dayOfWeek];
+                return (
+                  <div key={dayOfWeek} className="flex items-start gap-4 px-4 py-4">
+                    <div className="w-40">
+                      <div className="flex items-center gap-3">
+                        <Switch
+                          aria-label={dayLabel}
+                          checked={hasAvailability}
+                          onCheckedChange={(checked) => {
+                            if (checked) {
+                              addAvailability({ dayOfWeek, ...NEW_SLOT });
+                            } else {
+                              removeAvailability(dayFields.map((field) => field.index));
+                            }
+                          }}
+                        />
+                        <span className="text-sm font-medium capitalize text-eleva-neutral-900">
+                          {dayLabel}
+                        </span>
+                      </div>
+                    </div>
 
-              <div className="lg:col-span-2">
-                <div className="divide-y divide-eleva-neutral-200 rounded-lg border border-eleva-neutral-200">
-                  {DAYS_OF_WEEK_IN_ORDER.map((dayOfWeek) => {
-                    const dayFields = groupedAvailabilityFields[dayOfWeek] ?? [];
-                    const hasAvailability = dayFields.length > 0;
-                    return (
-                      <div
-                        key={dayOfWeek}
-                        className="flex items-start gap-4 px-4 py-4 first:pt-4 last:pb-4"
-                      >
-                        <div className="w-40">
-                          <div className="flex items-center gap-3">
-                            <Switch
-                              checked={hasAvailability}
-                              onCheckedChange={(checked) => {
-                                if (checked) {
-                                  addAvailability({
-                                    dayOfWeek,
-                                    startTime: '09:00',
-                                    endTime: '17:00',
-                                  });
-                                } else {
-                                  for (const field of dayFields) {
-                                    removeAvailability(field.index);
-                                  }
-                                }
-                              }}
-                            />
-                            <span className="text-sm font-medium capitalize text-eleva-neutral-900">
-                              {dayOfWeek}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex-1">
-                          {hasAvailability ? (
-                            <div className="space-y-3">
-                              {dayFields.map((field, labelIndex) => (
-                                <div key={field.id} className="group flex items-center gap-3">
-                                  <FormField
-                                    control={form.control}
-                                    name={`availabilities.${field.index}.startTime`}
-                                    render={({ field }) => (
-                                      <FormItem>
-                                        <FormControl>
-                                          <Select
-                                            value={field.value}
-                                            onValueChange={field.onChange}
-                                          >
-                                            <SelectTrigger className="w-32 rounded border-eleva-neutral-200 font-mono text-sm">
-                                              <SelectValue placeholder="Start time" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                              {TIME_OPTIONS.map((option) => (
-                                                <SelectItem
-                                                  key={option.value}
-                                                  value={option.value}
-                                                  className="font-mono text-sm"
-                                                >
-                                                  {option.label}
-                                                </SelectItem>
-                                              ))}
-                                            </SelectContent>
-                                          </Select>
-                                        </FormControl>
-                                        <FormMessage className="text-xs text-eleva-highlight-red" />
-                                      </FormItem>
-                                    )}
-                                  />
-                                  <span className="text-xs text-eleva-neutral-900/60">to</span>
-                                  <FormField
-                                    control={form.control}
-                                    name={`availabilities.${field.index}.endTime`}
-                                    render={({ field }) => (
-                                      <FormItem>
-                                        <FormControl>
-                                          <Select
-                                            value={field.value}
-                                            onValueChange={field.onChange}
-                                          >
-                                            <SelectTrigger className="w-32 rounded border-eleva-neutral-200 font-mono text-sm">
-                                              <SelectValue placeholder="End time" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                              {TIME_OPTIONS.map((option) => (
-                                                <SelectItem
-                                                  key={option.value}
-                                                  value={option.value}
-                                                  className="font-mono text-sm"
-                                                >
-                                                  {option.label}
-                                                </SelectItem>
-                                              ))}
-                                            </SelectContent>
-                                          </Select>
-                                        </FormControl>
-                                        <FormMessage className="text-xs text-eleva-highlight-red" />
-                                      </FormItem>
-                                    )}
-                                  />
+                    <div className="flex-1">
+                      {hasAvailability ? (
+                        <div className="space-y-3">
+                          {dayFields.map((field, labelIndex) => {
+                            const rowError = translateError(
+                              form.formState.errors.availabilities?.[field.index]?.message,
+                            );
+                            return (
+                              <div key={field.id} className="space-y-1">
+                                <div className="group flex items-center gap-3">
+                                  {renderTimeSelect(
+                                    `availabilities.${field.index}.startTime`,
+                                    t('availability.startTime'),
+                                  )}
+                                  <span className="text-xs text-eleva-neutral-900/60">
+                                    {t('availability.to')}
+                                  </span>
+                                  {renderTimeSelect(
+                                    `availabilities.${field.index}.endTime`,
+                                    t('availability.endTime'),
+                                  )}
                                   <div className="flex items-center gap-2">
                                     <TooltipProvider>
                                       <Tooltip>
@@ -346,14 +311,15 @@ export function ScheduleForm({
                                             type="button"
                                             variant="ghost"
                                             size="icon"
-                                            className="rounded-full text-eleva-neutral-900/60 opacity-0 transition-opacity hover:bg-eleva-highlight-red/10 hover:text-eleva-highlight-red group-hover:opacity-100"
+                                            aria-label={t('availability.removeSlot')}
+                                            className="rounded-full text-eleva-neutral-900/60 opacity-0 transition-opacity hover:bg-eleva-danger/10 hover:text-eleva-danger focus-visible:opacity-100 group-hover:opacity-100"
                                             onClick={() => removeAvailability(field.index)}
                                           >
-                                            <Trash2 className="size-4" />
+                                            <Trash2 />
                                           </Button>
                                         </TooltipTrigger>
                                         <TooltipContent>
-                                          <p>Remove time slot</p>
+                                          <p>{t('availability.removeSlot')}</p>
                                         </TooltipContent>
                                       </Tooltip>
                                     </TooltipProvider>
@@ -365,114 +331,68 @@ export function ScheduleForm({
                                               type="button"
                                               variant="ghost"
                                               size="icon"
-                                              className="rounded-full text-eleva-neutral-900/60 opacity-0 transition-opacity hover:bg-eleva-primary/10 hover:text-eleva-primary group-hover:opacity-100"
-                                              onClick={() => {
-                                                addAvailability({
-                                                  dayOfWeek,
-                                                  startTime: '09:00',
-                                                  endTime: '17:00',
-                                                });
-                                              }}
+                                              aria-label={t('availability.addSlot')}
+                                              className="rounded-full text-eleva-neutral-900/60 opacity-0 transition-opacity hover:bg-eleva-primary/10 hover:text-eleva-primary focus-visible:opacity-100 group-hover:opacity-100"
+                                              onClick={() =>
+                                                addAvailability({ dayOfWeek, ...NEW_SLOT })
+                                              }
                                             >
-                                              <Plus className="size-4" />
+                                              <Plus />
                                             </Button>
                                           </TooltipTrigger>
                                           <TooltipContent>
-                                            <p>Add time slot</p>
+                                            <p>{t('availability.addSlot')}</p>
                                           </TooltipContent>
                                         </Tooltip>
                                       </TooltipProvider>
                                     )}
                                   </div>
                                 </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="text-sm text-eleva-neutral-900/60">Unavailable</p>
-                          )}
+                                {rowError ? (
+                                  <p role="alert" className="text-xs font-medium text-eleva-danger">
+                                    {rowError}
+                                  </p>
+                                ) : null}
+                              </div>
+                            );
+                          })}
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
+                      ) : (
+                        <p className="text-sm text-eleva-neutral-900/60">
+                          {t('availability.unavailable')}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </Panel>
+          </SettingsSection>
 
-            <Separator className="my-8 bg-eleva-neutral-200" />
+          <SettingsSection
+            id="timezone"
+            title={t('availability.timezone.title')}
+            description={t('availability.timezone.description')}
+          >
+            <TimezoneSelect control={form.control} name="timezone" />
+          </SettingsSection>
 
-            <div className="mt-8 grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-3">
-              <div>
-                <h3
-                  id="timezone"
-                  className="font-regular font-serif text-xl tracking-tight text-eleva-primary"
-                >
-                  Time zone
-                </h3>
-                <p className="mt-1 text-sm leading-6 text-eleva-neutral-900/70">
-                  Select your timezone to ensure accurate scheduling.
-                </p>
-              </div>
+          <SettingsSection
+            id="blocked-dates"
+            title={t('availability.blockedDates.title')}
+            description={t('availability.blockedDates.description')}
+          >
+            <BlockedDates
+              blockedDates={blockedDates}
+              onAddBlockedDates={handleAddBlockedDates}
+              onRemoveBlockedDate={handleRemoveBlockedDate}
+              onEditBlockedDate={handleEditBlockedDate}
+            />
+          </SettingsSection>
+        </SettingsStack>
 
-              <div className="lg:col-span-2">
-                <div className="rounded-lg">
-                  <TimezoneSelect control={form.control} name="timezone" />
-                </div>
-              </div>
-            </div>
-
-            <Separator className="my-8 bg-eleva-neutral-200" />
-
-            <div className="mt-8 grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-3">
-              <div>
-                <h3
-                  id="blocked-dates"
-                  className="font-regular font-serif text-xl tracking-tight text-eleva-primary"
-                >
-                  Block out dates
-                </h3>
-                <p className="mt-1 text-sm leading-6 text-eleva-neutral-900/70">
-                  Add days when you do not want to get bookings.
-                </p>
-              </div>
-
-              <div className="lg:col-span-2">
-                <BlockedDates
-                  blockedDates={blockedDates}
-                  onAddBlockedDates={handleAddBlockedDates}
-                  onRemoveBlockedDate={handleRemoveBlockedDate}
-                  onEditBlockedDate={handleEditBlockedDate}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Save Button - Clean primary style */}
-          {form.formState.isDirty && (
-            <div className="animate-in fade-in slide-in-from-bottom-4 fixed bottom-6 right-6 z-10">
-              <Button
-                type="submit"
-                disabled={form.formState.isSubmitting}
-                className={cn(
-                  'px-6 py-2.5 font-medium shadow-lg transition-all',
-                  'bg-eleva-primary text-white hover:bg-eleva-primary/90',
-                  'focus:ring-2 focus:ring-eleva-primary/50 focus:ring-offset-2',
-                  'disabled:cursor-not-allowed disabled:opacity-50',
-                  'rounded-full',
-                )}
-              >
-                {form.formState.isSubmitting ? (
-                  <>
-                    <Loader2 className="mr-2 size-4 animate-spin" />
-                    Saving...
-                  </>
-                ) : (
-                  'Save changes'
-                )}
-              </Button>
-            </div>
-          )}
-        </form>
-      </Form>
-    </>
+        <FloatingSaveButton visible={form.formState.isDirty} saving={form.formState.isSubmitting} />
+      </form>
+    </Form>
   );
 }
