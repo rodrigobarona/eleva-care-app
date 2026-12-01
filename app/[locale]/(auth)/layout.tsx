@@ -1,6 +1,6 @@
+import { Link } from '@/lib/i18n/navigation';
 import { auth } from '@clerk/nextjs/server';
 import Image from 'next/image';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 

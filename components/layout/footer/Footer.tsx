@@ -40,7 +40,7 @@ export default function Footer() {
                         </NextLink>
                       </Button>
                       <Button size="lg" variant="outline" className="rounded-full">
-                        <NextLink href="/#experts">{t('cta.book')}</NextLink>
+                        <Link href={{ pathname: '/', hash: 'experts' }}>{t('cta.book')}</Link>
                       </Button>
                     </div>
                   </div>
@@ -322,9 +322,7 @@ export default function Footer() {
 
                     <div className="flex items-center gap-6">
                       {/* Language Switcher */}
-                      <div className="text-gray-950">
-                        <LanguageSwitcher />
-                      </div>
+                      <LanguageSwitcher />
 
                       {/* Social Links */}
                       <a

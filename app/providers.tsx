@@ -355,19 +355,12 @@ export function IntlProvider({
 }) {
   // Public pages already render the right <html lang> (LocaleHtml); the
   // private app's locale comes from a cookie, which only this provider knows.
-  // Public pages have a [locale] route param; the private app doesn't.
-  const routeLocale = useParams<{ locale?: string }>()?.locale;
+  // The public site's language cookie (ELEVA_LOCALE) is kept by the proxy
+  // (prefixed URLs) and the language menu, not here: a page that rendered in
+  // English only because its URL has no prefix isn't a choice of English.
   useEffect(() => {
-    if (locale) {
-      document.documentElement.lang = htmlLangFor(locale);
-
-      // Remember the PUBLIC site's language only: the expert area's choice has
-      // its own cookie (ELEVA_LOCALE_PREF), so don't overwrite this from there.
-      if (routeLocale) {
-        document.cookie = `ELEVA_LOCALE=${locale};max-age=31536000;path=/`;
-      }
-    }
-  }, [locale, routeLocale]);
+    if (locale) document.documentElement.lang = htmlLangFor(locale);
+  }, [locale]);
 
   return (
     <NextIntlClientProvider

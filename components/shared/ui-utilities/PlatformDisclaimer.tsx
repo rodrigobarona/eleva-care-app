@@ -8,9 +8,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { Link } from '@/lib/i18n/navigation';
 import { AlertCircle, Phone } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
 import { useState } from 'react';
 
 /**
@@ -129,7 +129,7 @@ export function PlatformDisclaimer({ children }: { children: React.ReactNode }) 
           </div>
 
           {/* Emergency Information - Softer Design */}
-          <div className="bg-eleva-neutral-50 rounded-xl border border-eleva-neutral-200 p-5">
+          <div className="rounded-xl border border-eleva-neutral-200 bg-eleva-neutral-50 p-5">
             <div className="flex items-start gap-3">
               <div className="rounded-full bg-eleva-primary/10 p-2">
                 <AlertCircle className="h-5 w-5 text-eleva-primary" aria-hidden="true" />

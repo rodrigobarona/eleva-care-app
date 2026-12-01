@@ -16,7 +16,6 @@ export { default as SmoothLink } from './navigation/SmoothLink';
 
 // i18n
 export { LanguageSwitcher as LanguageSwitcher } from './i18n/LocaleSwitcher';
-export { default as LocaleSwitcherSelect } from './i18n/LocaleSwitcherSelect';
 
 // Loading
 export * from './loading/HomePageSkeletons';

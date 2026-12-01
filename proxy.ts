@@ -43,88 +43,85 @@ const debugLog: (...args: unknown[]) => void = PROXY_DEBUG
   ? (...args) => console.log(...args)
   : () => {};
 
+const LOCALE_COOKIE = 'ELEVA_LOCALE';
+const LOCALE_COOKIE_MAX_AGE = 31536000; // one year
+
+type AppLocale = (typeof locales)[number];
+
+function isAppLocale(value: string | undefined): value is AppLocale {
+  return !!value && locales.includes(value as AppLocale);
+}
+
+/** Unprefixed URLs of pages that exist in every language. */
+function isLocalizedPage(pathname: string): boolean {
+  return (
+    pathname === '/' ||
+    /^\/(?:about|legal|trust|services|help|contact|community|history|my-packs|pack-purchase)(?:\/|$)/.test(
+      pathname,
+    ) ||
+    isUsernameRoute(pathname)
+  );
+}
+
 /**
- * Create internationalization middleware with our configuration
- * We disable automatic locale detection to use our custom country-based logic
- * This ensures Portuguese visitors from Portugal get 'pt' not 'pt-BR'
+ * Language routing for the public site (`localePrefix: 'as-needed'`: English
+ * has no prefix, the others do).
+ *
+ * The visitor's language is kept across the whole site:
+ * - A prefixed URL (`/pt/patimota`) is an explicit choice: served as is, and
+ *   remembered in the `ELEVA_LOCALE` cookie.
+ * - An unprefixed page URL (`/patimota`, from a shared link, an old link or a
+ *   link that left the prefix out) goes to the visitor's language: the cookie
+ *   (their last choice) or, for a first visit, the browser's languages
+ *   (Accept-Language) and then the country (Vercel's `x-vercel-ip-country`).
+ *   English stays unprefixed.
+ *
+ * Our own detection replaces next-intl's so that Portugal gets `pt` and Brazil
+ * `pt-BR`. Unprefixed requests never touch the cookie: they resolve to English
+ * without that being the visitor's choice.
  */
 function createCustomI18nMiddleware() {
-  const baseMiddleware = createMiddleware({
+  const options = {
     locales,
     defaultLocale,
-    localePrefix: 'as-needed',
-    // Disable automatic locale detection to use our custom logic
+    localePrefix: 'as-needed' as const,
     localeDetection: false,
-    // Configure the cookie for persistent locale preference
-    localeCookie: {
-      // One year in seconds for persistent preference across visits
-      maxAge: 31536000,
-      // Name can be customized if needed
-      name: 'ELEVA_LOCALE',
-    },
+  };
+  const prefixedMiddleware = createMiddleware({
+    ...options,
+    localeCookie: { name: LOCALE_COOKIE, maxAge: LOCALE_COOKIE_MAX_AGE, sameSite: 'lax' },
   });
+  const unprefixedMiddleware = createMiddleware({ ...options, localeCookie: false });
 
   return async (request: NextRequest) => {
-    // Check if there's already a locale in the URL path
     const pathname = request.nextUrl.pathname;
     const hasLocalePrefix = locales.some(
       (locale) => pathname.startsWith(`/${locale}/`) || pathname === `/${locale}`,
     );
+    if (hasLocalePrefix) return prefixedMiddleware(request);
 
-    // If there's already a locale prefix, use the base middleware as-is
-    if (hasLocalePrefix) {
-      return baseMiddleware(request);
-    }
+    const cookieLocale = request.cookies.get(LOCALE_COOKIE)?.value;
+    const savedLocale = isAppLocale(cookieLocale) ? cookieLocale : null;
+    const locale = savedLocale ?? detectLocaleFromHeaders(request.headers);
 
-    // Check for locale in cookie first (user's explicit preference)
-    const cookieLocale = request.cookies.get('ELEVA_LOCALE')?.value;
-    if (cookieLocale && locales.includes(cookieLocale as (typeof locales)[number])) {
-      return baseMiddleware(request);
-    }
-
-    // Use custom locale detection for new visitors
-    const detectedLocale = detectLocaleFromHeaders(request.headers);
-
-    if (detectedLocale && detectedLocale !== defaultLocale) {
-      // Create a modified request with custom locale detection
+    if (locale && locale !== defaultLocale && isLocalizedPage(pathname)) {
       const url = request.nextUrl.clone();
-
-      // For routes that need locale prefix, redirect to the detected locale
-      if (
-        pathname === '/' ||
-        pathname.startsWith('/about') ||
-        pathname.startsWith('/legal') ||
-        pathname.startsWith('/trust') ||
-        pathname.startsWith('/services') ||
-        pathname.startsWith('/help') ||
-        pathname.startsWith('/contact') ||
-        pathname.startsWith('/community') ||
-        pathname.startsWith('/history') ||
-        pathname.startsWith('/my-packs') ||
-        pathname.startsWith('/pack-purchase') ||
-        isUsernameRoute(pathname) ||
-        isLocalePublicRoute(pathname)
-      ) {
-        // Redirect to the detected locale version
-        url.pathname = `/${detectedLocale}${pathname === '/' ? '' : pathname}`;
-        debugLog(
-          `🌍 Custom locale detection: Redirecting ${pathname} to ${url.pathname} for detected locale: ${detectedLocale}`,
-        );
-
-        const response = NextResponse.redirect(url);
-        // Set the locale cookie for future visits
-        response.cookies.set('ELEVA_LOCALE', detectedLocale, {
-          maxAge: 31536000, // 1 year
-          httpOnly: false, // Allow client-side access
+      url.pathname = `/${locale}${pathname === '/' ? '' : pathname}`;
+      debugLog(`🌍 Locale: ${pathname} → ${url.pathname} (${savedLocale ? 'cookie' : 'detected'})`);
+      const response = NextResponse.redirect(url);
+      // The answer depends on the cookie and the browser's languages.
+      response.headers.set('Vary', 'Cookie, Accept-Language');
+      if (!savedLocale) {
+        response.cookies.set(LOCALE_COOKIE, locale, {
+          maxAge: LOCALE_COOKIE_MAX_AGE,
           path: '/',
           sameSite: 'lax',
         });
-        return response;
       }
+      return response;
     }
 
-    // Fall back to base middleware for all other cases
-    return baseMiddleware(request);
+    return unprefixedMiddleware(request);
   };
 }
 

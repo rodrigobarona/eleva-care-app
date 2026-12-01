@@ -11,6 +11,7 @@ import { db } from '@/drizzle/db';
 import { getCachedUsersByIds } from '@/lib/cache/clerk-cache';
 import { HOME_EXPERTS_CACHE_TAG } from '@/lib/constants/cache-tags';
 import { CATEGORY_TRANSLATABLE_FIELDS, localizeContent } from '@/lib/i18n/content';
+import { Link } from '@/lib/i18n/navigation';
 import {
   CATEGORY_CONTENT_OPTIONS,
   contentLang,
@@ -20,7 +21,6 @@ import { eq } from 'drizzle-orm';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { unstable_cache } from 'next/cache';
 import Image from 'next/image';
-import Link from 'next/link';
 
 /**
  * Load the experts shown on the home page.
@@ -65,7 +65,8 @@ const getHomeExperts = unstable_cache(
     return users
       .map((user) => {
         const profile = profiles.find((p) => p.clerkUserId === user.id);
-        if (!profile) return null;
+        // No username, no profile page to link to.
+        if (!profile || !user.username) return null;
 
         return {
           id: user.id,
@@ -178,7 +179,7 @@ const ExpertsSection = async () => {
                 className="basis-[85%] pl-6 sm:basis-[45%] md:basis-1/2 lg:basis-[22%]"
               >
                 <Link
-                  href={`/${expert.username}`}
+                  href={{ pathname: '/[username]', params: { username: expert.username } }}
                   className="group overflow-visible"
                   prefetch={false}
                 >

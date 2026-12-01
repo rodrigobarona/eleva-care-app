@@ -416,7 +416,8 @@
       "iso27001": "Alineado con ISO 27001",
       "soc2": "Infraestructura SOC 2",
       "ccpa": "Cumple con el CCPA"
-    }
+    },
+    "language": "Idioma"
   },
   "BookingSuccess": {
     "metaTitle": "Tu reserva",
