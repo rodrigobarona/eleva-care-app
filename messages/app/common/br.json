@@ -1,0 +1,29 @@
+{
+  "save": "Salvar",
+  "saveChanges": "Salvar alterações",
+  "saving": "Salvando…",
+  "saved": "Salvo",
+  "cancel": "Cancelar",
+  "delete": "Excluir",
+  "deleting": "Excluindo…",
+  "edit": "Editar",
+  "create": "Criar",
+  "creating": "Criando…",
+  "close": "Fechar",
+  "back": "Voltar",
+  "tryAgain": "Tentar novamente",
+  "loading": "Carregando…",
+  "copy": "Copiar",
+  "copied": "Copiado",
+  "unsavedChanges": "Você tem alterações não salvas. Sair mesmo assim?",
+  "error": {
+    "title": "Algo deu errado",
+    "description": "Não foi possível carregar esta página. Tente novamente e, se continuar acontecendo, escreva para support@eleva.care.",
+    "section": "Não foi possível carregar esta seção."
+  },
+  "notFound": {
+    "title": "Página não encontrada",
+    "description": "Ela pode ter sido movida ou excluída.",
+    "backToDashboard": "Voltar ao painel"
+  }
+}

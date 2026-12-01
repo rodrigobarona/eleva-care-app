@@ -128,6 +128,12 @@ html.lenis body {
     --eleva-highlight-purple: 84 13 110; /* #540D6E - Deep Purple */
     --eleva-highlight-yellow: 255 210 63; /* #FFD23F - Sunshine Yellow */
 
+    /* Status tones for the app (badges, callouts). Dark enough for small text on white. */
+    --eleva-neutral-50: 251 252 252; /* #FBFCFC - row hover */
+    --eleva-success: 31 122 84; /* #1F7A54 - Forest */
+    --eleva-warning: 166 94 0; /* #A65E00 - Amber */
+    --eleva-danger: 196 35 71; /* #C42347 - Deep Rose */
+
     --background: 48 33.33% 97.06%;
     --foreground: 48 19.61% 20%;
     --card: 48 33.33% 97.06%;

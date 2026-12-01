@@ -1,6 +1,7 @@
 import { hasLocale } from 'next-intl';
 import { getRequestConfig } from 'next-intl/server';
 
+import { APP_MESSAGE_AREAS } from './app-messages';
 import { routing } from './routing';
 import type { Locale } from './routing';
 import { getFileLocale } from './utils';
@@ -75,6 +76,11 @@ export default getRequestConfig(async ({ requestLocale }) => {
     }
   }
 
+  // The private (expert) app's strings live in messages/app/<area>/<locale>.json,
+  // one file per area so they stay small and can be edited independently.
+  // They're exposed as `app.<area>` (e.g. useTranslations('app.common')).
+  messages = { ...messages, app: await loadAppMessages(fileLocale) };
+
   return {
     locale,
     messages,
@@ -86,3 +92,24 @@ export default getRequestConfig(async ({ requestLocale }) => {
     timeZone: 'Europe/Lisbon',
   };
 });
+
+async function loadAppArea(area: string, fileLocale: string): Promise<MessageObject> {
+  try {
+    return (await import(`@/messages/app/${area}/${fileLocale}.json`)).default;
+  } catch (error) {
+    // No silent fallback: tests/i18n/app-messages.test.ts requires every area
+    // in every locale, so this means a file is missing from the build.
+    console.error(
+      `[request.ts] Missing app messages: messages/app/${area}/${fileLocale}.json`,
+      error,
+    );
+    return {};
+  }
+}
+
+async function loadAppMessages(fileLocale: string): Promise<MessageObject> {
+  const entries = await Promise.all(
+    APP_MESSAGE_AREAS.map(async (area) => [area, await loadAppArea(area, fileLocale)] as const),
+  );
+  return Object.fromEntries(entries);
+}

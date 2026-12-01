@@ -63,7 +63,11 @@ const config: Config = {
           light: 'rgb(var(--eleva-secondary-light) / <alpha-value>)',
         },
         'eleva-accent': 'rgb(var(--eleva-accent) / <alpha-value>)',
+        'eleva-success': 'rgb(var(--eleva-success) / <alpha-value>)',
+        'eleva-warning': 'rgb(var(--eleva-warning) / <alpha-value>)',
+        'eleva-danger': 'rgb(var(--eleva-danger) / <alpha-value>)',
         'eleva-neutral': {
+          '50': 'rgb(var(--eleva-neutral-50) / <alpha-value>)',
           '100': 'rgb(var(--eleva-neutral-100) / <alpha-value>)',
           '200': 'rgb(var(--eleva-neutral-200) / <alpha-value>)',
           '900': 'rgb(var(--eleva-neutral-900) / <alpha-value>)',
