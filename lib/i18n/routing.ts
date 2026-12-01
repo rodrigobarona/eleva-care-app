@@ -47,7 +47,6 @@ export const routing = defineRouting({
     '/[username]': '/[username]',
     '/[username]/[eventSlug]': '/[username]/[eventSlug]',
     '/[username]/[eventSlug]/success': '/[username]/[eventSlug]/success',
-    '/[username]/[eventSlug]/payment-processing': '/[username]/[eventSlug]/payment-processing',
   },
 });
 
