@@ -18,7 +18,8 @@
  * - Configuration health
  *
  * Alert Thresholds:
- * - Critical: Success rate < 80% or no successful webhooks in 1 hour
+ * - Critical: Success rate < 80%, or the latest webhook failed in the last
+ *   hour with no success since
  * - Warning: Success rate < 95% or processing time > 5s
  */
 import { ENV_CONFIG } from '@/config/env';
@@ -101,19 +102,22 @@ function determineHealthStatus(
     return { status: 'healthy', alerts, recommendations };
   }
 
-  // Check last success timestamp (critical if > 1 hour with failures)
-  const now = Date.now();
-  const oneHourAgo = now - 60 * 60 * 1000;
+  // Critical when webhooks are failing right now: the latest event failed in
+  // the last hour and nothing has succeeded since. (failureCount is a running
+  // total, and an hour without any Stripe event is normal, so neither alone
+  // means anything is wrong.)
+  const oneHourAgo = Date.now() - 60 * 60 * 1000;
+  const lastSuccess = metrics.lastSuccessTimestamp ? Date.parse(metrics.lastSuccessTimestamp) : 0;
+  const lastFailure = metrics.lastFailureTimestamp ? Date.parse(metrics.lastFailureTimestamp) : 0;
 
-  if (metrics.lastSuccessTimestamp) {
-    const lastSuccess = new Date(metrics.lastSuccessTimestamp).getTime();
-    if (lastSuccess < oneHourAgo && metrics.failureCount > 0) {
-      alerts.push(
-        `CRITICAL: No successful webhooks in the last hour (${metrics.failureCount} failures)`,
-      );
-      recommendations.push('Check Stripe webhook logs and server logs immediately');
-      return { status: 'unhealthy', alerts, recommendations };
-    }
+  if (lastFailure > oneHourAgo && lastFailure > lastSuccess) {
+    alerts.push(
+      `CRITICAL: Stripe webhooks are failing; none has succeeded since ${
+        metrics.lastSuccessTimestamp ?? 'monitoring started'
+      }`,
+    );
+    recommendations.push('Check Stripe webhook logs and server logs immediately');
+    return { status: 'unhealthy', alerts, recommendations };
   }
 
   // Check success rate
