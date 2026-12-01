@@ -1,4 +1,7 @@
+import { PACK_TRANSLATABLE_FIELDS } from '@/lib/i18n/content';
 import { z } from 'zod';
+
+import { contentTranslationsSchema } from './content-translations';
 
 /**
  * Validation messages are keys under `app.packs.validation` (messages/app/packs),
@@ -25,15 +28,24 @@ export function isPackValidationKey(value: unknown): value is PackValidationKey 
   return PACK_VALIDATION_KEYS.includes(value as PackValidationKey);
 }
 
+/** Same limits as the original name and description. */
+export const PACK_FIELD_MAX_LENGTHS = { name: 100, description: 500 } as const;
+
+/** Name and description in the other languages the expert offers. */
+export const packTranslationsSchema = contentTranslationsSchema(
+  PACK_TRANSLATABLE_FIELDS,
+  PACK_FIELD_MAX_LENGTHS,
+);
+
 export const packFormSchema = z.object({
   eventId: z.string().uuid('eventRequired' satisfies PackValidationKey),
   name: z
     .string()
     .min(1, 'nameRequired' satisfies PackValidationKey)
-    .max(100, 'nameTooLong' satisfies PackValidationKey),
+    .max(PACK_FIELD_MAX_LENGTHS.name, 'nameTooLong' satisfies PackValidationKey),
   description: z
     .string()
-    .max(500, 'descriptionTooLong' satisfies PackValidationKey)
+    .max(PACK_FIELD_MAX_LENGTHS.description, 'descriptionTooLong' satisfies PackValidationKey)
     .optional(),
   sessionsCount: z.coerce
     .number({ invalid_type_error: 'sessionsInvalid' satisfies PackValidationKey })
@@ -54,4 +66,6 @@ export const packFormSchema = z.object({
     .default(180),
   stripeProductId: z.string().optional(),
   stripePriceId: z.string().optional(),
+  /** Omitted = unchanged (see normalizeTranslations for what's stored). */
+  translations: packTranslationsSchema.optional(),
 });

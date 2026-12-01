@@ -1,9 +1,11 @@
 import { getProfileAccessData, ProfileAccessControl } from '@/components/auth/ProfileAccessControl';
+import { BookingContentProvider } from '@/components/features/booking/BookingContentContext';
 import { BookingLoadingSkeleton } from '@/components/features/booking/BookingLoadingSkeleton';
 import {
   BookingRequestDialog,
   BookingRequestForm,
 } from '@/components/features/booking/BookingRequestForm';
+import { getSessionLanguagesLabel } from '@/components/features/booking/SessionLanguages';
 import { MeetingForm } from '@/components/features/forms/MeetingForm';
 import { Button } from '@/components/ui/button';
 import { CardContent } from '@/components/ui/card';
@@ -16,7 +18,14 @@ import {
   DEFAULT_MINIMUM_NOTICE,
   DEFAULT_TIME_SLOT_INTERVAL,
 } from '@/lib/constants/scheduling';
+import { EVENT_TRANSLATABLE_FIELDS, localizeContent } from '@/lib/i18n/content';
 import { Link } from '@/lib/i18n/navigation';
+import {
+  contentLang,
+  expertContentOptions,
+  expertLanguages,
+  expertRouteLocales,
+} from '@/lib/i18n/public-content';
 import type { Locale } from '@/lib/i18n/routing';
 import { getIntlLocale } from '@/lib/i18n/utils';
 import { generatePageMetadata } from '@/lib/seo/metadata-utils';
@@ -60,7 +69,7 @@ interface PageProps {
 }
 
 // Define EventType to avoid conflict with DOM Event
-interface EventType {
+type EventType = {
   id: string;
   name: string;
   slug: string;
@@ -75,6 +84,32 @@ interface EventType {
   stripePriceId: string | null;
   createdAt: Date;
   updatedAt: Date;
+  translations?: unknown;
+};
+
+/** The service's name and description as the visitor sees them. */
+type EventDisplay = {
+  name: string;
+  description: string | null;
+  /** `lang` when the text is not in the page's language. */
+  nameLang?: string;
+  descriptionLang?: string;
+};
+
+/** Name and description in the visitor's language, per-field fallback. */
+function getEventDisplay(
+  event: EventType,
+  profile: BookingPageData['profile'],
+  locale: string,
+): EventDisplay {
+  const options = expertContentOptions(profile);
+  const localized = localizeContent(event, EVENT_TRANSLATABLE_FIELDS, locale, options);
+  return {
+    name: localized.name,
+    description: localized.description,
+    nameLang: contentLang(event.translations, 'name', locale, options),
+    descriptionLang: contentLang(event.translations, 'description', locale, options),
+  };
 }
 
 type BookingPageTranslations = Awaited<ReturnType<typeof getTranslations<'BookingPage'>>>;
@@ -167,7 +202,8 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     }
 
     const expertName = getExpertName(data, t('expertFallbackName'));
-    const description = event.description ? toMetaDescription(event.description) : '';
+    const display = getEventDisplay(event, profile, locale);
+    const description = display.description ? toMetaDescription(display.description) : '';
     const price =
       event.price > 0
         ? new Intl.NumberFormat(getIntlLocale(locale), {
@@ -176,16 +212,17 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
           }).format(event.price / 100)
         : undefined;
 
-    return generatePageMetadata({
+    return await generatePageMetadata({
       locale: locale as Locale,
       path: `/${username}/${eventSlug}`,
-      title: `${event.name} · ${expertName} | Eleva Care`,
+      title: `${display.name} · ${expertName} | Eleva Care`,
       description:
-        description || t('metadata.fallbackDescription', { event: event.name, expert: expertName }),
+        description ||
+        t('metadata.fallbackDescription', { event: display.name, expert: expertName }),
       ogImage: {
         type: 'event',
         data: {
-          title: event.name,
+          title: display.name,
           expertName,
           expertImage: profile.profilePicture || user.imageUrl || undefined,
           duration: t('durationMinutes', { minutes: event.durationInMinutes }),
@@ -195,6 +232,8 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
       type: 'website',
       // Private invite links and inactive (invite-only) events must not be indexed.
       noIndex: Boolean(inviteToken) || !event.isActive,
+      // hreflang: only the languages the expert offers
+      alternateLocales: expertRouteLocales(expertLanguages(profile)),
     });
   } catch (error) {
     unstable_rethrow(error);
@@ -248,30 +287,43 @@ async function BookEventPageContent({
     return notFound();
   }
 
-  const t = await getTranslations({ locale, namespace: 'BookingPage' });
+  const [t, sessionLanguagesLabel] = await Promise.all([
+    getTranslations({ locale, namespace: 'BookingPage' }),
+    getSessionLanguagesLabel(expertLanguages(profile), locale),
+  ]);
   const expertName = getExpertName({ profile, user: calendarUser }, t('expertFallbackName'));
+  const display = getEventDisplay(event, profile, locale);
 
   return (
     <div className="mx-auto mt-10 flex max-w-5xl flex-col items-center justify-center p-4 md:mt-0 md:h-dvh md:p-6">
       <CardContent className="p-0 pt-8">
         {/* Use Suspense to wrap the availability-dependent component */}
         <Suspense fallback={<CalendarLoadingSkeleton />}>
-          <CalendarWithAvailability
-            userId={user.id}
-            eventId={event.id}
-            username={username}
-            eventSlug={eventSlug}
-            price={event.price}
-            event={event}
-            expertName={expertName}
-            expertImageUrl={
-              profile?.profilePicture || calendarUser.imageUrl || '/placeholder-avatar.jpg'
-            }
-            locale={locale}
-            t={t}
-            inviteToken={validInvite ? inviteToken : undefined}
-            invitePayload={validInvite}
-          />
+          <BookingContentProvider
+            value={{
+              sessionLanguagesLabel,
+              titleLang: display.nameLang,
+              descriptionLang: display.description ? display.descriptionLang : undefined,
+            }}
+          >
+            <CalendarWithAvailability
+              userId={user.id}
+              eventId={event.id}
+              username={username}
+              eventSlug={eventSlug}
+              price={event.price}
+              event={event}
+              display={display}
+              expertName={expertName}
+              expertImageUrl={
+                profile?.profilePicture || calendarUser.imageUrl || '/placeholder-avatar.jpg'
+              }
+              locale={locale}
+              t={t}
+              inviteToken={validInvite ? inviteToken : undefined}
+              invitePayload={validInvite}
+            />
+          </BookingContentProvider>
         </Suspense>
       </CardContent>
     </div>
@@ -286,6 +338,7 @@ async function CalendarWithAvailability({
   eventSlug,
   price,
   event,
+  display,
   expertName,
   expertImageUrl,
   locale,
@@ -298,7 +351,9 @@ async function CalendarWithAvailability({
   username: string;
   eventSlug: string;
   price: number;
+  /** Scheduling fields; shown text comes from `display`. */
   event: EventType;
+  display: EventDisplay;
   expertName: string;
   expertImageUrl: string;
   locale: string;
@@ -320,7 +375,8 @@ async function CalendarWithAvailability({
   if (!hasValidTokens) {
     return (
       <BookingUnavailable
-        eventName={event.name}
+        eventName={display.name}
+        eventNameLang={display.nameLang}
         expertName={expertName}
         title={t('unavailable.title')}
         description={
@@ -355,7 +411,8 @@ async function CalendarWithAvailability({
     if (hasConflict) {
       return (
         <BookingUnavailable
-          eventName={event.name}
+          eventName={display.name}
+          eventNameLang={display.nameLang}
           expertName={expertName}
           title={t('slotTaken.title')}
           description={
@@ -385,8 +442,8 @@ async function CalendarWithAvailability({
         eventSlug={eventSlug}
         expertName={expertName}
         expertImageUrl={expertImageUrl}
-        eventTitle={event.name}
-        eventDescription={event.description || t('defaultEventDescription')}
+        eventTitle={display.name}
+        eventDescription={display.description || t('defaultEventDescription')}
         eventDuration={event.durationInMinutes}
         eventLocation="Google Meet"
         locale={locale}
@@ -519,7 +576,8 @@ async function CalendarWithAvailability({
   if (validTimes.length === 0) {
     return (
       <BookingUnavailable
-        eventName={event.name}
+        eventName={display.name}
+        eventNameLang={display.nameLang}
         expertName={expertName}
         title={t('noSlots.title')}
         description={
@@ -554,8 +612,8 @@ async function CalendarWithAvailability({
         eventSlug={eventSlug}
         expertName={expertName}
         expertImageUrl={expertImageUrl}
-        eventTitle={event.name}
-        eventDescription={event.description || t('defaultEventDescription')}
+        eventTitle={display.name}
+        eventDescription={display.description || t('defaultEventDescription')}
         eventDuration={event.durationInMinutes}
         eventLocation="Google Meet"
         locale={locale}
@@ -600,6 +658,7 @@ function OtherServicesButton({
  */
 function BookingUnavailable({
   eventName,
+  eventNameLang,
   expertName,
   title,
   description,
@@ -607,6 +666,7 @@ function BookingUnavailable({
   action,
 }: {
   eventName: string;
+  eventNameLang?: string;
   expertName: string;
   title: string;
   description: string;
@@ -617,7 +677,10 @@ function BookingUnavailable({
   return (
     <section className="mx-auto w-full max-w-lg rounded-lg border border-eleva-neutral-200 bg-white p-8 text-center">
       <p className="text-sm text-eleva-neutral-900/60">{expertName}</p>
-      <h1 className="mt-1 font-serif text-3xl font-normal tracking-tight text-eleva-primary">
+      <h1
+        className="mt-1 font-serif text-3xl font-normal tracking-tight text-eleva-primary"
+        lang={eventNameLang}
+      >
         {eventName}
       </h1>
       <div className="mx-auto mt-8 flex size-12 items-center justify-center rounded-full bg-eleva-neutral-100">

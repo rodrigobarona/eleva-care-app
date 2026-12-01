@@ -1,7 +1,9 @@
+import { translationLocalesFor } from '@/components/features/i18n/languages';
 import { PageContainer, PageHeader, SettingsSkeleton } from '@/components/shared/page';
 import { db } from '@/drizzle/db';
 import { MeetingTable } from '@/drizzle/schema';
 import { getPrivateLocale } from '@/lib/i18n/private-locale';
+import { getContentLanguages } from '@/server/actions/profile';
 import { auth } from '@clerk/nextjs/server';
 import { and, count, eq } from 'drizzle-orm';
 import { getTranslations } from 'next-intl/server';
@@ -22,12 +24,13 @@ export default async function EditEventPage(props: { params: Promise<{ eventSlug
   if (userId == null) return redirectToSignIn();
 
   // Fetch data without try/catch around JSX, let error boundaries handle errors
-  const [event, t] = await Promise.all([
+  const [event, t, { contentLocale, languages }] = await Promise.all([
     db.query.EventTable.findFirst({
       where: ({ slug, clerkUserId }, { and, eq }) =>
         and(eq(clerkUserId, userId), eq(slug, eventSlug)),
     }),
     getPrivateLocale().then((locale) => getTranslations({ locale, namespace: 'app.events' })),
+    getContentLanguages(userId),
   ]);
 
   if (event == null) {
@@ -43,7 +46,11 @@ export default async function EditEventPage(props: { params: Promise<{ eventSlug
   return (
     <PageContainer>
       <PageHeader title={t('edit.title')} description={t('edit.description')} />
-      <ClientEventFormWrapper event={event} meetingsCount={meetings?.total ?? 0} />
+      <ClientEventFormWrapper
+        event={event}
+        meetingsCount={meetings?.total ?? 0}
+        translationLocales={translationLocalesFor(languages, contentLocale)}
+      />
     </PageContainer>
   );
 }

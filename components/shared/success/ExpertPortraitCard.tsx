@@ -7,6 +7,9 @@ interface ExpertPortraitCardProps {
   name: string;
   headline?: string;
   category?: string;
+  /** `lang` of the headline/category when not in the page's language. */
+  headlineLang?: string;
+  categoryLang?: string;
   isTopExpert?: boolean;
   isVerified?: boolean;
   topExpertLabel?: string;
@@ -22,6 +25,8 @@ function CardInner({
   name,
   headline,
   category,
+  headlineLang,
+  categoryLang,
   isTopExpert,
   isVerified,
   topExpertLabel = 'Featured',
@@ -44,7 +49,7 @@ function CardInner({
         />
         {isTopExpert && (
           <div className="absolute bottom-4 left-4">
-            <span className="text-eleva-neutral-900 rounded-sm bg-white px-3 py-2 text-base font-medium">
+            <span className="rounded-sm bg-white px-3 py-2 text-base font-medium text-eleva-neutral-900">
               {topExpertLabel}
             </span>
           </div>
@@ -52,7 +57,7 @@ function CardInner({
       </div>
 
       <CardContent className="space-y-1 px-0 pt-4">
-        <h3 className="text-eleva-neutral-900 flex items-center gap-1 text-lg font-semibold">
+        <h3 className="flex items-center gap-1 text-lg font-semibold text-eleva-neutral-900">
           {name}
           {isVerified && (
             <Image
@@ -65,8 +70,16 @@ function CardInner({
             />
           )}
         </h3>
-        {headline && <p className="text-eleva-neutral-900/80 text-sm font-light">{headline}</p>}
-        {category && <p className="text-eleva-neutral-900/60 text-xs font-light">{category}</p>}
+        {headline && (
+          <p className="text-sm font-light text-eleva-neutral-900/80" lang={headlineLang}>
+            {headline}
+          </p>
+        )}
+        {category && (
+          <p className="text-xs font-light text-eleva-neutral-900/60" lang={categoryLang}>
+            {category}
+          </p>
+        )}
       </CardContent>
     </Card>
   );

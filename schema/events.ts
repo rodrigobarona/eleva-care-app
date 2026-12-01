@@ -1,5 +1,11 @@
+import { EVENT_TRANSLATABLE_FIELDS } from '@/lib/i18n/content';
 import { slugSchema } from '@/lib/validations/slug';
 import { z } from 'zod';
+
+import { contentTranslationsSchema } from './content-translations';
+
+/** Name and description in the other languages the expert offers. */
+export const eventTranslationsSchema = contentTranslationsSchema(EVENT_TRANSLATABLE_FIELDS);
 
 export const eventFormSchema = z.object({
   name: z.string().min(1, 'Required'),
@@ -15,4 +21,6 @@ export const eventFormSchema = z.object({
   currency: z.literal('eur'),
   stripeProductId: z.string().optional(),
   stripePriceId: z.string().optional(),
+  /** Omitted = unchanged (see normalizeTranslations for what's stored). */
+  translations: eventTranslationsSchema.optional(),
 });

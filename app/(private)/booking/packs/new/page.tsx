@@ -1,9 +1,11 @@
 import { PackForm } from '@/components/features/forms/PackForm';
+import { translationLocalesFor } from '@/components/features/i18n/languages';
 import { EmptyState, PageContainer, PageHeader } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
 import { db } from '@/drizzle/db';
 import { EventTable } from '@/drizzle/schema';
 import { getPrivateLocale } from '@/lib/i18n/private-locale';
+import { getContentLanguages } from '@/server/actions/profile';
 import { auth } from '@clerk/nextjs/server';
 import { and, eq, gt } from 'drizzle-orm';
 import { CalendarPlus } from 'lucide-react';
@@ -18,7 +20,7 @@ export default async function NewPackPage() {
     redirect(process.env.NEXT_PUBLIC_CLERK_UNAUTHORIZED_URL || '/');
   }
 
-  const [t, events] = await Promise.all([
+  const [t, events, { contentLocale, languages }] = await Promise.all([
     getPrivateLocale().then((locale) => getTranslations({ locale, namespace: 'app.packs.new' })),
     db
       .select({
@@ -36,6 +38,7 @@ export default async function NewPackPage() {
         ),
       )
       .orderBy(EventTable.name),
+    getContentLanguages(userId),
   ]);
 
   return (
@@ -56,7 +59,10 @@ export default async function NewPackPage() {
           }
         />
       ) : (
-        <PackForm events={events} />
+        <PackForm
+          events={events}
+          translationLocales={translationLocalesFor(languages, contentLocale)}
+        />
       )}
     </PageContainer>
   );

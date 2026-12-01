@@ -5,10 +5,12 @@ import {
   MeetingTable,
   PackPurchaseTable,
   PaymentTransferTable,
+  ScheduleTable,
   schedulingSettings,
   SlotReservationTable,
   UserTable,
 } from '@/drizzle/schema';
+import { formatEmailAmount, normalizeLocale } from '@/emails/utils/i18n';
 import {
   NOTIFICATION_TYPE_ACCOUNT_UPDATE,
   NOTIFICATION_TYPE_SECURITY_ALERT,
@@ -22,11 +24,10 @@ import {
   PAYMENT_TRANSFER_STATUS_READY,
   PAYMENT_TRANSFER_STATUS_REFUNDED,
 } from '@/lib/constants/payment-transfers';
+import { resolveExpertLocale } from '@/lib/i18n/expert-locale';
 import { getIntlLocale } from '@/lib/i18n/utils';
 import { triggerWorkflow } from '@/lib/integrations/email';
 import { emailDateParts } from '@/lib/integrations/email/dates';
-import { sendEmail } from '@/lib/integrations/email/email';
-import { elevaEmailService } from '@/lib/integrations/email/email-service';
 import { stripe, withRetry } from '@/lib/integrations/stripe';
 import { alertAdmin } from '@/lib/monitoring/admin-alert';
 import { createUserNotification } from '@/lib/notifications/core';
@@ -47,9 +48,13 @@ import {
 import { recordReleasedShare } from '@/lib/payments/release-share';
 import { redisManager } from '@/lib/redis/manager';
 import { findBlockedDateConflict } from '@/lib/utils/blocked-dates';
-import { extractLocaleFromPaymentIntent } from '@/lib/utils/locale';
+import { extractLocaleFromPaymentIntent, toBookingLocale } from '@/lib/utils/locale';
 import { logAuditEvent } from '@/lib/utils/server/audit';
-import { format } from 'date-fns-tz';
+import {
+  getLocalizedEventName,
+  inviteEventName,
+  localizeEventName,
+} from '@/server/localized-content';
 import { and, eq, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import Stripe from 'stripe';
 
@@ -98,6 +103,55 @@ function friendlyPaymentMethod(type: string | string[] | null | undefined): stri
     google_pay: 'Google Pay',
   };
   return labels[primary] ?? primary.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/**
+ * Body of the expert's "payment received" email (rendered verbatim by the
+ * marketplace-event template), in the expert's language.
+ */
+export function paymentReceivedMessage({
+  locale,
+  amount,
+  clientName,
+  serviceName,
+  sessionDate,
+}: {
+  locale: string;
+  /** Already formatted with its currency (formatEmailAmount). */
+  amount: string;
+  clientName?: string | null;
+  serviceName?: string | null;
+  sessionDate: string;
+}): string {
+  const client = clientName?.trim();
+  const service = serviceName?.trim();
+  switch (normalizeLocale(locale)) {
+    case 'pt':
+      return `Recebeu um pagamento de ${amount} pela sessão${service ? ` "${service}"` : ''}${client ? ` com ${client}` : ''} (${sessionDate}).`;
+    case 'br':
+      return `Você recebeu um pagamento de ${amount} pela sessão${service ? ` "${service}"` : ''}${client ? ` com ${client}` : ''} (${sessionDate}).`;
+    case 'es':
+      return `Has recibido un pago de ${amount} por la sesión${service ? ` "${service}"` : ''}${client ? ` con ${client}` : ''} (${sessionDate}).`;
+    default:
+      return `You received a payment of ${amount} for the session${service ? ` "${service}"` : ''}${client ? ` with ${client}` : ''} (${sessionDate}).`;
+  }
+}
+
+/**
+ * Body of the client's "payment failed" email, in their language. Stripe's
+ * reason is English, so it is only shown in the English copy.
+ */
+export function paymentFailedMessage(locale: string, reason?: string | null): string {
+  switch (normalizeLocale(locale)) {
+    case 'pt':
+      return 'Não foi possível concluir o seu pagamento, por isso a marcação foi cancelada. Pode voltar a marcar com outro método de pagamento.';
+    case 'br':
+      return 'Não foi possível concluir o seu pagamento, por isso o agendamento foi cancelado. Você pode agendar novamente com outra forma de pagamento.';
+    case 'es':
+      return 'No se pudo completar tu pago, así que la reserva se ha cancelado. Puedes volver a reservar con otro método de pago.';
+    default:
+      return `Your payment could not be completed${reason ? ` (${reason})` : ''}, so the booking was cancelled. You can book again with another payment method.`;
+  }
 }
 
 // Note: notifyExpertOfPaymentSuccess was removed - it incorrectly used user-lifecycle
@@ -261,11 +315,15 @@ async function createDeferredCalendarEvent(
     startTime: Date;
     guestNotes: string | null;
     timezone: string;
+    /** The client's language stored on the meeting (null on older rows). */
+    locale?: string | null;
   },
   paymentIntent: Stripe.PaymentIntent,
 ) {
   try {
     console.log(`📅 Creating deferred calendar event for meeting ${meeting.id}...`);
+    const clientLocale =
+      toBookingLocale(meeting.locale) ?? extractLocaleFromPaymentIntent(paymentIntent);
 
     // 🔒 IDEMPOTENCY CLAIM: Atomically claim the meeting to prevent duplicate calendar events
     // This protects against concurrent webhook retries creating multiple Google Calendar events
@@ -329,9 +387,11 @@ async function createDeferredCalendarEvent(
         startTime: meeting.startTime,
         guestNotes: meeting.guestNotes || undefined,
         durationInMinutes: event.durationInMinutes,
-        eventName: event.name,
+        // Invite in English; the client's confirmation email in their language.
+        eventName: await inviteEventName(event),
+        clientEventName: await localizeEventName(event, clientLocale),
         timezone: meeting.timezone,
-        locale: extractLocaleFromPaymentIntent(paymentIntent),
+        locale: clientLocale,
       });
     } catch (createError) {
       console.error(`❌ Calendar creation failed for meeting ${meeting.id}:`, createError);
@@ -391,9 +451,9 @@ async function createDeferredCalendarEvent(
         guestTimezone: meeting.timezone,
         startTime: meeting.startTime,
         meetingUrl,
-        locale: extractLocaleFromPaymentIntent(paymentIntent),
         event: {
           name: event.name,
+          translations: event.translations,
           durationInMinutes: event.durationInMinutes,
           user: event.user,
         },
@@ -786,9 +846,13 @@ function isValidTimeZone(timeZone: string): boolean {
   }
 }
 
-/** A BCP 47 tag Intl accepts (`pt_BR` → `pt-BR`, `pt` → `pt-PT`); English if malformed. */
+/**
+ * A BCP 47 tag Intl accepts (`br`/`pt_BR` → `pt-BR`, `pt` → `pt-PT`); English
+ * if malformed. (`br` alone would be Breton to Intl.)
+ */
 function resolveEmailLocale(locale: string): string {
-  const candidate = getIntlLocale((locale || 'en').replace(/_/g, '-'));
+  const raw = (locale || 'en').replace(/_/g, '-');
+  const candidate = raw.toLowerCase() === 'br' ? 'pt-BR' : getIntlLocale(raw);
   try {
     return Intl.DateTimeFormat.supportedLocalesOf(candidate)[0] ?? 'en';
   } catch {
@@ -808,6 +872,8 @@ export async function notifyBookingRefund({
 }: {
   paymentIntent: Pick<Stripe.PaymentIntent, 'id' | 'amount' | 'metadata'>;
   meetingData: {
+    /** The event (service) id, for its name in the client's language. */
+    id?: string;
     expert: string;
     guest: string;
     guestName?: string;
@@ -818,6 +884,7 @@ export async function notifyBookingRefund({
   reason: 'time_range_overlap' | 'expert_blocked_date' | 'unknown_conflict';
 }): Promise<void> {
   if (!meetingData.guest) return;
+  const locale = extractLocaleFromPaymentIntent(paymentIntent as Stripe.PaymentIntent);
 
   const expertUser = meetingData.expert
     ? await db.query.UserTable.findFirst({
@@ -836,10 +903,10 @@ export async function notifyBookingRefund({
     new Date(meetingData.start),
     paymentIntent.amount,
     paymentIntent.amount,
-    extractLocaleFromPaymentIntent(paymentIntent as Stripe.PaymentIntent),
+    locale,
     reason,
     undefined,
-    undefined,
+    meetingData.id ? await getLocalizedEventName(meetingData.id, locale, '') : undefined,
     paymentIntent.id,
     meetingData.timezone,
   );
@@ -939,9 +1006,9 @@ async function processPartialRefund(
  * @param startTime - Original appointment start time
  * @param refundAmount - Amount refunded in cents
  * @param originalAmount - Original payment amount in cents
- * @param locale - Customer's locale for i18n (en, pt, es)
+ * @param locale - Customer's locale for i18n (en, pt, br, es)
  * @param conflictReason - Type of conflict (time_range_overlap, expert_blocked_date, etc.)
- * @param serviceName - Optional service/event name
+ * @param serviceName - The service name in the customer's language (omitted row when empty)
  * @param transactionId - Optional Stripe payment intent ID for reference
  */
 async function notifyAppointmentConflict(
@@ -974,64 +1041,44 @@ async function notifyAppointmentConflict(
       clientTimeZone,
     );
 
-    // Render the branded refund notification template
-    const html = await elevaEmailService.renderRefundNotification({
-      customerName: guestName,
-      expertName,
-      serviceName: serviceName || 'Appointment',
-      appointmentDate,
-      appointmentTime,
-      originalAmount: originalAmountFormatted,
-      refundAmount: refundAmountFormatted,
-      currency: 'EUR',
-      refundReason: conflictReason,
-      transactionId,
-      locale,
-    });
-
-    // Determine subject based on locale
-    const subjects: Record<string, string> = {
-      en: `Appointment Conflict - Full Refund Processed`,
-      pt: `Conflito de Agendamento - Reembolso Total Processado`,
-      es: `Conflicto de Cita - Reembolso Total Procesado`,
-    };
-    const localePrefix = locale.toLowerCase().split('-')[0];
-    const subject = subjects[localePrefix] || subjects.en;
-
-    await sendEmail({
-      to: guestEmail,
-      subject,
-      html,
-    });
-
-    console.log(
-      `✅ Branded refund notification sent to ${guestEmail} (reason: ${conflictReason}${minimumNoticeHours ? `, minimum notice: ${minimumNoticeHours}h` : ''})`,
-    );
-
-    // Trigger Novu workflow for activity tracking (in-app notification)
-    // Note: Guest may not have a Novu subscriber ID, so we use email as subscriber
-    try {
-      await triggerWorkflow({
-        workflowId: 'marketplace-universal',
-        to: {
-          subscriberId: guestEmail, // Use email as subscriber ID for guests
-          email: guestEmail,
-          firstName: guestName.split(' ')[0] || guestName,
-        },
-        payload: {
-          eventType: 'refund-processed' as const,
-          amount: refundAmountFormatted,
+    // Branded refund email (payment-universal `refunded`: same template and
+    // localized subject as before, now idempotent per payment). This is the
+    // only email: the client used to also get a `marketplace-universal`
+    // "refund processed" email meant for experts (it greeted them with the
+    // expert's name).
+    const result = await triggerWorkflow({
+      workflowId: 'payment-universal',
+      to: {
+        subscriberId: guestEmail,
+        email: guestEmail,
+        firstName: guestName.split(' ')[0] || guestName,
+      },
+      payload: {
+        eventType: 'refunded',
+        amount: refundAmountFormatted,
+        currency: 'EUR',
+        customerName: guestName,
+        transactionId,
+        refundDetails: {
           expertName,
+          serviceName: serviceName || undefined,
           appointmentDate,
-          message: `Your payment of €${refundAmountFormatted} has been refunded due to a scheduling conflict.`,
-          dashboardUrl: '/',
+          appointmentTime,
+          originalAmount: originalAmountFormatted,
+          refundReason: conflictReason,
         },
-        transactionId: transactionId ? `refund-${transactionId}` : undefined,
-      });
-      console.log(`✅ Novu refund activity tracked for ${guestEmail}`);
-    } catch (novuError) {
-      // Don't fail the notification if Novu tracking fails
-      console.error('⚠️ Failed to track refund in Novu (non-critical):', novuError);
+        locale,
+        userSegment: 'patient',
+      },
+      transactionId: transactionId ? `refund-${transactionId}` : undefined,
+    });
+
+    if (result) {
+      console.log(
+        `✅ Branded refund notification sent to ${guestEmail} (reason: ${conflictReason}${minimumNoticeHours ? `, minimum notice: ${minimumNoticeHours}h` : ''})`,
+      );
+    } else {
+      console.error(`❌ Refund notification not sent to ${guestEmail} (see email logs)`);
     }
   } catch (error) {
     console.error('Error sending refund notification:', error);
@@ -1289,7 +1336,9 @@ export async function handlePaymentSucceeded(
               ? `${expertUser.firstName || ''} ${expertUser.lastName || ''}`.trim() || 'Expert'
               : 'Expert';
 
-            // Notify customer about the conflict with branded email
+            // Notify customer about the conflict with branded email, in their
+            // language (service name included).
+            const clientLocale = extractLocaleFromPaymentIntent(paymentIntent);
             await notifyAppointmentConflict(
               meetingData.guest,
               meetingData.guestName || 'Guest',
@@ -1297,10 +1346,12 @@ export async function handlePaymentSucceeded(
               appointmentStart,
               refund.amount,
               paymentIntent.amount,
-              extractLocaleFromPaymentIntent(paymentIntent),
+              clientLocale,
               conflictResult.reason || 'unknown_conflict',
               conflictResult.minimumNoticeHours,
-              undefined, // serviceName - will be fetched if needed
+              meetingData.id
+                ? await getLocalizedEventName(meetingData.id, clientLocale, '')
+                : undefined,
               paymentIntent.id, // transactionId for reference
               meetingData.timezone || undefined,
             );
@@ -1663,12 +1714,30 @@ export async function handlePaymentSucceeded(
         try {
           const user = await db.query.UserTable.findFirst({
             where: eq(UserTable.clerkUserId, transfer.expertClerkUserId),
-            columns: { clerkUserId: true, firstName: true, lastName: true, email: true },
+            columns: {
+              clerkUserId: true,
+              firstName: true,
+              lastName: true,
+              email: true,
+              locale: true,
+              country: true,
+            },
           });
 
           if (user) {
-            const sessionDate = format(meeting.startTime, 'EEEE, MMMM d, yyyy');
+            // In the expert's language and timezone.
+            const expertLocale = resolveExpertLocale(user);
+            const expertSchedule = await db.query.ScheduleTable.findFirst({
+              where: eq(ScheduleTable.clerkUserId, user.clerkUserId),
+              columns: { timezone: true },
+            });
+            const sessionDate = emailDateParts(
+              meeting.startTime,
+              expertSchedule?.timezone || meeting.timezone,
+              expertLocale,
+            ).date;
             const amount = (transfer.amount / 100).toFixed(2); // Convert cents to euros
+            const serviceName = await getLocalizedEventName(meeting.eventId, expertLocale, '');
 
             const payload = {
               eventType: 'payment-received' as const,
@@ -1678,7 +1747,14 @@ export async function handlePaymentSucceeded(
               transactionId: paymentIntent.id,
               dashboardUrl: '/account/billing',
               expertName: `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Expert',
-              message: `Payment of €${amount} received for session on ${sessionDate}`,
+              message: paymentReceivedMessage({
+                locale: expertLocale,
+                amount: formatEmailAmount(amount, transfer.currency || 'EUR', expertLocale),
+                clientName: meeting.guestName,
+                serviceName,
+                sessionDate,
+              }),
+              locale: expertLocale,
             };
 
             await triggerWorkflow({
@@ -1702,6 +1778,7 @@ export async function handlePaymentSucceeded(
                   timestamp: new Date().toISOString(),
                 },
               },
+              transactionId: `payment-received-${paymentIntent.id}`,
             });
             console.log('✅ Marketplace payment notification sent via Novu');
           }
@@ -1723,6 +1800,8 @@ export async function handlePaymentSucceeded(
             event: {
               columns: {
                 name: true,
+                translations: true,
+                clerkUserId: true,
                 durationInMinutes: true,
               },
             },
@@ -1745,13 +1824,15 @@ export async function handlePaymentSucceeded(
           const guestName = meetingDetails.guestName ?? 'Guest';
           const expertName =
             `${userDetails.firstName ?? ''} ${userDetails.lastName ?? ''}`.trim() || 'Our Expert';
-          const eventName = meetingDetails.event.name;
           const meetingStartTime = meetingDetails.startTime; // Date object
           const meetingTimezone = meetingDetails.timezone || 'UTC'; // Default to UTC if not set
           const durationMinutes = meetingDetails.event.durationInMinutes;
 
-          // In the client's language and timezone (was always English).
-          const emailLocale = extractLocaleFromPaymentIntent(paymentIntent);
+          // In the client's language (stored on the meeting; older rows: the
+          // checkout metadata) and timezone, service name included.
+          const emailLocale =
+            toBookingLocale(meetingDetails.locale) ?? extractLocaleFromPaymentIntent(paymentIntent);
+          const eventName = await localizeEventName(meetingDetails.event, emailLocale);
           const startParts = emailDateParts(meetingStartTime, meetingTimezone, emailLocale);
           const endParts = emailDateParts(
             new Date(meetingStartTime.getTime() + durationMinutes * 60000),
@@ -1764,7 +1845,7 @@ export async function handlePaymentSucceeded(
 
           try {
             console.log(`Attempting to trigger payment receipt via Novu workflow to ${guestEmail}`);
-            const locale = extractLocaleFromPaymentIntent(paymentIntent);
+            const locale = emailLocale;
             const amount = (paymentIntent.amount / 100).toFixed(2);
             const currency = paymentIntent.currency?.toUpperCase() || 'EUR';
 
@@ -1875,6 +1956,7 @@ export async function handlePaymentFailed(paymentIntent: Stripe.PaymentIntent) {
         meetingUrl: MeetingTable.meetingUrl,
         guestNotes: MeetingTable.guestNotes,
         eventId: MeetingTable.eventId,
+        locale: MeetingTable.locale,
       });
 
     const meetingDetails = updatedMeetings.length > 0 ? updatedMeetings[0] : null;
@@ -1972,7 +2054,7 @@ export async function handlePaymentFailed(paymentIntent: Stripe.PaymentIntent) {
     if (meetingDetails) {
       const eventInfo = await db.query.EventTable.findFirst({
         where: eq(EventTable.id, meetingDetails.eventId),
-        columns: { name: true, durationInMinutes: true },
+        columns: { name: true, translations: true, clerkUserId: true, durationInMinutes: true },
       });
 
       const expertInfo = await db.query.UserTable.findFirst({
@@ -1985,13 +2067,15 @@ export async function handlePaymentFailed(paymentIntent: Stripe.PaymentIntent) {
         const guestName = meetingDetails.guestName ?? 'Guest';
         const expertName =
           `${expertInfo.firstName ?? ''} ${expertInfo.lastName ?? ''}`.trim() || 'Our Expert';
-        const eventName = eventInfo.name;
         const meetingStartTime = meetingDetails.startTime;
         const meetingTimezone = meetingDetails.timezone || 'UTC';
         const durationMinutes = eventInfo.durationInMinutes;
 
-        // In the client's language and timezone (was always English).
-        const emailLocale = extractLocaleFromPaymentIntent(paymentIntent);
+        // In the client's language (stored on the meeting; older rows: the
+        // checkout metadata) and timezone, service name included.
+        const emailLocale =
+          toBookingLocale(meetingDetails.locale) ?? extractLocaleFromPaymentIntent(paymentIntent);
+        const eventName = await localizeEventName(eventInfo, emailLocale);
         const startParts = emailDateParts(meetingStartTime, meetingTimezone, emailLocale);
         const endParts = emailDateParts(
           new Date(meetingStartTime.getTime() + durationMinutes * 60000),
@@ -2006,7 +2090,7 @@ export async function handlePaymentFailed(paymentIntent: Stripe.PaymentIntent) {
           console.log(
             `Attempting to trigger payment failed notification via Novu to ${guestEmail}`,
           );
-          const locale = extractLocaleFromPaymentIntent(paymentIntent);
+          const locale = emailLocale;
           const amount = (paymentIntent.amount / 100).toFixed(2);
           const currency = paymentIntent.currency?.toUpperCase() || 'EUR';
 
@@ -2025,7 +2109,7 @@ export async function handlePaymentFailed(paymentIntent: Stripe.PaymentIntent) {
               currency,
               customerName: guestName,
               transactionId: paymentIntent.id,
-              message: `Your payment failed. Reason: ${lastPaymentError}. Please update your payment information and try booking again.`,
+              message: paymentFailedMessage(locale, paymentIntent.last_payment_error?.message),
               appointmentDetails: {
                 service: eventName,
                 expert: expertName,
@@ -2629,6 +2713,9 @@ export async function handlePaymentIntentRequiresAction(paymentIntent: Stripe.Pa
         const endDateTime = new Date(startDateTime);
         endDateTime.setMinutes(endDateTime.getMinutes() + event[0].durationInMinutes);
 
+        // The client's language, kept on the hold for the reminder/expiry emails.
+        const locale = extractLocaleFromPaymentIntent(paymentIntent);
+
         // Hold the slot until the voucher expires. The guest's checkout
         // already holds this slot (one hold per slot), so extend that hold
         // instead of inserting a second one; another guest's hold is left alone.
@@ -2640,6 +2727,7 @@ export async function handlePaymentIntentRequiresAction(paymentIntent: Stripe.Pa
           endTime: endDateTime,
           expiresAt: voucherExpiresAt,
           stripePaymentIntentId: paymentIntent.id,
+          locale,
         };
         const sameGuest = sql`lower(${SlotReservationTable.guestEmail}) = lower(${customerEmail || ''})`;
         try {
@@ -2648,7 +2736,7 @@ export async function handlePaymentIntentRequiresAction(paymentIntent: Stripe.Pa
             .values(voucherHold)
             .onConflictDoUpdate({
               target: [SlotReservationTable.eventId, SlotReservationTable.startTime],
-              set: { expiresAt: voucherExpiresAt, stripePaymentIntentId: paymentIntent.id },
+              set: { expiresAt: voucherExpiresAt, stripePaymentIntentId: paymentIntent.id, locale },
               setWhere: sameGuest,
             });
         } catch (holdError) {
@@ -2657,7 +2745,7 @@ export async function handlePaymentIntentRequiresAction(paymentIntent: Stripe.Pa
           if ((holdError as { code?: string })?.code !== '42P10') throw holdError;
           const extended = await db
             .update(SlotReservationTable)
-            .set({ expiresAt: voucherExpiresAt, stripePaymentIntentId: paymentIntent.id })
+            .set({ expiresAt: voucherExpiresAt, stripePaymentIntentId: paymentIntent.id, locale })
             .where(
               and(
                 eq(SlotReservationTable.eventId, eventId),
@@ -2703,8 +2791,8 @@ export async function handlePaymentIntentRequiresAction(paymentIntent: Stripe.Pa
             const multibancoAmount = (paymentIntent.amount / 100).toFixed(2);
             const hostedVoucherUrl = multibancoDetails.hosted_voucher_url || '';
 
-            // Extract locale for internationalization
-            const locale = extractLocaleFromPaymentIntent(paymentIntent);
+            // The service name in the client's language.
+            const serviceName = await localizeEventName(event[0], locale);
 
             // Dates in the client's time zone and language (date-fns-tz `format`
             // doesn't convert, which showed UTC times).
@@ -2721,7 +2809,7 @@ export async function handlePaymentIntentRequiresAction(paymentIntent: Stripe.Pa
               customerEmail,
               resolvedCustomerName,
               resolvedExpertName,
-              serviceName: event[0].name,
+              serviceName,
               multibancoEntity,
               multibancoReference,
               multibancoAmount,
@@ -2743,7 +2831,7 @@ export async function handlePaymentIntentRequiresAction(paymentIntent: Stripe.Pa
               payload: {
                 customerName: resolvedCustomerName,
                 expertName: resolvedExpertName,
-                serviceName: event[0].name,
+                serviceName,
                 appointmentDate,
                 appointmentTime,
                 timezone,

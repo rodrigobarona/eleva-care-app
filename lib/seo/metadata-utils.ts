@@ -1,3 +1,4 @@
+import { languageAlternates, localizedUrl } from '@/lib/i18n/public-content';
 import { type Locale, locales } from '@/lib/i18n/routing';
 import {
   constructEventImage,
@@ -8,6 +9,7 @@ import {
   type UserProfileImageProps,
 } from '@/lib/og-images/components';
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 
 interface SEOConfig {
   locale: Locale;
@@ -30,65 +32,70 @@ interface SEOConfig {
   keywords?: string[];
   type?: 'website' | 'article';
   noIndex?: boolean;
+  /**
+   * Locales listed as hreflang alternates (plus `x-default`). Defaults to every
+   * locale; expert pages pass only the languages the expert offers.
+   */
+  alternateLocales?: readonly Locale[];
+}
+
+/** OpenGraph locale (language_TERRITORY) for a route locale. */
+const OG_LOCALES: Record<Locale, string> = {
+  en: 'en_US',
+  es: 'es_ES',
+  pt: 'pt_PT',
+  'pt-BR': 'pt_BR',
+};
+
+/** The OG image route renders its labels in this locale. */
+function withImageLocale(url: string, locale: Locale): string {
+  return `${url}${url.includes('?') ? '&' : '?'}locale=${encodeURIComponent(locale)}`;
 }
 
 /**
- * Generate comprehensive metadata for a page following Next.js 15 best practices
+ * Generate comprehensive metadata for a page following Next.js best practices
  * Includes alternates, canonical URLs, OpenGraph, Twitter, and robots configuration
  */
-export function generatePageMetadata(config: SEOConfig): Metadata {
+export async function generatePageMetadata(config: SEOConfig): Promise<Metadata> {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+  const t = await getTranslations({ locale: config.locale, namespace: 'seo' });
 
-  // Construct the current page URL
-  const isDefaultLocale = config.locale === 'en';
-  const pathPrefix = isDefaultLocale ? '' : `/${config.locale}`;
-  const fullPath = config.path === '/' ? '' : config.path;
-  const currentUrl = `${baseUrl}${pathPrefix}${fullPath}`;
+  const currentUrl = localizedUrl(baseUrl, config.locale, config.path);
+  const alternateLocales = config.alternateLocales ?? locales;
 
   // Generate dynamic OG image if specified, otherwise use default
   let image;
 
   if (config.ogImage) {
     let ogImageUrl: string;
-
-    switch (config.ogImage.type) {
-      case 'profile':
-        ogImageUrl = constructUserProfileImage(config.ogImage.data as UserProfileImageProps);
-        break;
-      case 'generic':
-        ogImageUrl = constructGenericImage(config.ogImage.data as GenericImageProps);
-        break;
-      case 'event':
-        ogImageUrl = constructEventImage(config.ogImage.data as EventImageProps);
-        break;
-      default:
-        ogImageUrl = '/img/eleva-care-share.png';
-    }
-
-    // Generate appropriate alt text based on image type
     let altText: string;
+
     switch (config.ogImage.type) {
       case 'profile': {
         const profileData = config.ogImage.data as UserProfileImageProps;
-        altText = `${profileData.name} - Healthcare Expert | Eleva Care`;
+        ogImageUrl = constructUserProfileImage(profileData);
+        altText = t('profile.imageAlt', { name: profileData.name });
         break;
       }
       case 'generic': {
         const genericData = config.ogImage.data as GenericImageProps;
+        ogImageUrl = constructGenericImage(genericData);
         altText = genericData.title;
         break;
       }
       case 'event': {
         const eventData = config.ogImage.data as EventImageProps;
-        altText = `${eventData.title} with ${eventData.expertName} | Eleva Care`;
+        ogImageUrl = constructEventImage(eventData);
+        altText = t('event.imageAlt', { event: eventData.title, expert: eventData.expertName });
         break;
       }
       default:
+        ogImageUrl = '/img/eleva-care-share.png';
         altText = config.title;
     }
 
     image = {
-      url: `${baseUrl}${ogImageUrl}`,
+      url: `${baseUrl}${ogImageUrl.startsWith('/api/og/') ? withImageLocale(ogImageUrl, config.locale) : ogImageUrl}`,
       width: 1200,
       height: 630,
       alt: altText,
@@ -104,9 +111,11 @@ export function generatePageMetadata(config: SEOConfig): Metadata {
       url: `${baseUrl}/img/eleva-care-share.png`,
       width: 1200,
       height: 680,
-      alt: 'Eleva Care - Expert Healthcare for Women',
+      alt: t('defaultImageAlt'),
     };
   }
+
+  const ogLocale = OG_LOCALES[config.locale] ?? OG_LOCALES.en;
 
   return {
     metadataBase: new URL(baseUrl),
@@ -114,17 +123,10 @@ export function generatePageMetadata(config: SEOConfig): Metadata {
     description: config.description,
     keywords: config.keywords,
 
-    // Canonical URL and alternates for internationalization
+    // Canonical URL and hreflang alternates (with x-default = English)
     alternates: {
       canonical: currentUrl,
-      languages: Object.fromEntries(
-        locales.map((loc) => {
-          const isDefaultLoc = loc === 'en';
-          const locPrefix = isDefaultLoc ? '' : `/${loc}`;
-          const locPath = config.path === '/' ? '' : config.path;
-          return [loc, `${baseUrl}${locPrefix}${locPath}`];
-        }),
-      ),
+      languages: languageAlternates(baseUrl, config.path, alternateLocales),
     },
 
     // OpenGraph configuration
@@ -134,6 +136,10 @@ export function generatePageMetadata(config: SEOConfig): Metadata {
       siteName: config.siteName || 'Eleva Care',
       url: currentUrl,
       type: config.type || 'website',
+      locale: ogLocale,
+      alternateLocale: alternateLocales
+        .map((locale) => OG_LOCALES[locale])
+        .filter((locale) => locale && locale !== ogLocale),
       images: [
         {
           url: image.url,
@@ -180,7 +186,7 @@ export function generateLegalPageMetadata(
   document: string,
   title: string,
   description: string,
-): Metadata {
+): Promise<Metadata> {
   return generatePageMetadata({
     locale,
     path: `/legal/${document}`,
@@ -191,22 +197,49 @@ export function generateLegalPageMetadata(
   });
 }
 
+/** Plain-text excerpt of a markdown bio for meta descriptions. */
+function excerpt(markdown: string, maxLength: number): string {
+  const text = markdown
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[#>*_`~|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length <= maxLength) return text;
+  const cut = text.slice(0, maxLength - 1);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > maxLength * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
+
 /**
- * Generate metadata for user profile pages with dynamic OG image
+ * Generate metadata for user profile pages with dynamic OG image. Pass the
+ * expert's text already in the page's language (see lib/i18n/content.ts).
  */
-export function generateUserProfileMetadata(
-  locale: Locale,
-  username: string,
-  name: string,
-  bio?: string,
-  image?: string,
-  headline?: string,
-  specialties?: string[],
-): Metadata {
-  const title = `${name} - Healthcare Expert | Eleva Care`;
+export async function generateUserProfileMetadata({
+  locale,
+  username,
+  name,
+  bio,
+  image,
+  headline,
+  specialties,
+  alternateLocales,
+}: {
+  locale: Locale;
+  username: string;
+  name: string;
+  bio?: string;
+  image?: string;
+  headline?: string;
+  specialties?: string[];
+  /** The expert's languages as route locales (hreflang). */
+  alternateLocales?: readonly Locale[];
+}): Promise<Metadata> {
+  const t = await getTranslations({ locale, namespace: 'seo' });
+  const title = t('profile.title', { name });
   const description = bio
-    ? `Book a consultation with ${name}. ${bio.substring(0, 120)}...`
-    : `Book a consultation with ${name}, a verified healthcare expert on Eleva Care.`;
+    ? t('profile.descriptionWithBio', { name, bio: excerpt(bio, 120) })
+    : t('profile.description', { name });
 
   return generatePageMetadata({
     locale,
@@ -225,6 +258,7 @@ export function generateUserProfileMetadata(
       },
     },
     type: 'website',
+    alternateLocales,
   });
 }
 
@@ -238,7 +272,7 @@ export function generateGenericPageMetadata(
   description: string,
   variant: 'primary' | 'secondary' | 'accent' = 'primary',
   keywords?: string[],
-): Metadata {
+): Promise<Metadata> {
   return generatePageMetadata({
     locale,
     path,
@@ -258,28 +292,41 @@ export function generateGenericPageMetadata(
 }
 
 /**
- * Generate metadata for event pages with dynamic OG image
+ * Generate metadata for event pages with dynamic OG image. Pass the event's
+ * text already in the page's language.
  */
-export function generateEventMetadata(
-  locale: Locale,
-  username: string,
-  eventSlug: string,
-  title: string,
-  expertName: string,
-  description?: string,
-  expertImage?: string,
-  duration?: string,
-  price?: string,
-): Metadata {
-  const pageTitle = `${title} with ${expertName} | Eleva Care`;
-  const pageDescription =
-    description || `Book a ${title} consultation with ${expertName}, a verified healthcare expert.`;
+export async function generateEventMetadata({
+  locale,
+  username,
+  eventSlug,
+  title,
+  expertName,
+  description,
+  expertImage,
+  duration,
+  price,
+  alternateLocales,
+  noIndex,
+}: {
+  locale: Locale;
+  username: string;
+  eventSlug: string;
+  title: string;
+  expertName: string;
+  description?: string;
+  expertImage?: string;
+  duration?: string;
+  price?: string;
+  alternateLocales?: readonly Locale[];
+  noIndex?: boolean;
+}): Promise<Metadata> {
+  const t = await getTranslations({ locale, namespace: 'seo' });
 
   return generatePageMetadata({
     locale,
     path: `/${username}/${eventSlug}`,
-    title: pageTitle,
-    description: pageDescription,
+    title: t('event.title', { event: title, expert: expertName }),
+    description: description || t('event.description', { event: title, expert: expertName }),
     keywords: [
       'healthcare consultation',
       'expert appointment',
@@ -298,5 +345,7 @@ export function generateEventMetadata(
       },
     },
     type: 'website',
+    alternateLocales,
+    noIndex,
   });
 }

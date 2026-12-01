@@ -1,9 +1,11 @@
 import { db } from '@/drizzle/db';
 import { CategoryTable } from '@/drizzle/schema';
 import { adminAuthMiddleware } from '@/lib/auth/admin-middleware';
-import { listCategories } from '@/server/admin/categories';
+import { HOME_EXPERTS_CACHE_TAG } from '@/lib/constants/cache-tags';
+import { listCategories, parseCategoryTranslations } from '@/server/admin/categories';
 import type { ApiResponse } from '@/types/api';
 import { checkBotId } from 'botid/server';
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 
 export async function GET() {
@@ -67,6 +69,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Name is required' }, { status: 400 });
     }
 
+    const parsedTranslations = parseCategoryTranslations(formData.get('translations'));
+    if (!parsedTranslations.ok) {
+      return NextResponse.json({ error: 'Invalid translations' }, { status: 400 });
+    }
+
     const newCategory = (await db
       .insert(CategoryTable)
       .values({
@@ -74,9 +81,12 @@ export async function POST(request: Request) {
         description: description || null,
         image: image || null,
         parentId: parentId === 'null' ? null : parentId || null,
+        translations: parsedTranslations.translations,
       })
       .returning()) as Array<typeof CategoryTable.$inferSelect>;
 
+    // Category names (and translations) are in the cached home experts list.
+    revalidateTag(HOME_EXPERTS_CACHE_TAG, { expire: 0 });
     return NextResponse.json(newCategory[0]);
   } catch (error) {
     console.error('Error creating category:', error);

@@ -7,8 +7,18 @@ import {
   ELEVA_TEXT_STYLES,
   ELEVA_TYPOGRAPHY,
 } from '@/emails/utils/brand-constants';
-import type { SupportedLocale } from '@/emails/utils/i18n';
+import { cleanEmailName, normalizeLocale } from '@/emails/utils/i18n';
 import { Heading, Hr, Section, Text } from '@react-email/components';
+
+/** Escapes text interpolated into the HTML strings below (dangerouslySetInnerHTML). */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 interface MultibancoBookingPendingProps {
   customerName?: string;
@@ -58,7 +68,7 @@ interface MultibancoBookingPendingProps {
  * ```
  */
 export default function MultibancoBookingPendingTemplate({
-  customerName = 'Customer',
+  customerName = '',
   // `expertName` and `serviceName` intentionally have NO default: the
   // detail-table rows below render conditionally on these props being
   // truthy non-empty strings, so a non-empty default would defeat the
@@ -81,12 +91,18 @@ export default function MultibancoBookingPendingTemplate({
   // Use derived values for translation interpolation so subject /
   // previewText / mainMessage stay readable when the props are missing,
   // without re-introducing fallbacks into the conditional table rows.
+  const lang = normalizeLocale(locale);
+  const clientName = cleanEmailName(customerName);
+  const FALLBACK_EXPERT = {
+    en: 'your expert',
+    pt: 'o seu especialista',
+    br: 'seu especialista',
+    es: 'tu especialista',
+  } as const;
   const expertLabel =
     typeof expertName === 'string' && expertName.trim().length > 0
       ? expertName
-      : locale === 'pt'
-        ? 'o seu especialista'
-        : 'your expert';
+      : FALLBACK_EXPERT[lang];
   // Internationalization support
   const translations = {
     en: {
@@ -94,7 +110,7 @@ export default function MultibancoBookingPendingTemplate({
       previewText: `Complete your booking with ${expertLabel} by paying via Multibanco`,
       title: 'Payment Pending - Complete Your Booking',
       greeting: 'Hello',
-      mainMessage: `We've reserved your appointment with <strong>${expertLabel}</strong> and are waiting for your payment confirmation via Multibanco.`,
+      mainMessage: `We've reserved your appointment with <strong>${escapeHtml(expertLabel)}</strong> and are waiting for your payment confirmation via Multibanco.`,
       appointmentDetails: 'Appointment Details',
       paymentDetails: 'Multibanco Payment Details',
       service: 'Service',
@@ -122,7 +138,7 @@ export default function MultibancoBookingPendingTemplate({
       previewText: `Complete a sua marcação com ${expertLabel} pagando via Multibanco`,
       title: 'Pagamento Pendente - Complete a Sua Marcação',
       greeting: 'Olá',
-      mainMessage: `Reservámos a sua consulta com <strong>${expertLabel}</strong> e aguardamos a confirmação do pagamento via Multibanco.`,
+      mainMessage: `Reservámos a sua consulta com <strong>${escapeHtml(expertLabel)}</strong> e aguardamos a confirmação do pagamento via Multibanco.`,
       appointmentDetails: 'Detalhes da Consulta',
       paymentDetails: 'Detalhes do Pagamento Multibanco',
       service: 'Serviço',
@@ -146,10 +162,66 @@ export default function MultibancoBookingPendingTemplate({
       expiryNotice:
         'O pagamento tem de ser feito antes da data de expiração para garantir a sua consulta.',
     },
+    br: {
+      subject: `Consulta com ${expertLabel} - Pagamento pendente via Multibanco`,
+      previewText: `Conclua seu agendamento com ${expertLabel} pagando via Multibanco`,
+      title: 'Pagamento pendente - Conclua seu agendamento',
+      greeting: 'Olá',
+      mainMessage: `Reservamos sua consulta com <strong>${escapeHtml(expertLabel)}</strong> e estamos aguardando a confirmação do pagamento via Multibanco.`,
+      appointmentDetails: 'Detalhes da consulta',
+      paymentDetails: 'Dados do pagamento Multibanco',
+      service: 'Serviço',
+      expert: 'Especialista',
+      date: 'Data',
+      time: 'Horário',
+      duration: 'Duração',
+      notes: 'Observações',
+      entity: 'Entidade',
+      reference: 'Referência',
+      amount: 'Valor',
+      expires: 'Vence em',
+      instructions:
+        'Para concluir seu agendamento, pague via Multibanco com os dados acima ou abra seu boleto de pagamento:',
+      viewVoucher: 'Ver boleto de pagamento',
+      support: 'Se tiver alguma dúvida ou precisar de ajuda, fale com a nossa equipe de suporte.',
+      minutes: 'minutos',
+      paymentUrgent: 'Pagamento necessário para garantir sua consulta',
+      importantLabel: 'Importante:',
+      expiryNotice:
+        'O pagamento precisa ser feito antes da data de vencimento para garantir sua consulta.',
+    },
+    es: {
+      subject: `Cita con ${expertLabel} - Pago pendiente por Multibanco`,
+      previewText: `Completa tu reserva con ${expertLabel} pagando por Multibanco`,
+      title: 'Pago pendiente - Completa tu reserva',
+      greeting: 'Hola',
+      mainMessage: `Hemos reservado tu cita con <strong>${escapeHtml(expertLabel)}</strong> y estamos esperando la confirmación de tu pago por Multibanco.`,
+      appointmentDetails: 'Detalles de la cita',
+      paymentDetails: 'Datos del pago Multibanco',
+      service: 'Servicio',
+      expert: 'Especialista',
+      date: 'Fecha',
+      time: 'Hora',
+      duration: 'Duración',
+      notes: 'Notas',
+      entity: 'Entidad',
+      reference: 'Referencia',
+      amount: 'Importe',
+      expires: 'Vence',
+      instructions:
+        'Para completar tu reserva, paga por Multibanco con los datos de arriba o abre tu comprobante de pago:',
+      viewVoucher: 'Ver comprobante de pago',
+      support:
+        'Si tienes alguna pregunta o necesitas ayuda, no dudes en contactar con nuestro equipo de soporte.',
+      minutes: 'minutos',
+      paymentUrgent: 'Se requiere el pago para asegurar tu cita',
+      importantLabel: 'Importante:',
+      expiryNotice:
+        'El pago debe completarse antes de la fecha de vencimiento para asegurar tu cita.',
+    },
   };
 
-  // Get translations for the current locale, fallback to English
-  const t = translations[locale as keyof typeof translations] || translations.en;
+  const t = translations[lang];
 
   const subject = t.subject;
   const previewText = t.previewText;
@@ -160,7 +232,7 @@ export default function MultibancoBookingPendingTemplate({
       previewText={previewText}
       headerVariant="branded"
       footerVariant="default"
-      locale={locale as SupportedLocale}
+      locale={lang}
     >
       {/* Premium Warning Banner - Payment Required */}
       <Section style={ELEVA_CARD_STYLES.warning}>
@@ -189,7 +261,7 @@ export default function MultibancoBookingPendingTemplate({
       {/* Premium Personal Greeting */}
       <Section style={{ margin: '32px 0' }}>
         <Text style={{ ...ELEVA_TEXT_STYLES.bodyLarge, margin: '0 0 16px 0' }}>
-          {t.greeting} {customerName},
+          {clientName ? `${t.greeting} ${clientName},` : `${t.greeting},`}
         </Text>
 
         <Text

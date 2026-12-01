@@ -1,6 +1,11 @@
 import * as React from 'react';
 import { EmailButton, EmailLayout } from '@/components/emails';
-import type { SupportedLocale } from '@/emails/utils/i18n';
+import {
+  cleanEmailName,
+  formatEmailAmount,
+  normalizeLocale,
+  type SupportedLocale,
+} from '@/emails/utils/i18n';
 import { Heading, Hr, Section, Text } from '@react-email/components';
 
 // Eleva Care Brand Colors (Premium Healthcare Design System)
@@ -49,34 +54,280 @@ interface ExpertPayoutNotificationProps {
   bankLastFour?: string;
   dashboardUrl?: string;
   supportUrl?: string;
-  _locale?: string; // For i18n support
+  /** Email language (en / pt / br / es). */
+  locale?: string;
+  /** @deprecated Same as `locale` (kept for older callers). */
+  _locale?: string;
+}
+
+type PayoutCopy = {
+  subject: (amount: string, client: string) => string;
+  previewWithDate: (date: string) => string;
+  previewNoDate: string;
+  previewArrival: (date: string) => string;
+  bannerTitle: string;
+  bannerText: string;
+  hello: (name: string) => string;
+  introWithClient: [string, string];
+  introNoClient: string;
+  payoutDetails: string;
+  payoutAmount: string;
+  service: string;
+  appointmentDate: string;
+  appointmentTime: string;
+  client: string;
+  bankInfo: string;
+  destination: string;
+  expectedArrival: string;
+  payoutId: string;
+  note: string;
+  noteText: string;
+  dashboardCta: string;
+  supportCta: string;
+  whatsNext: string;
+  trackTitle: string;
+  trackByDate: (date: string) => string;
+  trackDefault: string;
+  historyTitle: string;
+  historyText: string;
+  questionsTitle: string;
+  questionsText: string;
+  thanks: string;
+  dedication: string;
+};
+
+const COPY: Record<SupportedLocale, PayoutCopy> = {
+  en: {
+    subject: (amount, client) =>
+      client ? `Payout sent: ${amount} for your session with ${client}` : `Payout sent: ${amount}`,
+    previewWithDate: (date) =>
+      `Your earnings from the session on ${date} have been sent to your bank account.`,
+    previewNoDate: 'Your earnings have been sent to your bank account.',
+    previewArrival: (date) => ` Expected arrival: ${date}.`,
+    bannerTitle: 'Payout Sent Successfully!',
+    bannerText: 'Your earnings have been sent to your bank account',
+    hello: (name) => (name ? `Hello ${name}!` : 'Hello!'),
+    introWithClient: [
+      'Great news! Your earnings from the session with',
+      'have been processed and sent to your bank account.',
+    ],
+    introNoClient: 'Great news! Your earnings have been processed and sent to your bank account.',
+    payoutDetails: 'Payout Details',
+    payoutAmount: 'Payout Amount:',
+    service: 'Service:',
+    appointmentDate: 'Session Date:',
+    appointmentTime: 'Session Time:',
+    client: 'Client:',
+    bankInfo: 'Bank Transfer Information',
+    destination: 'Destination Account:',
+    expectedArrival: 'Expected Arrival:',
+    payoutId: 'Payout ID:',
+    note: 'Note:',
+    noteText: 'Bank processing times may vary. Most transfers arrive within 1-2 business days.',
+    dashboardCta: 'View Earnings Dashboard',
+    supportCta: 'Contact Support',
+    whatsNext: "What's Next?",
+    trackTitle: 'Track your transfer:',
+    trackByDate: (date) => `The funds should appear in your bank account by ${date}`,
+    trackDefault: 'The funds should appear in your bank account within 1-2 business days',
+    historyTitle: 'View earnings history:',
+    historyText: 'Check your dashboard for detailed earnings reports',
+    questionsTitle: 'Questions?',
+    questionsText: 'Our support team is here to help with any payout inquiries',
+    thanks: 'Thank you for providing excellent care through Eleva!',
+    dedication:
+      'Your dedication to helping patients makes a real difference in the healthcare community.',
+  },
+  pt: {
+    subject: (amount, client) =>
+      client
+        ? `Pagamento enviado: ${amount} pela sessão com ${client}`
+        : `Pagamento enviado: ${amount}`,
+    previewWithDate: (date) =>
+      `Os seus ganhos da sessão de ${date} foram enviados para a sua conta bancária.`,
+    previewNoDate: 'Os seus ganhos foram enviados para a sua conta bancária.',
+    previewArrival: (date) => ` Chegada prevista: ${date}.`,
+    bannerTitle: 'Pagamento enviado com sucesso!',
+    bannerText: 'Os seus ganhos foram enviados para a sua conta bancária',
+    hello: (name) => (name ? `Olá ${name}!` : 'Olá!'),
+    introWithClient: [
+      'Boas notícias! Os seus ganhos da sessão com',
+      'foram processados e enviados para a sua conta bancária.',
+    ],
+    introNoClient:
+      'Boas notícias! Os seus ganhos foram processados e enviados para a sua conta bancária.',
+    payoutDetails: 'Detalhes do pagamento',
+    payoutAmount: 'Valor transferido:',
+    service: 'Serviço:',
+    appointmentDate: 'Data da sessão:',
+    appointmentTime: 'Hora da sessão:',
+    client: 'Cliente:',
+    bankInfo: 'Transferência bancária',
+    destination: 'Conta de destino:',
+    expectedArrival: 'Chegada prevista:',
+    payoutId: 'ID do pagamento:',
+    note: 'Nota:',
+    noteText:
+      'Os prazos de processamento bancário podem variar. A maioria das transferências chega em 1 a 2 dias úteis.',
+    dashboardCta: 'Ver painel de ganhos',
+    supportCta: 'Contactar o apoio',
+    whatsNext: 'E agora?',
+    trackTitle: 'Acompanhe a transferência:',
+    trackByDate: (date) => `Os fundos devem chegar à sua conta bancária até ${date}`,
+    trackDefault: 'Os fundos devem chegar à sua conta bancária em 1 a 2 dias úteis',
+    historyTitle: 'Histórico de ganhos:',
+    historyText: 'Consulte o seu painel para ver relatórios detalhados dos seus ganhos',
+    questionsTitle: 'Dúvidas?',
+    questionsText: 'A nossa equipa de apoio está disponível para qualquer questão sobre pagamentos',
+    thanks: 'Obrigado por prestar um cuidado excelente através da Eleva!',
+    dedication: 'A sua dedicação aos pacientes faz uma diferença real na área da saúde.',
+  },
+  br: {
+    subject: (amount, client) =>
+      client
+        ? `Repasse enviado: ${amount} pela sessão com ${client}`
+        : `Repasse enviado: ${amount}`,
+    previewWithDate: (date) =>
+      `Seus ganhos da sessão de ${date} foram enviados para sua conta bancária.`,
+    previewNoDate: 'Seus ganhos foram enviados para sua conta bancária.',
+    previewArrival: (date) => ` Previsão de chegada: ${date}.`,
+    bannerTitle: 'Repasse enviado com sucesso!',
+    bannerText: 'Seus ganhos foram enviados para sua conta bancária',
+    hello: (name) => (name ? `Olá, ${name}!` : 'Olá!'),
+    introWithClient: [
+      'Boa notícia! Seus ganhos da sessão com',
+      'foram processados e enviados para sua conta bancária.',
+    ],
+    introNoClient: 'Boa notícia! Seus ganhos foram processados e enviados para sua conta bancária.',
+    payoutDetails: 'Detalhes do repasse',
+    payoutAmount: 'Valor do repasse:',
+    service: 'Serviço:',
+    appointmentDate: 'Data da sessão:',
+    appointmentTime: 'Horário da sessão:',
+    client: 'Cliente:',
+    bankInfo: 'Transferência bancária',
+    destination: 'Conta de destino:',
+    expectedArrival: 'Previsão de chegada:',
+    payoutId: 'ID do repasse:',
+    note: 'Observação:',
+    noteText:
+      'Os prazos de processamento bancário podem variar. A maioria das transferências cai em 1 a 2 dias úteis.',
+    dashboardCta: 'Ver painel de ganhos',
+    supportCta: 'Falar com o suporte',
+    whatsNext: 'E agora?',
+    trackTitle: 'Acompanhe a transferência:',
+    trackByDate: (date) => `O valor deve cair na sua conta até ${date}`,
+    trackDefault: 'O valor deve cair na sua conta em 1 a 2 dias úteis',
+    historyTitle: 'Histórico de ganhos:',
+    historyText: 'Confira seu painel para ver relatórios detalhados dos seus ganhos',
+    questionsTitle: 'Dúvidas?',
+    questionsText: 'Nossa equipe de suporte está à disposição para qualquer dúvida sobre repasses',
+    thanks: 'Obrigado por oferecer um atendimento excelente pela Eleva!',
+    dedication: 'Sua dedicação aos pacientes faz uma diferença real na área da saúde.',
+  },
+  es: {
+    subject: (amount, client) =>
+      client ? `Pago enviado: ${amount} por tu sesión con ${client}` : `Pago enviado: ${amount}`,
+    previewWithDate: (date) =>
+      `Tus ganancias de la sesión del ${date} se han enviado a tu cuenta bancaria.`,
+    previewNoDate: 'Tus ganancias se han enviado a tu cuenta bancaria.',
+    previewArrival: (date) => ` Llegada prevista: ${date}.`,
+    bannerTitle: '¡Pago enviado con éxito!',
+    bannerText: 'Tus ganancias se han enviado a tu cuenta bancaria',
+    hello: (name) => (name ? `¡Hola, ${name}!` : '¡Hola!'),
+    introWithClient: [
+      '¡Buenas noticias! Tus ganancias de la sesión con',
+      'se han procesado y enviado a tu cuenta bancaria.',
+    ],
+    introNoClient:
+      '¡Buenas noticias! Tus ganancias se han procesado y enviado a tu cuenta bancaria.',
+    payoutDetails: 'Detalles del pago',
+    payoutAmount: 'Importe del pago:',
+    service: 'Servicio:',
+    appointmentDate: 'Fecha de la sesión:',
+    appointmentTime: 'Hora de la sesión:',
+    client: 'Cliente:',
+    bankInfo: 'Transferencia bancaria',
+    destination: 'Cuenta de destino:',
+    expectedArrival: 'Llegada prevista:',
+    payoutId: 'ID del pago:',
+    note: 'Nota:',
+    noteText:
+      'Los plazos de procesamiento bancario pueden variar. La mayoría de las transferencias llegan en 1-2 días hábiles.',
+    dashboardCta: 'Ver panel de ganancias',
+    supportCta: 'Contactar con soporte',
+    whatsNext: '¿Y ahora qué?',
+    trackTitle: 'Sigue tu transferencia:',
+    trackByDate: (date) => `Los fondos deberían llegar a tu cuenta bancaria antes del ${date}`,
+    trackDefault: 'Los fondos deberían llegar a tu cuenta bancaria en 1-2 días hábiles',
+    historyTitle: 'Historial de ganancias:',
+    historyText: 'Consulta tu panel para ver informes detallados de tus ganancias',
+    questionsTitle: '¿Preguntas?',
+    questionsText:
+      'Nuestro equipo de soporte está aquí para ayudarte con cualquier duda sobre pagos',
+    thanks: '¡Gracias por ofrecer una atención excelente a través de Eleva!',
+    dedication:
+      'Tu dedicación a tus pacientes marca una diferencia real en el cuidado de la salud.',
+  },
+};
+
+function payoutAmountLabel(amount: string, currency: string, lang: SupportedLocale): string {
+  return formatEmailAmount(amount, currency, lang) || `${currency} ${amount}`;
+}
+
+/** Subject of the expert's payout email (en / pt / br / es). */
+export function expertPayoutNotificationSubject({
+  payoutAmount,
+  currency,
+  clientName,
+  locale,
+}: {
+  payoutAmount: string;
+  currency?: string | null;
+  clientName?: string | null;
+  locale?: string | null;
+}): string {
+  const lang = normalizeLocale(locale);
+  return COPY[lang].subject(
+    payoutAmountLabel(payoutAmount, currency || 'EUR', lang),
+    cleanEmailName(clientName),
+  );
 }
 
 // Neutral fallbacks — realistic samples live only in PreviewProps below.
 // See plan: fix_fake_email_content_bug.
 export const ExpertPayoutNotificationEmail = ({
-  expertName = 'Expert',
+  expertName: rawExpertName = '',
   payoutAmount = '0.00',
   currency = 'EUR',
   appointmentDate = '',
   appointmentTime = '',
-  clientName = 'Customer',
-  serviceName = 'Your appointment',
+  clientName: rawClientName = '',
+  serviceName: rawServiceName = '',
   payoutId = '',
   expectedArrivalDate = '',
   bankLastFour = '',
   dashboardUrl = 'https://eleva.care/dashboard/earnings',
   supportUrl = 'https://eleva.care/support',
-  _locale = 'en',
+  locale,
+  _locale,
 }: ExpertPayoutNotificationProps) => {
-  const subject = `Payout sent: ${currency} ${payoutAmount} for your appointment with ${clientName}`;
+  const lang = normalizeLocale(locale ?? _locale);
+  const t = COPY[lang];
+  const expertName = cleanEmailName(rawExpertName);
+  const clientName = cleanEmailName(rawClientName);
+  const serviceName = rawServiceName.trim();
+  const amountLabel = payoutAmountLabel(payoutAmount, currency, lang);
+  const subject = expertPayoutNotificationSubject({
+    payoutAmount,
+    currency,
+    clientName,
+    locale: lang,
+  });
   // Build the preview conditionally so empty appointmentDate /
-  // expectedArrivalDate don't render as "...on  have been sent...
-  // Expected arrival: ." in the inbox preview.
-  const appointmentSnippet = appointmentDate
-    ? `Your earnings from the appointment on ${appointmentDate} have been sent to your bank account.`
-    : 'Your earnings have been sent to your bank account.';
-  const arrivalSnippet = expectedArrivalDate ? ` Expected arrival: ${expectedArrivalDate}.` : '';
+  // expectedArrivalDate don't leave dangling clauses in the inbox preview.
+  const appointmentSnippet = appointmentDate ? t.previewWithDate(appointmentDate) : t.previewNoDate;
+  const arrivalSnippet = expectedArrivalDate ? t.previewArrival(expectedArrivalDate) : '';
   const previewText = `${appointmentSnippet}${arrivalSnippet}`;
 
   return (
@@ -85,7 +336,7 @@ export const ExpertPayoutNotificationEmail = ({
       previewText={previewText}
       headerVariant="branded"
       footerVariant="default"
-      locale={_locale as SupportedLocale}
+      locale={lang}
     >
       {/* Premium Success Banner - Eleva Brand Colors */}
       <Section
@@ -106,7 +357,7 @@ export const ExpertPayoutNotificationEmail = ({
             color: ELEVA_COLORS.primary,
           }}
         >
-          Payout Sent Successfully!
+          {t.bannerTitle}
         </Heading>
         <Text
           style={{
@@ -117,7 +368,7 @@ export const ExpertPayoutNotificationEmail = ({
             fontWeight: '500',
           }}
         >
-          Your earnings have been sent to your bank account
+          {t.bannerText}
         </Text>
       </Section>
 
@@ -131,7 +382,7 @@ export const ExpertPayoutNotificationEmail = ({
             color: ELEVA_COLORS.neutral.dark,
           }}
         >
-          Hello {expertName}!
+          {t.hello(expertName)}
         </Heading>
         <Text
           style={{
@@ -141,9 +392,15 @@ export const ExpertPayoutNotificationEmail = ({
             margin: '0 0 16px 0',
           }}
         >
-          Great news! Your earnings from the consultation with{' '}
-          <strong style={{ color: ELEVA_COLORS.primary }}>{clientName}</strong> have been processed
-          and sent to your bank account.
+          {clientName ? (
+            <>
+              {t.introWithClient[0]}{' '}
+              <strong style={{ color: ELEVA_COLORS.primary }}>{clientName}</strong>{' '}
+              {t.introWithClient[1]}
+            </>
+          ) : (
+            t.introNoClient
+          )}
         </Text>
       </Section>
 
@@ -168,7 +425,7 @@ export const ExpertPayoutNotificationEmail = ({
             paddingBottom: '12px',
           }}
         >
-          Payout Details
+          {t.payoutDetails}
         </Heading>
 
         <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
@@ -182,7 +439,7 @@ export const ExpertPayoutNotificationEmail = ({
                 fontWeight: '500',
               }}
             >
-              Payout Amount:
+              {t.payoutAmount}
             </td>
             <td
               style={{
@@ -194,34 +451,36 @@ export const ExpertPayoutNotificationEmail = ({
                 textAlign: 'right' as const,
               }}
             >
-              {currency} {payoutAmount}
+              {amountLabel}
             </td>
           </tr>
-          <tr>
-            <td
-              style={{
-                padding: '12px 0',
-                fontSize: ELEVA_TYPOGRAPHY.body.regular.fontSize,
-                fontFamily: ELEVA_TYPOGRAPHY.fontFamily,
-                color: ELEVA_COLORS.neutral.light,
-                fontWeight: '500',
-              }}
-            >
-              Service:
-            </td>
-            <td
-              style={{
-                padding: '12px 0',
-                fontSize: ELEVA_TYPOGRAPHY.body.regular.fontSize,
-                fontFamily: ELEVA_TYPOGRAPHY.fontFamily,
-                color: ELEVA_COLORS.neutral.dark,
-                textAlign: 'right' as const,
-                fontWeight: '600',
-              }}
-            >
-              {serviceName}
-            </td>
-          </tr>
+          {serviceName && (
+            <tr>
+              <td
+                style={{
+                  padding: '12px 0',
+                  fontSize: ELEVA_TYPOGRAPHY.body.regular.fontSize,
+                  fontFamily: ELEVA_TYPOGRAPHY.fontFamily,
+                  color: ELEVA_COLORS.neutral.light,
+                  fontWeight: '500',
+                }}
+              >
+                {t.service}
+              </td>
+              <td
+                style={{
+                  padding: '12px 0',
+                  fontSize: ELEVA_TYPOGRAPHY.body.regular.fontSize,
+                  fontFamily: ELEVA_TYPOGRAPHY.fontFamily,
+                  color: ELEVA_COLORS.neutral.dark,
+                  textAlign: 'right' as const,
+                  fontWeight: '600',
+                }}
+              >
+                {serviceName}
+              </td>
+            </tr>
+          )}
           {appointmentDate && (
             <tr>
               <td
@@ -233,7 +492,7 @@ export const ExpertPayoutNotificationEmail = ({
                   fontWeight: '500',
                 }}
               >
-                Appointment Date:
+                {t.appointmentDate}
               </td>
               <td
                 style={{
@@ -260,7 +519,7 @@ export const ExpertPayoutNotificationEmail = ({
                   fontWeight: '500',
                 }}
               >
-                Appointment Time:
+                {t.appointmentTime}
               </td>
               <td
                 style={{
@@ -276,31 +535,33 @@ export const ExpertPayoutNotificationEmail = ({
               </td>
             </tr>
           )}
-          <tr>
-            <td
-              style={{
-                padding: '12px 0',
-                fontSize: ELEVA_TYPOGRAPHY.body.regular.fontSize,
-                fontFamily: ELEVA_TYPOGRAPHY.fontFamily,
-                color: ELEVA_COLORS.neutral.light,
-                fontWeight: '500',
-              }}
-            >
-              Client:
-            </td>
-            <td
-              style={{
-                padding: '12px 0',
-                fontSize: ELEVA_TYPOGRAPHY.body.regular.fontSize,
-                fontFamily: ELEVA_TYPOGRAPHY.fontFamily,
-                color: ELEVA_COLORS.primary,
-                textAlign: 'right' as const,
-                fontWeight: '600',
-              }}
-            >
-              {clientName}
-            </td>
-          </tr>
+          {clientName && (
+            <tr>
+              <td
+                style={{
+                  padding: '12px 0',
+                  fontSize: ELEVA_TYPOGRAPHY.body.regular.fontSize,
+                  fontFamily: ELEVA_TYPOGRAPHY.fontFamily,
+                  color: ELEVA_COLORS.neutral.light,
+                  fontWeight: '500',
+                }}
+              >
+                {t.client}
+              </td>
+              <td
+                style={{
+                  padding: '12px 0',
+                  fontSize: ELEVA_TYPOGRAPHY.body.regular.fontSize,
+                  fontFamily: ELEVA_TYPOGRAPHY.fontFamily,
+                  color: ELEVA_COLORS.primary,
+                  textAlign: 'right' as const,
+                  fontWeight: '600',
+                }}
+              >
+                {clientName}
+              </td>
+            </tr>
+          )}
         </table>
       </Section>
 
@@ -324,7 +585,7 @@ export const ExpertPayoutNotificationEmail = ({
             paddingBottom: '12px',
           }}
         >
-          Bank Transfer Information
+          {t.bankInfo}
         </Heading>
 
         <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
@@ -339,7 +600,7 @@ export const ExpertPayoutNotificationEmail = ({
                   fontWeight: '500',
                 }}
               >
-                Destination Account:
+                {t.destination}
               </td>
               <td
                 style={{
@@ -366,7 +627,7 @@ export const ExpertPayoutNotificationEmail = ({
                   fontWeight: '500',
                 }}
               >
-                Expected Arrival:
+                {t.expectedArrival}
               </td>
               <td
                 style={{
@@ -393,7 +654,7 @@ export const ExpertPayoutNotificationEmail = ({
                   fontWeight: '500',
                 }}
               >
-                Payout ID:
+                {t.payoutId}
               </td>
               <td
                 style={{
@@ -423,8 +684,7 @@ export const ExpertPayoutNotificationEmail = ({
             border: `1px solid ${ELEVA_COLORS.border}`,
           }}
         >
-          <strong style={{ color: ELEVA_COLORS.primary }}>Note:</strong> Bank processing times may
-          vary. Most transfers arrive within 1-2 business days.
+          <strong style={{ color: ELEVA_COLORS.primary }}>{t.note}</strong> {t.noteText}
         </Text>
       </Section>
 
@@ -449,7 +709,7 @@ export const ExpertPayoutNotificationEmail = ({
             transition: 'all 0.2s ease-in-out',
           }}
         >
-          View Earnings Dashboard
+          {t.dashboardCta}
         </EmailButton>
 
         <EmailButton
@@ -468,7 +728,7 @@ export const ExpertPayoutNotificationEmail = ({
             border: `2px solid ${ELEVA_COLORS.primary}`,
           }}
         >
-          Contact Support
+          {t.supportCta}
         </EmailButton>
       </Section>
 
@@ -482,23 +742,21 @@ export const ExpertPayoutNotificationEmail = ({
             color: ELEVA_COLORS.primary,
           }}
         >
-          What&apos;s Next?
+          {t.whatsNext}
         </Heading>
 
         {[
           {
-            title: 'Track your transfer:',
-            text: expectedArrivalDate
-              ? `The funds should appear in your bank account by ${expectedArrivalDate}`
-              : 'The funds should appear in your bank account within 1-2 business days',
+            title: t.trackTitle,
+            text: expectedArrivalDate ? t.trackByDate(expectedArrivalDate) : t.trackDefault,
           },
           {
-            title: 'View earnings history:',
-            text: 'Check your dashboard for detailed earnings reports',
+            title: t.historyTitle,
+            text: t.historyText,
           },
           {
-            title: 'Questions?',
-            text: 'Our support team is here to help with any payout inquiries',
+            title: t.questionsTitle,
+            text: t.questionsText,
           },
         ].map((item, index) => (
           <Text
@@ -537,7 +795,7 @@ export const ExpertPayoutNotificationEmail = ({
             fontWeight: '700',
           }}
         >
-          Thank you for providing excellent care through Eleva!
+          {t.thanks}
         </Text>
         <Text
           style={{
@@ -548,7 +806,7 @@ export const ExpertPayoutNotificationEmail = ({
             fontWeight: '500',
           }}
         >
-          Your dedication to helping patients makes a real difference in the healthcare community.
+          {t.dedication}
         </Text>
       </Section>
     </EmailLayout>
@@ -571,5 +829,5 @@ ExpertPayoutNotificationEmail.PreviewProps = {
   bankLastFour: '••••4242',
   dashboardUrl: 'https://eleva.care/dashboard/earnings',
   supportUrl: 'https://eleva.care/support',
-  _locale: 'en',
+  locale: 'en',
 } as ExpertPayoutNotificationProps;

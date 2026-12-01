@@ -48,7 +48,8 @@
   "backToDashboard": "Voltar ao painel",
   "userMenu": {
     "administration": "Administração",
-    "logOut": "Terminar sessão"
+    "logOut": "Terminar sessão",
+    "language": "Idioma"
   },
   "breadcrumb": {
     "label": "Navegação estrutural",

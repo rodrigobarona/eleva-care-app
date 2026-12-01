@@ -1,5 +1,6 @@
 'use client';
 
+import { LANGUAGE_NATIVE_NAMES, translationLocalesFor } from '@/components/features/i18n/languages';
 import {
   FloatingSaveButton,
   SettingsSection,
@@ -7,6 +8,7 @@ import {
   StatusBadge,
 } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Form,
   FormControl,
@@ -28,7 +30,16 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { SOCIAL_MEDIA_LIST } from '@/lib/constants/social-media';
-import { profileFormSchema } from '@/schema/profile';
+import {
+  CONTENT_LOCALES,
+  type ContentLocale,
+  contentLocaleTag,
+  type ContentTranslations,
+  DEFAULT_EXPERT_LANGUAGES,
+  isContentLocale,
+  type ProfileTranslatableField,
+} from '@/lib/i18n/content';
+import { PROFILE_FIELD_MAX_LENGTHS, profileFormSchema } from '@/schema/profile';
 import { useUser } from '@clerk/nextjs';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Info, RotateCcw, Upload } from 'lucide-react';
@@ -37,9 +48,11 @@ import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import React, { useMemo, useRef, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
+
+import { type TranslationField, TranslationTabs } from './TranslationTabs';
 
 /** Same shape as the editor (toolbar + 200px content), so nothing jumps when it loads. */
 function RichTextEditorSkeleton() {
@@ -100,6 +113,11 @@ export type ExpertFormInitialData = {
   primaryCategoryId?: string;
   secondaryCategoryId?: string;
   socialLinks: { name: string; url: string }[];
+  /** The language headline and bios are written in. */
+  contentLocale?: string;
+  /** Languages the expert offers. */
+  languages?: string[];
+  translations?: ContentTranslations<ProfileTranslatableField>;
   isVerified: boolean;
   isTopExpert: boolean;
 };
@@ -135,8 +153,16 @@ function createExpertFormSchema(t: Translate) {
       .nullable()
       .optional(),
     headline: z.string().min(2, t('validation.headlineTooShort')).optional(),
-    shortBio: z.string().max(160, t('validation.shortBioTooLong')).optional(),
-    longBio: z.string().max(2000, t('validation.longBioTooLong')).optional(),
+    shortBio: z
+      .string()
+      .max(PROFILE_FIELD_MAX_LENGTHS.shortBio, t('validation.shortBioTooLong'))
+      .optional(),
+    longBio: z
+      .string()
+      .max(PROFILE_FIELD_MAX_LENGTHS.longBio, t('validation.longBioTooLong'))
+      .optional(),
+    languages: z.array(z.enum(CONTENT_LOCALES)).min(1, t('validation.languagesRequired')),
+    contentLocale: z.enum(CONTENT_LOCALES),
     primaryCategoryId: categoryId.min(1, t('validation.primaryCategoryRequired')),
     secondaryCategoryId: z.union([z.literal('none'), z.literal(''), categoryId]).optional(),
     socialLinks: z.array(
@@ -160,6 +186,20 @@ function createExpertFormSchema(t: Translate) {
   });
 }
 
+const LONG_BIO_FEATURES = {
+  images: true,
+  tables: true,
+  colors: true,
+  alignment: true,
+  typography: true,
+  links: true,
+};
+
+function initialLanguages(languages: string[] | undefined): ContentLocale[] {
+  const valid = (languages ?? []).filter(isContentLocale);
+  return valid.length > 0 ? valid : [...DEFAULT_EXPERT_LANGUAGES];
+}
+
 export function ExpertForm({ initialData, categories, account }: ExpertFormProps) {
   const t = useTranslations('app.profile');
   const { user } = useUser();
@@ -180,6 +220,9 @@ export function ExpertForm({ initialData, categories, account }: ExpertFormProps
       headline: initialData?.headline || '',
       shortBio: initialData?.shortBio || '',
       longBio: initialData?.longBio || '',
+      languages: initialLanguages(initialData?.languages),
+      contentLocale: isContentLocale(initialData?.contentLocale) ? initialData.contentLocale : 'en',
+      translations: initialData?.translations ?? {},
       primaryCategoryId: initialData?.primaryCategoryId || '',
       secondaryCategoryId: initialData?.secondaryCategoryId || 'none',
       socialLinks: SOCIAL_MEDIA_LIST.map((platform) => ({
@@ -194,6 +237,28 @@ export function ExpertForm({ initialData, categories, account }: ExpertFormProps
 
   const { isDirty, isSubmitting } = form.formState;
   const primaryCategoryId = form.watch('primaryCategoryId');
+  const [languages, contentLocale, headline, shortBio] = useWatch({
+    control: form.control,
+    name: ['languages', 'contentLocale', 'headline', 'shortBio'],
+  });
+  const translationLocales = translationLocalesFor(languages, contentLocale);
+  const translationFields: TranslationField<ProfileTranslatableField>[] = [
+    { name: 'headline', label: t('fields.headline'), kind: 'input' },
+    {
+      name: 'shortBio',
+      label: t('fields.shortBio'),
+      kind: 'textarea',
+      maxLength: PROFILE_FIELD_MAX_LENGTHS.shortBio,
+      showCount: true,
+    },
+    {
+      name: 'longBio',
+      label: t('fields.longBio'),
+      kind: 'richText',
+      maxLength: PROFILE_FIELD_MAX_LENGTHS.longBio,
+      richText: { variant: 'full', features: LONG_BIO_FEATURES },
+    },
+  ];
   const mainCategories = categories.filter((category) => !category.parentId);
   const subcategoriesOf = (parentId: string) =>
     categories.filter((category) => category.parentId === parentId);
@@ -508,6 +573,80 @@ export function ExpertForm({ initialData, categories, account }: ExpertFormProps
           </SettingsSection>
 
           <SettingsSection
+            id="languages"
+            title={t('sections.languages.title')}
+            description={t('sections.languages.description')}
+          >
+            <div className="space-y-6">
+              <FormField
+                control={form.control}
+                name="languages"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('fields.languages')}</FormLabel>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {CONTENT_LOCALES.map((locale) => {
+                        const selected = field.value ?? [];
+                        const checked = selected.includes(locale);
+                        return (
+                          <label
+                            key={locale}
+                            className="flex cursor-pointer items-center gap-3 rounded-md border border-eleva-neutral-200 px-3 py-2 text-sm text-eleva-neutral-900 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-eleva-primary/40"
+                          >
+                            <Checkbox
+                              checked={checked}
+                              onCheckedChange={(next) =>
+                                field.onChange(
+                                  next
+                                    ? CONTENT_LOCALES.filter(
+                                        (code) => code === locale || selected.includes(code),
+                                      )
+                                    : selected.filter((code) => code !== locale),
+                                )
+                              }
+                            />
+                            <span lang={contentLocaleTag(locale)}>
+                              {LANGUAGE_NATIVE_NAMES[locale]}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <FormDescription>{t('fields.languagesHelp')}</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="contentLocale"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('fields.contentLocale')}</FormLabel>
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <FormControl>
+                        <SelectTrigger className="sm:w-72">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {CONTENT_LOCALES.map((locale) => (
+                          <SelectItem key={locale} value={locale} lang={contentLocaleTag(locale)}>
+                            {LANGUAGE_NATIVE_NAMES[locale]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>{t('fields.contentLocaleHelp')}</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+          </SettingsSection>
+
+          <SettingsSection
             id="about"
             title={t('sections.about.title')}
             description={t('sections.about.description')}
@@ -537,13 +676,15 @@ export function ExpertForm({ initialData, categories, account }: ExpertFormProps
                     <FormControl>
                       <Textarea
                         placeholder={t('fields.shortBioPlaceholder')}
-                        maxLength={100}
+                        maxLength={PROFILE_FIELD_MAX_LENGTHS.shortBio}
                         {...field}
                       />
                     </FormControl>
                     <FormDescription className="flex justify-between gap-4">
                       <span>{t('fields.shortBioHelp')}</span>
-                      <span className="tabular-nums">{field.value?.length || 0}/100</span>
+                      <span className="tabular-nums">
+                        {field.value?.length || 0}/{PROFILE_FIELD_MAX_LENGTHS.shortBio}
+                      </span>
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -562,18 +703,30 @@ export function ExpertForm({ initialData, categories, account }: ExpertFormProps
                         value={field.value || ''}
                         onChange={field.onChange}
                         placeholder={t('fields.longBioPlaceholder')}
-                        features={{
-                          images: true,
-                          tables: true,
-                          colors: true,
-                          alignment: true,
-                          typography: true,
-                          links: true,
-                        }}
+                        features={LONG_BIO_FEATURES}
                       />
                     </FormControl>
                     <FormDescription>{t('fields.longBioHelp')}</FormDescription>
                     <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="translations"
+                render={({ field }) => (
+                  <FormItem>
+                    <TranslationTabs
+                      locales={translationLocales}
+                      fields={translationFields}
+                      value={field.value}
+                      onChange={field.onChange}
+                      original={{ headline, shortBio }}
+                      errors={form.formState.errors.translations}
+                      emptyMessage={t('fields.translationsEmpty')}
+                      disabled={isSubmitting}
+                    />
                   </FormItem>
                 )}
               />

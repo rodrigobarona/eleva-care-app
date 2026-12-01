@@ -35,7 +35,8 @@
       "image": "Imagem",
       "parent": "Categoria principal",
       "parentPlaceholder": "Selecione uma categoria principal",
-      "parentNone": "Nenhuma (categoria principal)"
+      "parentNone": "Nenhuma (categoria principal)",
+      "originalHint": "Escreva o nome e a descrição em inglês e depois adicione os outros idiomas abaixo."
     },
     "uploadImage": "Carregar imagem",
     "uploading": "A carregar…",

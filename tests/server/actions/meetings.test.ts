@@ -146,6 +146,7 @@ describe('Meeting Actions', () => {
     currency: 'eur',
     stripeProductId: null,
     stripePriceId: null,
+    translations: {},
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -157,6 +158,8 @@ describe('Meeting Actions', () => {
     guestEmail: validMeetingData.guestEmail,
     guestName: validMeetingData.guestName,
     guestNotes: null,
+    guestPhone: null,
+    locale: 'en',
     startTime: validMeetingData.startTime,
     endTime: addMinutes(mockDate, 60),
     timezone: validMeetingData.timezone,
@@ -179,6 +182,7 @@ describe('Meeting Actions', () => {
     stripePayoutFailureMessage: null,
     stripePayoutPaidAt: null,
     lastProcessedAt: null,
+    calendarCreationClaimed: false,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

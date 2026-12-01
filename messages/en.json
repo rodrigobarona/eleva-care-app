@@ -513,7 +513,16 @@
     "topExpertDisclaimer": "Experts on Eleva Care are independent professionals who self-certify their credentials.",
     "sessionLabel": "Session",
     "expertImageAlt": "Profile photo of {name}",
-    "verifiedBadgeAlt": "Self-Certified Expert"
+    "verifiedBadgeAlt": "Self-Certified Expert",
+    "sessionsIn": "Sessions in {languages}",
+    "languageNames": {
+      "en": "English",
+      "pt": "Portuguese",
+      "es": "Spanish"
+    },
+    "aboutMe": "About me",
+    "topExpert": "Top Expert",
+    "profilePictureAlt": "Profile picture"
   },
   "platformDisclaimer": {
     "modal": {
@@ -678,6 +687,22 @@
       "updatePack": "Update Pack",
       "creating": "Creating...",
       "updating": "Updating..."
+    },
+    "card": {
+      "bundleOf": "Bundle of {count} sessions",
+      "event": "Event",
+      "duration": "Duration",
+      "minutesPerSession": "{minutes} min per session",
+      "validFor": "Valid for",
+      "days": "{days} days",
+      "youSave": "You save {amount} ({percent}%)",
+      "pack": "Pack",
+      "perSession": "{amount} per session",
+      "namePlaceholder": "Your name",
+      "emailLabel": "Email *",
+      "phoneLabel": "Phone (optional)",
+      "invalidEmail": "Please enter a valid email address",
+      "checkoutError": "We couldn’t start the payment. Please try again."
     }
   },
   "notifications": {
@@ -1412,5 +1437,50 @@
     "askLink": "Ask {expert} for another time",
     "dialogTitle": "Ask {expert} for a time",
     "dialogDescription": "Tell {expert} when suits you. They will email you a private link to book a time that works for both of you."
+  },
+  "seo": {
+    "defaultImageAlt": "Eleva Care - Expert Healthcare for Women",
+    "profile": {
+      "title": "{name} - Healthcare Expert | Eleva Care",
+      "imageAlt": "{name} - Healthcare Expert | Eleva Care",
+      "description": "Book a consultation with {name}, a verified healthcare expert on Eleva Care.",
+      "descriptionWithBio": "Book a consultation with {name}. {bio}",
+      "unavailableTitle": "Profile Not Available | Eleva Care",
+      "unavailableDescription": "This profile is not currently available.",
+      "fallbackTitle": "{username} | Eleva Care",
+      "fallbackDescription": "Healthcare expert profile on Eleva Care - Expert Healthcare for Women."
+    },
+    "event": {
+      "title": "{event} with {expert} | Eleva Care",
+      "imageAlt": "{event} with {expert} | Eleva Care",
+      "description": "Book a {event} consultation with {expert}, a verified healthcare expert."
+    }
+  },
+  "OgImage": {
+    "tagline": "Expert Healthcare for Women",
+    "bookConsultation": "Book Consultation",
+    "withExpert": "with {expert}"
+  },
+  "MyPacks": {
+    "title": "My Session Packs",
+    "lookupDescription": "Enter your email to view your purchased session packs and remaining sessions.",
+    "emailPlaceholder": "your@email.com",
+    "lookUp": "Look up",
+    "showingFor": "Showing packs for <strong>{email}</strong>",
+    "change": "Change",
+    "status": {
+      "active": "Active",
+      "fully_redeemed": "Fully Used",
+      "expired": "Expired",
+      "cancelled": "Cancelled"
+    },
+    "sessionsUsed": "Sessions used",
+    "remaining": "{count, plural, one {# session remaining} other {# sessions remaining}}",
+    "promoCode": "Your promo code:",
+    "fullCodeSent": "Full code was sent to your email",
+    "validUntil": "Valid until {date}",
+    "purchased": "Purchased {date}",
+    "noneTitle": "No packs found",
+    "noneDescription": "No session packs were found for this email address."
   }
 }

@@ -3,7 +3,7 @@ import {
   handlePaidVoucherWithoutBooking,
 } from '@/app/api/webhooks/stripe/handlers/payment';
 import { db } from '@/drizzle/db';
-import { elevaEmailService } from '@/lib/integrations/email/email-service';
+import { triggerWorkflow } from '@/lib/integrations/email/trigger';
 import { findFullRefund, refundUnfulfilledBooking } from '@/lib/payments/refunds';
 import type Stripe from 'stripe';
 
@@ -25,6 +25,10 @@ jest.mock('@/drizzle/db', () => ({
 jest.mock('@/lib/integrations/stripe', () => ({ stripe: {}, withRetry: jest.fn() }));
 jest.mock('@/lib/integrations/email/email-service');
 jest.mock('@/lib/integrations/email/trigger');
+jest.mock('@/server/localized-content', () => ({
+  getLocalizedEventName: jest.fn().mockResolvedValue('Sessão de fisioterapia'),
+  localizeEventName: jest.fn(),
+}));
 
 const refund = refundUnfulfilledBooking as unknown as jest.Mock;
 const fullRefund = findFullRefund as unknown as jest.Mock;
@@ -95,7 +99,7 @@ describe('handlePaidVoucherWithoutBooking', () => {
   });
 
   it('tells the client the session time in their own timezone and language', async () => {
-    const renderRefund = elevaEmailService.renderRefundNotification as unknown as jest.Mock;
+    const sendEmail = triggerWorkflow as unknown as jest.Mock;
     const brazilianPayment = {
       ...paymentIntent,
       metadata: {
@@ -111,12 +115,19 @@ describe('handlePaidVoucherWithoutBooking', () => {
       paidHoursAgo(7),
     );
 
-    // 10:00 UTC is 07:00 in São Paulo
-    expect(renderRefund).toHaveBeenCalledWith(
+    // 10:00 UTC is 07:00 in São Paulo; Brazilian Portuguese is stored as 'br'
+    expect(sendEmail).toHaveBeenCalledWith(
       expect.objectContaining({
-        appointmentDate: 'quinta-feira, 10 de dezembro de 2026',
-        appointmentTime: expect.stringMatching(/^07:00 BRT$/),
-        locale: 'pt-BR',
+        workflowId: 'payment-universal',
+        payload: expect.objectContaining({
+          eventType: 'refunded',
+          locale: 'br',
+          refundDetails: expect.objectContaining({
+            serviceName: 'Sessão de fisioterapia',
+            appointmentDate: 'quinta-feira, 10 de dezembro de 2026',
+            appointmentTime: expect.stringMatching(/^07:00 BRT$/),
+          }),
+        }),
       }),
     );
   });

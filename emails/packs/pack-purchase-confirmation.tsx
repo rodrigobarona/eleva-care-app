@@ -8,7 +8,12 @@ import {
   ELEVA_TEXT_STYLES,
   ELEVA_TYPOGRAPHY,
 } from '@/emails/utils/brand-constants';
-import type { SupportedLocale } from '@/emails/utils/i18n';
+import {
+  cleanEmailName,
+  EMAIL_INTL_LOCALE,
+  normalizeLocale,
+  type SupportedLocale,
+} from '@/emails/utils/i18n';
 import { Heading, Hr, Section, Text } from '@react-email/components';
 
 interface PackPurchaseConfirmationProps {
@@ -24,7 +29,7 @@ interface PackPurchaseConfirmationProps {
   locale?: string;
 }
 
-const i18n: Record<string, Record<string, string>> = {
+const i18n: Record<SupportedLocale, Record<string, string>> = {
   en: {
     successTitle: 'Session Pack Purchased!',
     successSubtitle: 'Your sessions are ready to be booked',
@@ -54,10 +59,10 @@ const i18n: Record<string, Record<string, string>> = {
   },
   pt: {
     successTitle: 'Pacote de Sessões Adquirido!',
-    successSubtitle: 'As suas sessões estão prontas para agendar',
+    successSubtitle: 'As suas sessões estão prontas a marcar',
     greeting: 'Olá',
     intro:
-      'O seu pacote de sessões foi adquirido com sucesso. Use o código promocional abaixo ao agendar as suas sessões.',
+      'O seu pacote de sessões foi adquirido com sucesso. Use o código promocional abaixo ao marcar as suas sessões.',
     detailsTitle: 'Detalhes do Pacote',
     pack: 'Pacote',
     event: 'Evento',
@@ -66,17 +71,44 @@ const i18n: Record<string, Record<string, string>> = {
     validUntil: 'Válido até',
     promoTitle: 'O Seu Código Promocional',
     promoInstructions:
-      'Insira este código no checkout ao agendar as suas sessões para aplicar um desconto de 100%:',
+      'Insira este código no pagamento ao marcar as suas sessões para aplicar um desconto de 100%:',
     howToUse: 'Como usar o seu código',
-    step1: 'Aceda à página de agendamento do especialista e selecione um horário',
-    step2: 'Prossiga para o checkout',
+    step1: 'Aceda à página de marcações do especialista e escolha um horário',
+    step2: 'Avance para o pagamento',
     step3: 'Insira o código promocional no campo de desconto',
-    step4: 'A sessão será gratuita — o seu pacote cobre!',
-    bookNow: 'Agendar Sessão',
-    viewPacks: 'Ver Meus Pacotes',
+    step4: 'A sessão será gratuita — o seu pacote cobre-a!',
+    bookNow: 'Marcar Sessão',
+    viewPacks: 'Ver os Meus Pacotes',
     supportNote: 'Precisa de ajuda?',
     supportText:
       'Se tiver alguma dúvida sobre o seu pacote de sessões, contacte a nossa equipa de suporte.',
+    thanks: 'Obrigado por escolher a Eleva Care!',
+  },
+  br: {
+    successTitle: 'Pacote de sessões adquirido!',
+    successSubtitle: 'Suas sessões estão prontas para agendar',
+    greeting: 'Olá',
+    intro:
+      'Seu pacote de sessões foi adquirido com sucesso. Use o código promocional abaixo ao agendar suas sessões.',
+    detailsTitle: 'Detalhes do pacote',
+    pack: 'Pacote',
+    event: 'Serviço',
+    expert: 'Especialista',
+    sessions: 'Sessões',
+    validUntil: 'Válido até',
+    promoTitle: 'Seu código promocional',
+    promoInstructions:
+      'Digite este código no checkout ao agendar suas sessões para aplicar um desconto de 100%:',
+    howToUse: 'Como usar seu código',
+    step1: 'Acesse a página de agendamento do especialista e escolha um horário',
+    step2: 'Siga para o checkout',
+    step3: 'Digite o código promocional no campo de desconto',
+    step4: 'A sessão sai de graça — seu pacote cobre!',
+    bookNow: 'Agendar sessão',
+    viewPacks: 'Ver meus pacotes',
+    supportNote: 'Precisa de ajuda?',
+    supportText:
+      'Se tiver alguma dúvida sobre seu pacote de sessões, fale com a nossa equipe de suporte.',
     thanks: 'Obrigado por escolher a Eleva Care!',
   },
   es: {
@@ -108,9 +140,30 @@ const i18n: Record<string, Record<string, string>> = {
   },
 };
 
-function getLocaleStrings(locale: string) {
-  const prefix = locale.toLowerCase().split('-')[0];
-  return i18n[prefix] || i18n.en;
+/** Stand-ins when a name is missing, in the reader's language. */
+const FALLBACKS: Record<SupportedLocale, { pack: string; event: string; expert: string }> = {
+  en: { pack: 'Your session pack', event: 'Your sessions', expert: 'Your expert' },
+  pt: { pack: 'O seu pacote de sessões', event: 'As suas sessões', expert: 'O seu especialista' },
+  br: { pack: 'Seu pacote de sessões', event: 'Suas sessões', expert: 'Seu especialista' },
+  es: { pack: 'Tu paquete de sesiones', event: 'Tus sesiones', expert: 'Tu especialista' },
+};
+
+const SUBJECTS: Record<SupportedLocale, (count: number) => string> = {
+  en: (count) => `Your ${count}-session pack is ready!`,
+  pt: (count) => `O seu pacote de ${count} sessões está pronto!`,
+  br: (count) => `Seu pacote de ${count} sessões está pronto!`,
+  es: (count) => `¡Tu paquete de ${count} sesiones está listo!`,
+};
+
+/** Subject of the pack purchase confirmation (en / pt / br / es). */
+export function packPurchaseConfirmationSubject({
+  sessionsCount,
+  locale,
+}: {
+  sessionsCount: number;
+  locale?: string | null;
+}): string {
+  return SUBJECTS[normalizeLocale(locale)](sessionsCount);
 }
 
 /**
@@ -138,26 +191,24 @@ function getLocaleStrings(locale: string) {
  * ```
  */
 export const PackPurchaseConfirmation = ({
-  buyerName = 'Customer',
+  buyerName: rawBuyerName = '',
   buyerEmail = '',
-  packName = 'Your session pack',
-  eventName = 'Your sessions',
-  expertName = 'Your Expert',
+  packName: rawPackName,
+  eventName: rawEventName,
+  expertName: rawExpertName,
   sessionsCount = 0,
   promotionCode = '',
   expiresAt = '',
   bookingUrl = 'https://eleva.care',
   locale = 'en',
 }: PackPurchaseConfirmationProps) => {
-  const t = getLocaleStrings(locale);
-  const normalizedLocale = (locale || 'en').toLowerCase();
-  const localeTag = normalizedLocale.startsWith('pt')
-    ? normalizedLocale === 'pt-br'
-      ? 'pt-BR'
-      : 'pt-PT'
-    : normalizedLocale.startsWith('es')
-      ? 'es-ES'
-      : 'en-US';
+  const lang = normalizeLocale(locale);
+  const t = i18n[lang];
+  const buyerName = cleanEmailName(rawBuyerName);
+  const packName = rawPackName?.trim() || FALLBACKS[lang].pack;
+  const eventName = rawEventName?.trim() || FALLBACKS[lang].event;
+  const expertName = rawExpertName?.trim() || FALLBACKS[lang].expert;
+  const localeTag = EMAIL_INTL_LOCALE[lang];
   // Guard against missing or malformed `expiresAt` so the "Valid Until" row
   // never renders the literal string "Invalid Date".
   const expiryDate = expiresAt ? new Date(expiresAt) : null;
@@ -174,9 +225,7 @@ export const PackPurchaseConfirmation = ({
   // Only append the promo code to the inbox preview when it's actually
   // present. Without this guard the preview reads "Use the code  to redeem"
   // (double space + dangling clause) when the code is missing.
-  const previewText = promotionCode
-    ? `${t.promoInstructions} ${promotionCode}`
-    : t.successTitle;
+  const previewText = promotionCode ? `${t.promoInstructions} ${promotionCode}` : t.successTitle;
 
   return (
     <EmailLayout
@@ -184,7 +233,7 @@ export const PackPurchaseConfirmation = ({
       previewText={previewText}
       headerVariant="branded"
       footerVariant="default"
-      locale={locale as SupportedLocale}
+      locale={lang}
     >
       <Section style={ELEVA_CARD_STYLES.success}>
         <Heading
@@ -210,7 +259,7 @@ export const PackPurchaseConfirmation = ({
 
       <Section style={{ margin: '32px 0' }}>
         <Text style={{ ...ELEVA_TEXT_STYLES.bodyLarge, margin: '0 0 16px 0' }}>
-          {t.greeting} {buyerName},
+          {buyerName ? `${t.greeting} ${buyerName},` : `${t.greeting},`}
         </Text>
         <Text style={ELEVA_TEXT_STYLES.bodyRegular}>{t.intro}</Text>
       </Section>

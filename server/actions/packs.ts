@@ -4,9 +4,11 @@ import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { EventTable, PackPurchaseTable, SessionPackTable } from '@/drizzle/schema';
 import { getAuthorizedExpertId } from '@/lib/auth/roles.server';
+import { PACK_TRANSLATABLE_FIELDS } from '@/lib/i18n/content';
 import { getPrivateLocale } from '@/lib/i18n/private-locale';
 import { getServerStripe } from '@/lib/integrations/stripe';
 import { logAuditEvent } from '@/lib/utils/server/audit';
+import { normalizeTranslations } from '@/schema/content-translations';
 import { packFormSchema } from '@/schema/packs';
 import { PACK_CREATED, PACK_DELETED, PACK_UPDATED } from '@/types/audit';
 import { and, count, eq } from 'drizzle-orm';
@@ -70,6 +72,7 @@ export async function createPack(
       .insert(SessionPackTable)
       .values({
         ...data,
+        translations: normalizeTranslations(data.translations, PACK_TRANSLATABLE_FIELDS),
         clerkUserId: userId,
         stripeProductId: product.id,
         stripePriceId: stripePrice.id,
@@ -161,6 +164,15 @@ export async function updatePack(
       eventId: data.eventId,
       isActive: data.isActive,
       expirationDays: data.expirationDays,
+      // Omitted = keep the stored ones; changed text is marked 'edited'.
+      translations:
+        data.translations === undefined
+          ? undefined
+          : normalizeTranslations(
+              data.translations,
+              PACK_TRANSLATABLE_FIELDS,
+              oldPack.translations,
+            ),
     };
 
     if (

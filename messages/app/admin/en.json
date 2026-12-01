@@ -35,7 +35,8 @@
       "image": "Image",
       "parent": "Parent category",
       "parentPlaceholder": "Select a parent category",
-      "parentNone": "None (main category)"
+      "parentNone": "None (main category)",
+      "originalHint": "Write the name and description in English, then add the other languages below."
     },
     "uploadImage": "Upload image",
     "uploading": "Uploading…",

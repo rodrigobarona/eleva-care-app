@@ -51,7 +51,6 @@ import {
 } from '@/lib/constants/payment-statuses';
 import { PAYMENT_TRANSFER_STATUS_PENDING } from '@/lib/constants/payment-transfers';
 import { triggerWorkflow } from '@/lib/integrations/email';
-import { sendEmail } from '@/lib/integrations/email/email';
 import { stripe } from '@/lib/integrations/stripe';
 import { alertAdmin } from '@/lib/monitoring/admin-alert';
 import { decidePaidBookingFailure } from '@/lib/payments/booking-failure';
@@ -62,7 +61,9 @@ import { canIssuePack } from '@/lib/payments/pack-issuance';
 import { refundDoubleBooking, refundUnfulfilledBooking } from '@/lib/payments/refunds';
 import { claimStripeEvent, releaseStripeEvent } from '@/lib/payments/webhook-event-lock';
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
+import { bookingLocaleOrEnglish, toBookingLocale, toRoutingLocale } from '@/lib/utils/locale';
 import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
+import { getLocalizedPack } from '@/server/localized-content';
 import { createMeetingRecord } from '@/server/meetings';
 import { Client as QStashClient, Receiver as QStashReceiver } from '@upstash/qstash';
 import { and, eq, or, sql } from 'drizzle-orm';
@@ -455,7 +456,10 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
   const buyerPhone = metadata.buyerPhone || '';
   const sessionsCount = Number.parseInt(metadata.sessionsCount, 10);
   const expirationDays = Number.parseInt(metadata.expirationDays || '180', 10);
-  const locale = metadata.locale || 'en';
+  // The buyer's language (en/pt/br/es): stored on the purchase, used for their emails.
+  const buyerLocale = toBookingLocale(metadata.locale);
+  const locale = buyerLocale ?? 'en';
+  // Snapshots in the expert's original wording (expert-facing records).
   const packName = metadata.packName || 'Session Pack';
   const eventName = metadata.eventName || 'Session';
   const expertName = metadata.expertName || 'Expert';
@@ -690,6 +694,7 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
         buyerEmail,
         buyerName: buyerName || null,
         buyerPhone: buyerPhone || null,
+        locale: buyerLocale,
         packNameSnapshot: packName,
         eventNameSnapshot: eventName,
         stripeCustomerId: customerId || null,
@@ -744,7 +749,7 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
         const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
         const clerkUser = await clerk.users.getUser(expertUser.clerkUserId);
         if (clerkUser.username) {
-          bookingUrl = `${baseUrl}/${locale}/${clerkUser.username}`;
+          bookingUrl = `${baseUrl}/${toRoutingLocale(locale)}/${clerkUser.username}`;
         }
       }
     } catch (lookupError) {
@@ -758,6 +763,13 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
     // other email in this app uses.
     const resolvedBuyerName = buyerName || buyerEmail.split('@')[0];
     const [firstName, ...lastNameParts] = resolvedBuyerName.split(' ');
+
+    // Pack and service names in the buyer's language (the snapshots above
+    // stay in the original); the metadata names if the pack is gone.
+    const localizedPack = await getLocalizedPack(packId, locale).catch((error) => {
+      console.error('Failed to localize pack names for the confirmation email:', error);
+      return null;
+    });
 
     // SubscriberId uses the Stripe session id (or customer id when present)
     // instead of `guest_${buyerEmail}` to avoid leaking the buyer's email
@@ -792,8 +804,8 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
           payload: {
             buyerName: resolvedBuyerName,
             buyerEmail,
-            packName,
-            eventName,
+            packName: localizedPack?.packName || packName,
+            eventName: localizedPack?.eventName || eventName,
             expertName,
             sessionsCount,
             promotionCode: promoCode.code,
@@ -1211,24 +1223,56 @@ async function handleCheckoutSession(
                 });
 
                 try {
+                  // In the language the client is booking in (else the one they
+                  // bought the pack in), with the pack's names localized.
                   const guestEmail = meetingData.guest;
-                  const guestLocale = meetingData.locale || 'en';
+                  const guestLocale =
+                    toBookingLocale(meetingData.locale) ??
+                    bookingLocaleOrEnglish(packPurchase.locale);
                   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://eleva.care';
-                  const myPacksUrl = `${baseUrl}/${guestLocale}/my-packs?email=${encodeURIComponent(guestEmail)}`;
+                  const myPacksUrl = `${baseUrl}/${toRoutingLocale(guestLocale)}/my-packs?email=${encodeURIComponent(guestEmail)}`;
+                  const localizedPack = await getLocalizedPack(
+                    packPurchase.packId,
+                    guestLocale,
+                  ).catch(() => null); // originals below
+                  const expert = packPurchase.expertClerkUserId
+                    ? await db.query.UserTable.findFirst({
+                        where: eq(UserTable.clerkUserId, packPurchase.expertClerkUserId),
+                        columns: { firstName: true, lastName: true },
+                      })
+                    : null;
 
-                  const statusLine =
-                    remaining > 0
-                      ? `You have ${remaining} session${remaining !== 1 ? 's' : ''} remaining in your pack.`
-                      : `All sessions in your pack have been used.`;
-
-                  await sendEmail({
-                    to: guestEmail,
-                    subject:
-                      remaining > 0
-                        ? `Pack session used - ${remaining} remaining`
-                        : `All pack sessions used`,
-                    html: `<p>Hi,</p><p>A session from your pack has been booked successfully.</p><p><strong>${statusLine}</strong></p><p><a href="${myPacksUrl}">View your pack status</a></p><p>Thanks,<br/>Eleva Care</p>`,
+                  const sent = await triggerWorkflow({
+                    workflowId: 'pack-session-used',
+                    to: {
+                      // No email address in the subscriber id (as the purchase email).
+                      subscriberId: `guest_${packPurchase.stripeCustomerId ?? packPurchase.stripeSessionId ?? packPurchase.id}`,
+                      email: guestEmail,
+                      firstName: getGuestName(meetingData).split(' ')[0] || undefined,
+                    },
+                    payload: {
+                      buyerName: packPurchase.buyerName || getGuestName(meetingData),
+                      packName:
+                        localizedPack?.packName || packPurchase.packNameSnapshot || undefined,
+                      eventName:
+                        localizedPack?.eventName || packPurchase.eventNameSnapshot || undefined,
+                      expertName:
+                        [expert?.firstName, expert?.lastName].filter(Boolean).join(' ') ||
+                        undefined,
+                      sessionsRemaining: Math.max(remaining, 0),
+                      sessionsTotal: packPurchase.maxRedemptions,
+                      myPacksUrl,
+                      locale: guestLocale,
+                    },
+                    // One email per redemption, even if this webhook is redelivered.
+                    transactionId: `pack-session-used-${session.id}`,
                   });
+                  if (!sent) {
+                    console.error('Pack redemption email not sent (see email logs):', {
+                      purchaseId: packPurchase.id,
+                      sessionId: session.id,
+                    });
+                  }
                 } catch (notifyError) {
                   console.error('Failed to send pack redemption notification:', notifyError);
                 }
@@ -1290,6 +1334,7 @@ async function refundFailedBooking(
         paymentIntent,
         meetingData: {
           expert: meetingData.expert,
+          id: meetingData.id,
           guest: meetingData.guest,
           guestName: getGuestName(meetingData),
           start: meetingData.start,

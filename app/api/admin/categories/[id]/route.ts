@@ -1,8 +1,11 @@
 import { db } from '@/drizzle/db';
 import { CategoryTable } from '@/drizzle/schema';
 import { hasRole } from '@/lib/auth/roles.server';
+import { HOME_EXPERTS_CACHE_TAG } from '@/lib/constants/cache-tags';
+import { parseCategoryTranslations } from '@/server/admin/categories';
 import { auth } from '@clerk/nextjs/server';
 import { eq } from 'drizzle-orm';
+import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
@@ -33,12 +36,28 @@ export async function PATCH(request: NextRequest, props: { params: Promise<{ id:
       return NextResponse.json({ error: 'Name is required' }, { status: 400 });
     }
 
+    // The stored translations tell which languages were edited.
+    const rawTranslations = formData.get('translations');
+    const [existing] = rawTranslations
+      ? await db
+          .select({ translations: CategoryTable.translations })
+          .from(CategoryTable)
+          .where(eq(CategoryTable.id, params.id))
+          .limit(1)
+      : [];
+    const parsedTranslations = parseCategoryTranslations(rawTranslations, existing?.translations);
+    if (!parsedTranslations.ok) {
+      return NextResponse.json({ error: 'Invalid translations' }, { status: 400 });
+    }
+
     const updatedCategory = (await db
       .update(CategoryTable)
       .set({
         name,
         description: description || null,
         image: image || null,
+        // Undefined (not sent) leaves the stored translations as they are.
+        translations: parsedTranslations.translations,
         updatedAt: new Date(),
       })
       .where(eq(CategoryTable.id, params.id))
@@ -48,6 +67,8 @@ export async function PATCH(request: NextRequest, props: { params: Promise<{ id:
       return NextResponse.json({ error: 'Category not found' }, { status: 404 });
     }
 
+    // Category names (and translations) are in the cached home experts list.
+    revalidateTag(HOME_EXPERTS_CACHE_TAG, { expire: 0 });
     return NextResponse.json(updatedCategory[0]);
   } catch (error) {
     console.error('Error updating category:', error);

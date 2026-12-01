@@ -57,6 +57,9 @@ export default async function ProfilePage() {
         primaryCategoryId: profile.primaryCategoryId || undefined,
         secondaryCategoryId: profile.secondaryCategoryId || undefined,
         socialLinks: profile.socialLinks || [],
+        contentLocale: profile.contentLocale,
+        languages: profile.languages,
+        translations: profile.translations ?? {},
         isVerified: profile.isVerified || false,
         isTopExpert: profile.isTopExpert || false,
       }

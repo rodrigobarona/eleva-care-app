@@ -11,6 +11,7 @@ import ExpertNewAppointmentTemplate from '@/emails/experts/expert-new-appointmen
 import { ExpertNotificationEmail } from '@/emails/experts/expert-notification';
 import MarketplaceEventEmail from '@/emails/experts/marketplace-event';
 import PackPurchaseConfirmationTemplate from '@/emails/packs/pack-purchase-confirmation';
+import PackSessionUsedTemplate from '@/emails/packs/pack-session-used';
 import { ExpertPayoutNotificationTemplate, RefundNotificationTemplate } from '@/emails/payments';
 import MultibancoBookingPendingTemplate from '@/emails/payments/multibanco-booking-pending';
 import MultibancoPaymentReminderTemplate from '@/emails/payments/multibanco-payment-reminder';
@@ -1277,6 +1278,8 @@ export class ElevaEmailService {
   async renderAppointmentReminder(data: {
     userName: string;
     expertName: string;
+    /** The client's name (shown in the expert's reminder). */
+    clientName?: string;
     appointmentType: string;
     appointmentDate: string;
     appointmentTime: string;
@@ -1309,6 +1312,9 @@ export class ElevaEmailService {
     const template = React.createElement(AppointmentReminderTemplate, {
       patientName: data.userName,
       expertName: data.expertName,
+      // The expert's reminder names the client instead of the expert.
+      recipient: data.userSegment === 'expert' ? 'expert' : 'patient',
+      clientName: data.clientName,
       appointmentType: data.appointmentType,
       appointmentDate: data.appointmentDate,
       appointmentTime: data.appointmentTime,
@@ -1484,7 +1490,7 @@ export class ElevaEmailService {
       currency: data.currency || 'EUR',
       expectedArrivalDate: data.payoutDate,
       payoutId: data.transactionId,
-      _locale: data.locale || 'en',
+      locale: normalizeLocale(data.locale),
     });
 
     return render(template);
@@ -1526,9 +1532,8 @@ export class ElevaEmailService {
     transactionId?: string;
     locale?: string;
   }): Promise<string> {
-    const locale = (
-      data.locale?.startsWith('pt') ? 'pt' : data.locale?.startsWith('es') ? 'es' : 'en'
-    ) as SupportedLocale;
+    // en / pt / br / es — `normalizeLocale` keeps Brazilian Portuguese as 'br'.
+    const locale: SupportedLocale = normalizeLocale(data.locale);
 
     recordRenderBreadcrumb({
       workflowId: 'payment-universal',
@@ -1744,13 +1749,8 @@ export class ElevaEmailService {
     bookingUrl: string;
     locale?: string;
   }) {
-    // The pack template implements `en`, `pt`, `es` (with `pt-BR` collapsed
-    // to `pt` inside the template via prefix matching). We still normalize
-    // here so regional tags map cleanly and Brazilian Portuguese hits the
-    // `pt` translations explicitly.
-    const normalized: SupportedLocale = normalizeLocale(data.locale);
-    const locale: 'en' | 'pt' | 'es' =
-      normalized === 'br' ? 'pt' : normalized === 'es' ? 'es' : normalized === 'pt' ? 'pt' : 'en';
+    // en / pt / br / es (Brazilian Portuguese has its own copy).
+    const locale: SupportedLocale = normalizeLocale(data.locale);
 
     recordRenderBreadcrumb({
       workflowId: 'pack-purchase-confirmation',
@@ -1770,6 +1770,41 @@ export class ElevaEmailService {
       expiresAt: data.expiresAt,
       bookingUrl: data.bookingUrl,
       locale,
+    });
+
+    return render(template);
+  }
+
+  /**
+   * Render the client's "a pack session was used" email (`pack-session-used`):
+   * sent when a booking redeems a session from their pack.
+   */
+  async renderPackSessionUsed(data: {
+    buyerName?: string;
+    packName?: string;
+    eventName?: string;
+    expertName?: string;
+    sessionsRemaining: number;
+    sessionsTotal?: number;
+    myPacksUrl: string;
+    locale?: string;
+  }) {
+    recordRenderBreadcrumb({
+      workflowId: 'pack-session-used',
+      eventType: 'default',
+      templateName: 'PackSessionUsed',
+      data: data as unknown as Record<string, unknown>,
+    });
+
+    const template = React.createElement(PackSessionUsedTemplate, {
+      buyerName: data.buyerName,
+      packName: data.packName,
+      eventName: data.eventName,
+      expertName: data.expertName,
+      sessionsRemaining: data.sessionsRemaining,
+      sessionsTotal: data.sessionsTotal,
+      myPacksUrl: data.myPacksUrl,
+      locale: normalizeLocale(data.locale),
     });
 
     return render(template);

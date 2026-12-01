@@ -42,6 +42,7 @@ import {
   Type,
   Underline as UnderlineIcon,
 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import React, { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Markdown } from 'tiptap-markdown';
@@ -70,6 +71,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   className = '',
   features = {},
 }) => {
+  const t = useTranslations('app.common.richText');
   // Default features based on variant
   const defaultFeatures = React.useMemo(() => {
     switch (variant) {
@@ -208,16 +210,16 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
             return placeholder;
           }
           if (node.type.name === 'heading') {
-            return 'Enter heading...';
+            return t('placeholderHeading');
           }
           switch (variant) {
             case 'minimal':
-              return 'Start typing...';
+              return t('placeholderMinimal');
             case 'simple':
-              return 'Write your content...';
+              return t('placeholderSimple');
             case 'full':
             default:
-              return 'Start writing your medical notes...';
+              return t('placeholderFull');
           }
         },
         includeChildren: true,
@@ -230,7 +232,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
         },
       }),
     ],
-    [placeholder, variant],
+    [placeholder, variant, t],
   );
 
   const editor = useEditor({
@@ -281,15 +283,13 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
 
     // Validate file size (4.5MB limit to match project standard)
     if (file.size > 4.5 * 1024 * 1024) {
-      toast.error('Image must be less than 4.5MB', {
-        description: 'Please choose a smaller image file.',
-      });
+      toast.error(t('imageTooLarge'), { description: t('imageTooLargeHint') });
       return;
     }
 
     // Validate file type
     if (!file.type.startsWith('image/')) {
-      toast.error('Please select a valid image file');
+      toast.error(t('imageInvalid'));
       return;
     }
 
@@ -322,12 +322,10 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       // Insert the uploaded image into the editor
       editor.chain().focus().setImage({ src: data.url, alt: filename }).run();
 
-      toast.success('Image uploaded successfully');
+      toast.success(t('imageUploaded'));
     } catch (error) {
       console.error('Error uploading image:', error);
-      toast.error('Failed to upload image', {
-        description: error instanceof Error ? error.message : 'Please try again.',
-      });
+      toast.error(t('imageUploadError'));
     } finally {
       setIsUploadingImage(false);
     }
@@ -448,7 +446,11 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
 
       {/* Enhanced Professional Toolbar for Medical Experts */}
       <div className="flex-none border-b bg-muted/30">
-        <div className="flex flex-wrap items-center gap-1 p-2">
+        <div
+          role="toolbar"
+          aria-label={t('toolbar')}
+          className="flex flex-wrap items-center gap-1 p-2"
+        >
           {/* Basic Text Formatting Group */}
           {showBasicFormatting && (
             <>
@@ -458,7 +460,8 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 size="sm"
                 className="h-7 w-7 p-0"
                 onClick={() => editor.chain().focus().toggleBold().run()}
-                title="Bold"
+                title={t('bold')}
+                aria-label={t('bold')}
                 style={{
                   backgroundColor: editor.isActive('bold') ? 'hsl(var(--accent))' : 'transparent',
                 }}
@@ -471,7 +474,8 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 size="sm"
                 className="h-7 w-7 p-0"
                 onClick={() => editor.chain().focus().toggleItalic().run()}
-                title="Italic"
+                title={t('italic')}
+                aria-label={t('italic')}
                 style={{
                   backgroundColor: editor.isActive('italic') ? 'hsl(var(--accent))' : 'transparent',
                 }}
@@ -484,7 +488,8 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 size="sm"
                 className="h-7 w-7 p-0"
                 onClick={() => editor.chain().focus().toggleUnderline().run()}
-                title="Underline"
+                title={t('underline')}
+                aria-label={t('underline')}
                 style={{
                   backgroundColor: editor.isActive('underline')
                     ? 'hsl(var(--accent))'
@@ -501,7 +506,8 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                     size="sm"
                     className="h-7 w-7 p-0"
                     onClick={() => editor.chain().focus().toggleHighlight().run()}
-                    title="Highlight Text"
+                    title={t('highlight')}
+                    aria-label={t('highlight')}
                     style={{
                       backgroundColor: editor.isActive('highlight')
                         ? 'hsl(var(--accent))'
@@ -516,12 +522,13 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                     size="sm"
                     className="h-7 w-7 p-0"
                     onClick={() => {
-                      const color = window.prompt('Enter color (e.g., #ff0000, red)');
+                      const color = window.prompt(t('colorPrompt'));
                       if (color) {
                         editor.chain().focus().setColor(color).run();
                       }
                     }}
-                    title="Text Color"
+                    title={t('textColor')}
+                    aria-label={t('textColor')}
                     style={{
                       backgroundColor: editor.isActive('textStyle')
                         ? 'hsl(var(--accent))'
@@ -546,7 +553,8 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 size="sm"
                 className="h-7 w-7 p-0"
                 onClick={() => editor.chain().focus().setTextAlign('left').run()}
-                title="Align Left"
+                title={t('alignLeft')}
+                aria-label={t('alignLeft')}
                 style={{
                   backgroundColor: editor.isActive({ textAlign: 'left' })
                     ? 'hsl(var(--accent))'
@@ -561,7 +569,8 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 size="sm"
                 className="h-7 w-7 p-0"
                 onClick={() => editor.chain().focus().setTextAlign('center').run()}
-                title="Align Center"
+                title={t('alignCenter')}
+                aria-label={t('alignCenter')}
                 style={{
                   backgroundColor: editor.isActive({ textAlign: 'center' })
                     ? 'hsl(var(--accent))'
@@ -576,7 +585,8 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 size="sm"
                 className="h-7 w-7 p-0"
                 onClick={() => editor.chain().focus().setTextAlign('right').run()}
-                title="Align Right"
+                title={t('alignRight')}
+                aria-label={t('alignRight')}
                 style={{
                   backgroundColor: editor.isActive({ textAlign: 'right' })
                     ? 'hsl(var(--accent))'
@@ -591,7 +601,8 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 size="sm"
                 className="h-7 w-7 p-0"
                 onClick={() => editor.chain().focus().setTextAlign('justify').run()}
-                title="Justify"
+                title={t('justify')}
+                aria-label={t('justify')}
                 style={{
                   backgroundColor: editor.isActive({ textAlign: 'justify' })
                     ? 'hsl(var(--accent))'
@@ -614,7 +625,8 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 size="sm"
                 className="h-7 w-7 p-0"
                 onClick={() => editor.chain().focus().toggleBulletList().run()}
-                title="Bullet List"
+                title={t('bulletList')}
+                aria-label={t('bulletList')}
                 style={{
                   backgroundColor: editor.isActive('bulletList')
                     ? 'hsl(var(--accent))'
@@ -629,7 +641,8 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 size="sm"
                 className="h-7 w-7 p-0"
                 onClick={() => editor.chain().focus().toggleTaskList().run()}
-                title="Task List / Checklist"
+                title={t('taskList')}
+                aria-label={t('taskList')}
                 style={{
                   backgroundColor: editor.isActive('taskList')
                     ? 'hsl(var(--accent))'
@@ -655,7 +668,8 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
               onClick={() =>
                 editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
               }
-              title="Insert Table (3x3)"
+              title={t('insertTable')}
+              aria-label={t('insertTable')}
               disabled={!editor.can().insertTable()}
             >
               <TableIcon className="h-3.5 w-3.5" />
@@ -670,7 +684,8 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
               size="sm"
               className="h-7 w-7 p-0"
               onClick={() => fileInputRef.current?.click()}
-              title="Upload Image"
+              title={isUploadingImage ? t('uploadingImage') : t('uploadImage')}
+              aria-label={isUploadingImage ? t('uploadingImage') : t('uploadImage')}
               disabled={isUploadingImage}
             >
               {isUploadingImage ? (
@@ -688,11 +703,10 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
               size="sm"
               className="h-7 w-7 p-0"
               onClick={() => {
-                alert(
-                  'Typography Features:\n• Smart quotes: " "\n• Fractions: 1/2, 1/4, 3/4\n• Math symbols: ±, ≠, ×\n• Superscripts: ², ³\n• Arrows: ←, →\n• Copyright: ©, ®, ™\n\n📝 Content stored as Markdown for maximum portability!',
-                );
+                alert(t('typographyHelp'));
               }}
-              title="Typography Help & Features"
+              title={t('typography')}
+              aria-label={t('typography')}
             >
               <Type className="h-3.5 w-3.5" />
             </Button>
@@ -708,12 +722,13 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
               size="sm"
               className="h-7 w-7 p-0"
               onClick={() => {
-                const url = window.prompt('Enter the URL');
+                const url = window.prompt(t('linkPrompt'));
                 if (url) {
                   editor.chain().focus().setLink({ href: url }).run();
                 }
               }}
-              title="Insert Link"
+              title={t('insertLink')}
+              aria-label={t('insertLink')}
               style={{
                 backgroundColor: editor.isActive('link') ? 'hsl(var(--accent))' : 'transparent',
               }}

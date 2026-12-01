@@ -1,10 +1,17 @@
 import { db } from '@/drizzle/db';
 import { ProfileTable } from '@/drizzle/schema';
 import { HOME_EXPERTS_CACHE_TAG } from '@/lib/constants/cache-tags';
+import {
+  type ContentLocale,
+  isContentLocale,
+  PROFILE_TRANSLATABLE_FIELDS,
+} from '@/lib/i18n/content';
 import { isOwnBlobUrl } from '@/lib/utils/blob-ownership';
+import { DEFAULT_CONTENT_LANGUAGES, normalizeTranslations } from '@/schema/content-translations';
 import { profileFormSchema } from '@/schema/profile';
 import { markStepComplete } from '@/server/actions/expert-setup';
 import { del } from '@vercel/blob';
+import { eq } from 'drizzle-orm';
 import { revalidateTag } from 'next/cache';
 import type { z } from 'zod';
 
@@ -126,6 +133,16 @@ export async function updateProfile(userId: string, data: ProfileFormValues) {
     const validatedData = {
       ...parsedData,
       secondaryCategoryId: parsedData.secondaryCategoryId || null,
+      // Omitted (an older form) = keep what's stored. Changed text is marked
+      // 'edited'; the status is never shown to clients.
+      translations:
+        parsedData.translations === undefined
+          ? undefined
+          : normalizeTranslations(
+              parsedData.translations,
+              PROFILE_TRANSLATABLE_FIELDS,
+              existingProfile?.translations,
+            ),
     };
 
     // Upsert the profile data
@@ -183,4 +200,33 @@ export async function updateProfile(userId: string, data: ProfileFormValues) {
     console.error('Profile update error:', error);
     return { error: 'Failed to update profile' };
   }
+}
+
+export type ContentLanguages = {
+  /** The language the expert writes their profile and services in. */
+  contentLocale: ContentLocale;
+  /** The languages they offer (sessions, and their profile shown in). */
+  languages: ContentLocale[];
+};
+
+/**
+ * The expert's content languages, for the forms that edit translations
+ * (services, packs). Defaults (English, offering English + Portuguese) before
+ * the profile is first saved.
+ */
+export async function getContentLanguages(userId: string): Promise<ContentLanguages> {
+  const [profile] = await db
+    .select({ contentLocale: ProfileTable.contentLocale, languages: ProfileTable.languages })
+    .from(ProfileTable)
+    .where(eq(ProfileTable.clerkUserId, userId))
+    .limit(1);
+
+  if (!profile) return { ...DEFAULT_CONTENT_LANGUAGES };
+  const languages = (profile.languages ?? []).filter(isContentLocale);
+  return {
+    contentLocale: isContentLocale(profile.contentLocale)
+      ? profile.contentLocale
+      : DEFAULT_CONTENT_LANGUAGES.contentLocale,
+    languages: languages.length > 0 ? languages : [...DEFAULT_CONTENT_LANGUAGES.languages],
+  };
 }

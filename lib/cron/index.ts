@@ -30,6 +30,7 @@
 export {
   type Appointment,
   formatDateTime,
+  formatTimeUntil,
   formatTimeUntilAppointment,
   getLocaleFromCountry,
   getUpcomingAppointments,

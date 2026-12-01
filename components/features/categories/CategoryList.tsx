@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  type TranslationField,
+  TranslationTabs,
+} from '@/components/features/forms/TranslationTabs';
 import { EmptyState, Panel } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,6 +23,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import type {
+  CategoryTranslatableField,
+  ContentLocale,
+  ContentTranslations,
+} from '@/lib/i18n/content';
 import { cn } from '@/lib/utils';
 import {
   ChevronDown,
@@ -41,6 +50,7 @@ type Category = {
   description: string | null;
   image: string | null;
   parentId: string | null;
+  translations?: ContentTranslations<CategoryTranslatableField> | null;
   createdAt: Date | string;
   updatedAt: Date | string;
 };
@@ -48,6 +58,9 @@ type Category = {
 type AdminCategoriesTranslator = ReturnType<typeof useTranslations<'app.admin.categories'>>;
 
 const MAX_IMAGE_BYTES = 4.5 * 1024 * 1024;
+
+/** Categories are written in English; clients also see these languages. */
+const TRANSLATION_LOCALES: readonly ContentLocale[] = ['pt', 'br', 'es'];
 
 /** Uploads a category image to blob storage; returns its URL or null. */
 async function uploadCategoryImage(file: File, t: AdminCategoriesTranslator) {
@@ -122,6 +135,13 @@ function CategoryForm({
   const [imagePreview, setImagePreview] = useState<string | null>(category?.image ?? null);
   const [isUploading, setIsUploading] = useState(false);
   const [isSaving, startSaving] = useTransition();
+  const [translations, setTranslations] = useState<ContentTranslations<CategoryTranslatableField>>(
+    category?.translations ?? {},
+  );
+  const translationFields: TranslationField<CategoryTranslatableField>[] = [
+    { name: 'name', label: t('fields.name'), kind: 'input' },
+    { name: 'description', label: t('fields.description'), kind: 'textarea' },
+  ];
 
   const handleImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -162,7 +182,17 @@ function CategoryForm({
     >
       <div className="space-y-2">
         <Label htmlFor={`${id}-name`}>{t('fields.name')}</Label>
-        <Input id={`${id}-name`} name="name" defaultValue={category?.name} required />
+        <Input
+          id={`${id}-name`}
+          name="name"
+          defaultValue={category?.name}
+          required
+          lang="en"
+          aria-describedby={`${id}-original-hint`}
+        />
+        <p id={`${id}-original-hint`} className="text-xs text-eleva-neutral-900/60">
+          {t('fields.originalHint')}
+        </p>
       </div>
       <div className="space-y-2">
         <Label htmlFor={`${id}-description`}>{t('fields.description')}</Label>
@@ -170,8 +200,18 @@ function CategoryForm({
           id={`${id}-description`}
           name="description"
           defaultValue={category?.description ?? ''}
+          lang="en"
         />
       </div>
+      <input type="hidden" name="translations" value={JSON.stringify(translations)} />
+      <TranslationTabs
+        locales={TRANSLATION_LOCALES}
+        fields={translationFields}
+        value={translations}
+        onChange={setTranslations}
+        original={{ name: category?.name, description: category?.description }}
+        disabled={isSaving}
+      />
       <div className="space-y-2">
         <Label htmlFor={`${id}-upload`}>{t('fields.image')}</Label>
         <input
@@ -336,7 +376,7 @@ export function CategoryList({ initialCategories }: { initialCategories: Categor
           {t('add')}
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t('addTitle')}</DialogTitle>
         </DialogHeader>
@@ -441,7 +481,7 @@ function CategoryRow({
                 <Pencil aria-hidden />
               </Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-h-[90vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle>{t('editTitle')}</DialogTitle>
               </DialogHeader>

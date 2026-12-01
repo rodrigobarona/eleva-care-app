@@ -1,15 +1,18 @@
 import { db } from '@/drizzle/db';
 import { MeetingTable } from '@/drizzle/schema';
 import { DEFAULT_BOOKING_WINDOW_DAYS, DEFAULT_MINIMUM_NOTICE } from '@/lib/constants/scheduling';
+import { getExpertLocale } from '@/lib/i18n/expert-locale';
 import { triggerWorkflow } from '@/lib/integrations/email';
 import { emailDateParts } from '@/lib/integrations/email/dates';
 import { findBlockedDateConflict } from '@/lib/utils/blocked-dates';
+import { toBookingLocale } from '@/lib/utils/locale';
 import { logAuditEvent } from '@/lib/utils/server/audit';
 import { hasTimedCalendarConflict } from '@/lib/utils/server/calendar-conflicts';
 import { verifyPrivateBookingToken } from '@/lib/utils/server/private-booking-token';
 import { getValidTimesFromSchedule } from '@/lib/utils/server/scheduling';
 import { meetingActionSchema } from '@/schema/meetings';
 import GoogleCalendarService, { createCalendarEvent } from '@/server/googleCalendar';
+import { inviteEventName, localizeEventName } from '@/server/localized-content';
 import { addDays, addMinutes } from 'date-fns';
 import { headers } from 'next/headers';
 import 'server-only';
@@ -474,6 +477,8 @@ export async function createMeetingRecord(
 
     // Step 6: Calculate the end time based on event duration
     const endTimeUTC = new Date(startTimeUTC.getTime() + event.durationInMinutes * 60000);
+    // The client's language, kept on the meeting for their later emails.
+    const clientLocale = toBookingLocale(data.locale);
 
     try {
       let calendarEvent: Awaited<ReturnType<typeof createCalendarEvent>> | null = null;
@@ -504,9 +509,11 @@ export async function createMeetingRecord(
             startTime: startTimeUTC,
             guestNotes: data.guestNotes,
             durationInMinutes: event.durationInMinutes,
-            eventName: event.name,
+            // Invite in English; the client's confirmation email in their language.
+            eventName: await inviteEventName(event),
+            clientEventName: await localizeEventName(event, clientLocale ?? 'en'),
             timezone: data.timezone,
-            locale: data.locale || 'en',
+            locale: clientLocale ?? 'en',
           });
           meetingUrl = calendarEvent.conferenceData?.entryPoints?.[0]?.uri ?? null;
           console.log('✅ Calendar event created successfully:', {
@@ -550,6 +557,7 @@ export async function createMeetingRecord(
               startTime: startTimeUTC,
               endTime: endTimeUTC,
               timezone: data.timezone,
+              locale: clientLocale,
               meetingUrl: meetingUrl,
               stripePaymentIntentId: data.stripePaymentIntentId,
               stripeSessionId: data.stripeSessionId,
@@ -605,9 +613,9 @@ export async function createMeetingRecord(
           guestTimezone: data.timezone,
           startTime: startTimeUTC,
           meetingUrl,
-          locale: data.locale,
           event: {
             name: event.name,
+            translations: event.translations,
             durationInMinutes: event.durationInMinutes,
             user: event.user,
           },
@@ -657,6 +665,9 @@ export async function createMeetingRecord(
  *    methods (Multibanco) once `payment_intent.succeeded` fires and the
  *    calendar event/`meetingUrl` is finally created.
  *
+ * Language: the EXPERT's ({@link getExpertLocale}: their chosen language, else
+ * their country), never the client's; the service name is localized to it.
+ *
  * Idempotency: both call sites pass the same `transactionId`
  * (`expert-appointment-${meetingId}`). Novu deduplicates by `transactionId`,
  * so retries or accidental double-fires from race conditions cannot send the
@@ -673,7 +684,6 @@ export async function createMeetingRecord(
  *   guestTimezone: 'Europe/Lisbon',
  *   startTime: new Date('2026-04-22T13:00:00Z'),
  *   meetingUrl: 'https://meet.google.com/abc-defg-hij',
- *   locale: 'pt',
  *   event: {
  *     name: 'Physiotherapy session',
  *     durationInMinutes: 45,
@@ -692,9 +702,9 @@ export async function triggerExpertAppointmentConfirmation(params: {
   guestTimezone?: string;
   startTime: Date;
   meetingUrl?: string | null;
-  locale?: string;
   event: {
     name: string;
+    translations?: unknown;
     durationInMinutes: number;
     user?: {
       email?: string | null;
@@ -711,8 +721,13 @@ export async function triggerExpertAppointmentConfirmation(params: {
     const expertTimezone = expertSchedule?.timezone || 'UTC';
     const guestTimezone = params.guestTimezone || 'UTC';
 
-    // In the expert's timezone, in the booking's language (was always English).
-    const expertDate = emailDateParts(params.startTime, expertTimezone, params.locale);
+    // In the expert's timezone and language.
+    const expertLocale = await getExpertLocale(params.clerkUserId);
+    const eventTitle = await localizeEventName(
+      { ...params.event, clerkUserId: params.clerkUserId },
+      expertLocale,
+    );
+    const expertDate = emailDateParts(params.startTime, expertTimezone, expertLocale);
     const appointmentDateForExpert = expertDate.date;
     const appointmentTimeForExpert = expertDate.time;
     const appointmentDuration = `${params.event.durationInMinutes} min`;
@@ -739,10 +754,10 @@ export async function triggerExpertAppointmentConfirmation(params: {
         timezone: expertTimezone,
         guestTimezone,
         appointmentDuration,
-        eventTitle: params.event.name,
+        eventTitle,
         meetLink: params.meetingUrl || undefined,
         notes: params.guestNotes || undefined,
-        locale: params.locale || 'en',
+        locale: expertLocale,
       },
       transactionId,
     });

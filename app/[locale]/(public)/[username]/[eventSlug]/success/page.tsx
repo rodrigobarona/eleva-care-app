@@ -7,6 +7,17 @@ import { ExpertPortraitCard } from '@/components/shared/success/ExpertPortraitCa
 import { Button } from '@/components/ui/button';
 import { db } from '@/drizzle/db';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
+import {
+  CATEGORY_TRANSLATABLE_FIELDS,
+  EVENT_TRANSLATABLE_FIELDS,
+  localizeContent,
+  PROFILE_TRANSLATABLE_FIELDS,
+} from '@/lib/i18n/content';
+import {
+  CATEGORY_CONTENT_OPTIONS,
+  contentLang,
+  expertContentOptions,
+} from '@/lib/i18n/public-content';
 import { getIntlLocale } from '@/lib/i18n/utils';
 import { cn } from '@/lib/utils';
 import { googleCalendarUrl, icsDataUrl, outlookCalendarUrl } from '@/lib/utils/calendar-links';
@@ -76,11 +87,16 @@ async function SuccessPageContent({ props }: { props: PageProps }) {
   const { user } = data;
 
   // Inactive events too: a private-link booking can be for one.
-  const event = await db.query.EventTable.findFirst({
+  const storedEvent = await db.query.EventTable.findFirst({
     where: ({ clerkUserId, slug }, { eq, and }) =>
       and(eq(clerkUserId, user.id), eq(slug, eventSlug)),
   });
-  if (!event) notFound();
+  if (!storedEvent) notFound();
+
+  // The service name in the visitor's language (page, calendar links, .ics).
+  const contentOptions = expertContentOptions(data.profile);
+  const event = localizeContent(storedEvent, EVENT_TRANSLATABLE_FIELDS, locale, contentOptions);
+  const eventNameLang = contentLang(storedEvent.translations, 'name', locale, contentOptions);
 
   const [t, tExperts, expertProfile, calendarUser, outcome] = await Promise.all([
     getTranslations({ locale, namespace: 'BookingSuccess' }),
@@ -103,6 +119,10 @@ async function SuccessPageContent({ props }: { props: PageProps }) {
     calendarUser?.fullName ||
     '';
   const expertImage = expertProfile?.profilePicture || calendarUser?.imageUrl || '';
+  const expertHeadline = expertProfile
+    ? localizeContent(expertProfile, PROFILE_TRANSLATABLE_FIELDS, locale, contentOptions).headline
+    : null;
+  const category = expertProfile?.primaryCategory ?? null;
   const intlLocale = getIntlLocale(locale);
   const eventUrl = `/${locale}/${username}/${eventSlug}`;
   const profileUrl = `/${locale}/${username}`;
@@ -140,8 +160,23 @@ async function SuccessPageContent({ props }: { props: PageProps }) {
     <ExpertPortraitCard
       imageUrl={expertImage}
       name={expertName}
-      headline={expertProfile?.headline ?? undefined}
-      category={expertProfile?.primaryCategory?.name ?? undefined}
+      headline={expertHeadline ?? undefined}
+      headlineLang={contentLang(expertProfile?.translations, 'headline', locale, contentOptions)}
+      category={
+        category
+          ? localizeContent(
+              category,
+              CATEGORY_TRANSLATABLE_FIELDS,
+              locale,
+              CATEGORY_CONTENT_OPTIONS,
+            ).name
+          : undefined
+      }
+      categoryLang={
+        category
+          ? contentLang(category.translations, 'name', locale, CATEGORY_CONTENT_OPTIONS)
+          : undefined
+      }
       isTopExpert={expertProfile?.isTopExpert ?? false}
       isVerified={expertProfile?.isVerified ?? false}
       topExpertLabel={tExperts('topExpertBadge')}
@@ -173,7 +208,10 @@ async function SuccessPageContent({ props }: { props: PageProps }) {
 
   const sessionSummary = (when: ReturnType<typeof sessionWhen>, extra?: ReactNode) => (
     <Panel>
-      <h2 className="font-serif text-xl font-normal tracking-tight text-eleva-primary">
+      <h2
+        className="font-serif text-xl font-normal tracking-tight text-eleva-primary"
+        lang={eventNameLang}
+      >
         {event.name}
       </h2>
       <p className="mt-1 text-sm text-eleva-neutral-900/60">

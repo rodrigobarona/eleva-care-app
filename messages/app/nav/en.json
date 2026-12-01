@@ -48,7 +48,8 @@
   "backToDashboard": "Back to dashboard",
   "userMenu": {
     "administration": "Administration",
-    "logOut": "Sign out"
+    "logOut": "Sign out",
+    "language": "Language"
   },
   "breadcrumb": {
     "label": "Breadcrumb",

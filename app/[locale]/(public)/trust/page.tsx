@@ -1,6 +1,6 @@
 import { isValidLocale } from '@/app/i18n';
-import { redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
+import { redirect } from 'next/navigation';
 
 interface PageProps {
   params: Promise<{ locale: string }>;

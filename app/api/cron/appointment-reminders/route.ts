@@ -13,7 +13,6 @@ import {
   getUpcomingAppointments,
 } from '@/lib/cron/appointment-utils';
 import { triggerWorkflow } from '@/lib/integrations/email';
-import { SupportedLocale } from '@/lib/integrations/email/email-service';
 import { reportCronRun } from '@/lib/monitoring/cron-job';
 import { verifySignatureAppRouter } from '@upstash/qstash/nextjs';
 import { NextResponse } from 'next/server';
@@ -82,12 +81,8 @@ async function handler() {
           appointment.expertLocale,
         );
 
-        const expertLocaleLower = (appointment.expertLocale || 'en').toLowerCase();
-        const expertLocale: SupportedLocale = expertLocaleLower.startsWith('pt')
-          ? 'pt'
-          : expertLocaleLower.startsWith('es')
-            ? 'es'
-            : 'en';
+        // The expert's language (their choice, else their country; br kept).
+        const expertLocale = appointment.expertLocale;
 
         const expertResult = await triggerWorkflow({
           workflowId: 'appointment-universal',
@@ -98,7 +93,7 @@ async function handler() {
             eventType: 'reminder',
             expertName: appointment.expertName,
             customerName: appointment.customerName,
-            serviceName: appointment.appointmentType,
+            serviceName: appointment.expertServiceName,
             appointmentDate: expertDateTime.datePart,
             appointmentTime: expertDateTime.timePart,
             timezone: appointment.expertTimezone,
@@ -138,13 +133,8 @@ async function handler() {
           appointment.customerLocale,
         );
 
-        // Determine locale for email template (supports pt, es, en)
-        const customerLocaleLower = (appointment.customerLocale || 'en').toLowerCase();
-        const locale: SupportedLocale = customerLocaleLower.startsWith('pt')
-          ? 'pt'
-          : customerLocaleLower.startsWith('es')
-            ? 'es'
-            : 'en';
+        // The client's language from the booking (en / pt / br / es).
+        const locale = appointment.customerLocale;
 
         // Trigger patient reminder via Novu workflow (uses email as subscriber ID)
         const patientResult = await triggerWorkflow({
@@ -159,7 +149,7 @@ async function handler() {
             eventType: 'reminder',
             expertName: appointment.expertName,
             customerName: appointment.customerName,
-            serviceName: appointment.appointmentType,
+            serviceName: appointment.customerServiceName,
             appointmentDate: patientDateTime.datePart,
             appointmentTime: patientDateTime.timePart,
             timezone: appointment.customerTimezone,

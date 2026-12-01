@@ -6,7 +6,7 @@ import {
   ELEVA_COLORS,
   ELEVA_TEXT_STYLES,
 } from '@/emails/utils/brand-constants';
-import type { SupportedLocale } from '@/emails/utils/i18n';
+import { cleanEmailName, normalizeLocale, type SupportedLocale } from '@/emails/utils/i18n';
 import { Heading, Hr, Section, Text } from '@react-email/components';
 
 interface RefundNotificationEmailProps {
@@ -20,7 +20,27 @@ interface RefundNotificationEmailProps {
   currency?: string;
   refundReason?: string;
   transactionId?: string;
-  locale?: SupportedLocale;
+  locale?: SupportedLocale | string;
+}
+
+/** Stand-ins when the expert or service name is missing, in the reader's language. */
+const FALLBACK_LABELS: Record<SupportedLocale, { expert: string; service: string }> = {
+  en: { expert: 'your expert', service: 'Your appointment' },
+  pt: { expert: 'o seu especialista', service: 'A sua consulta' },
+  br: { expert: 'seu especialista', service: 'Sua consulta' },
+  es: { expert: 'tu especialista', service: 'Tu cita' },
+};
+
+const SUBJECTS: Record<SupportedLocale, string> = {
+  en: 'Appointment Conflict - Full Refund Processed',
+  pt: 'Conflito de Agendamento - Reembolso Total Processado',
+  br: 'Conflito de agendamento - Reembolso total processado',
+  es: 'Conflicto de cita - Reembolso total procesado',
+};
+
+/** Subject of the client's conflict-refund email (en / pt / br / es). */
+export function refundNotificationSubject({ locale }: { locale?: string | null }): string {
+  return SUBJECTS[normalizeLocale(locale)];
 }
 
 // Local divider style for Hr component
@@ -32,7 +52,7 @@ const DIVIDER_STYLE = {
 
 /**
  * Email template sent when a payment is refunded due to appointment conflicts
- * Supports i18n translations for en, pt, and es locales
+ * Supports i18n translations for en, pt, br and es locales
  *
  * @example
  * ```tsx
@@ -59,9 +79,9 @@ const DIVIDER_STYLE = {
 // Neutral fallbacks — realistic samples live only in PreviewProps below.
 // See plan: fix_fake_email_content_bug.
 export const RefundNotificationEmail = ({
-  customerName = 'Customer',
-  expertName = 'Your Expert',
-  serviceName = 'Your appointment',
+  customerName: rawCustomerName = '',
+  expertName: rawExpertName,
+  serviceName: rawServiceName,
   appointmentDate = '',
   appointmentTime = '',
   originalAmount = '0.00',
@@ -69,8 +89,13 @@ export const RefundNotificationEmail = ({
   currency = 'EUR',
   refundReason = '',
   transactionId = '',
-  locale = 'en',
+  locale: rawLocale = 'en',
 }: RefundNotificationEmailProps) => {
+  const locale = normalizeLocale(rawLocale);
+  const customerName = cleanEmailName(rawCustomerName);
+  const expertName = rawExpertName?.trim() || FALLBACK_LABELS[locale].expert;
+  const serviceName = rawServiceName?.trim() || FALLBACK_LABELS[locale].service;
+  const hello = (word: string) => (customerName ? `${word} ${customerName},` : `${word},`);
   // Build a "scheduled for X at Y" fragment that omits the date/time clause
   // entirely when those values are missing — avoids "scheduled for  at " or
   // double spaces in the rendered sentence.
@@ -91,6 +116,14 @@ export const RefundNotificationEmail = ({
           : appointmentTime
             ? ` agendada às ${appointmentTime}`
             : '',
+    br:
+      appointmentDate && appointmentTime
+        ? ` marcada para ${appointmentDate} às ${appointmentTime}`
+        : appointmentDate
+          ? ` marcada para ${appointmentDate}`
+          : appointmentTime
+            ? ` marcada às ${appointmentTime}`
+            : '',
     es:
       appointmentDate && appointmentTime
         ? ` programada para ${appointmentDate} a las ${appointmentTime}`
@@ -104,11 +137,11 @@ export const RefundNotificationEmail = ({
   // Internationalization support
   const translations = {
     en: {
-      subject: `Appointment Conflict - Full Refund Processed`,
+      subject: SUBJECTS.en,
       preview: `Your payment of ${currency} ${refundAmount} has been fully refunded`,
       title: 'Appointment Conflict',
       subtitle: 'Full Refund Processed',
-      greeting: `Hello ${customerName},`,
+      greeting: hello('Hello'),
       conflictMessage: `We regret to inform you that your appointment with ${expertName}${scheduledFragment.en} is no longer available.`,
       reasonExplanation: {
         time_range_overlap:
@@ -128,6 +161,11 @@ export const RefundNotificationEmail = ({
       processingFeeLabel: 'Processing Fee',
       noFee: 'No fee charged',
       transactionIdLabel: 'Transaction ID',
+      appointmentDetails: 'Appointment Details',
+      serviceLabel: 'Service',
+      expertLabel: 'Expert',
+      dateLabel: 'Date',
+      timeLabel: 'Time',
       whatNext: 'What happens next?',
       nextSteps:
         'The refund will be processed within 5-10 business days depending on your payment method. We invite you to book a new appointment at your convenience.',
@@ -139,11 +177,11 @@ export const RefundNotificationEmail = ({
         "If you have any questions about your refund, please don't hesitate to contact our support team.",
     },
     pt: {
-      subject: `Conflito de Agendamento - Reembolso Total Processado`,
+      subject: SUBJECTS.pt,
       preview: `O seu pagamento de ${currency} ${refundAmount} foi totalmente reembolsado`,
       title: 'Conflito de Agendamento',
       subtitle: 'Reembolso Total Processado',
-      greeting: `Olá ${customerName},`,
+      greeting: hello('Olá'),
       conflictMessage: `Lamentamos informar que a sua consulta com ${expertName}${scheduledFragment.pt} já não está disponível.`,
       reasonExplanation: {
         time_range_overlap:
@@ -163,6 +201,11 @@ export const RefundNotificationEmail = ({
       processingFeeLabel: 'Taxa de Processamento',
       noFee: 'Sem taxa',
       transactionIdLabel: 'ID da Transação',
+      appointmentDetails: 'Detalhes da Consulta',
+      serviceLabel: 'Serviço',
+      expertLabel: 'Especialista',
+      dateLabel: 'Data',
+      timeLabel: 'Hora',
       whatNext: 'O que acontece a seguir?',
       nextSteps:
         'O reembolso será processado dentro de 5-10 dias úteis, dependendo do seu método de pagamento. Convidamo-lo a agendar uma nova consulta quando lhe for conveniente.',
@@ -173,12 +216,51 @@ export const RefundNotificationEmail = ({
       supportText:
         'Se tiver alguma dúvida sobre o seu reembolso, não hesite em contactar a nossa equipa de suporte.',
     },
+    br: {
+      subject: SUBJECTS.br,
+      preview: `Seu pagamento de ${currency} ${refundAmount} foi totalmente reembolsado`,
+      title: 'Conflito de agendamento',
+      subtitle: 'Reembolso total processado',
+      greeting: hello('Olá'),
+      conflictMessage: `Infelizmente, sua consulta com ${expertName}${scheduledFragment.br} não está mais disponível.`,
+      reasonExplanation: {
+        time_range_overlap:
+          'O horário foi reservado por outro cliente. Como o pagamento via Multibanco chegou com atraso, o horário foi liberado antes de recebermos seu pagamento.',
+        expert_blocked_date:
+          'O especialista bloqueou esta data depois que você fez a reserva. Isso pode acontecer por compromissos pessoais ou mudanças na agenda.',
+        minimum_notice_violation:
+          'O horário da consulta não cumpre mais a antecedência mínima exigida pelo especialista.',
+        unknown_conflict:
+          'Houve um conflito de agenda inesperado que impede a realização desta consulta.',
+      },
+      refundPolicy:
+        'Acreditamos em tratar nossos clientes de forma justa. Pela nossa política Cliente em Primeiro Lugar, você recebe 100% de reembolso, sem taxas de processamento.',
+      refundDetails: 'Detalhes do reembolso',
+      originalAmountLabel: 'Valor original',
+      refundAmountLabel: 'Valor reembolsado',
+      processingFeeLabel: 'Taxa de processamento',
+      noFee: 'Sem taxa',
+      transactionIdLabel: 'ID da transação',
+      appointmentDetails: 'Detalhes da consulta',
+      serviceLabel: 'Serviço',
+      expertLabel: 'Especialista',
+      dateLabel: 'Data',
+      timeLabel: 'Horário',
+      whatNext: 'E agora?',
+      nextSteps:
+        'O reembolso será processado em 5 a 10 dias úteis, dependendo da forma de pagamento. Você pode agendar uma nova consulta quando for melhor para você.',
+      bookAgain: 'Agendar nova consulta',
+      apology: 'Pedimos sinceras desculpas pelo transtorno. Obrigado pela compreensão.',
+      needHelp: 'Precisa de ajuda?',
+      supportText:
+        'Se tiver alguma dúvida sobre o seu reembolso, fale com a nossa equipe de suporte.',
+    },
     es: {
-      subject: `Conflicto de Cita - Reembolso Total Procesado`,
+      subject: SUBJECTS.es,
       preview: `Su pago de ${currency} ${refundAmount} ha sido totalmente reembolsado`,
       title: 'Conflicto de Cita',
       subtitle: 'Reembolso Total Procesado',
-      greeting: `Hola ${customerName},`,
+      greeting: hello('Hola'),
       conflictMessage: `Lamentamos informarle que su cita con ${expertName}${scheduledFragment.es} ya no está disponible.`,
       reasonExplanation: {
         time_range_overlap:
@@ -198,6 +280,11 @@ export const RefundNotificationEmail = ({
       processingFeeLabel: 'Cargo por Procesamiento',
       noFee: 'Sin cargo',
       transactionIdLabel: 'ID de Transacción',
+      appointmentDetails: 'Detalles de la Cita',
+      serviceLabel: 'Servicio',
+      expertLabel: 'Especialista',
+      dateLabel: 'Fecha',
+      timeLabel: 'Hora',
       whatNext: '¿Qué sucede después?',
       nextSteps:
         'El reembolso se procesará dentro de 5-10 días hábiles dependiendo de su método de pago. Le invitamos a reservar una nueva cita cuando le convenga.',
@@ -210,9 +297,7 @@ export const RefundNotificationEmail = ({
     },
   };
 
-  // Type-safe locale lookup with fallback
-  const localeKey = locale as keyof typeof translations;
-  const t = translations[localeKey] ?? translations.en;
+  const t = translations[locale];
   const reasonKey = refundReason as keyof typeof t.reasonExplanation;
   const reasonText = t.reasonExplanation[reasonKey] || t.reasonExplanation.unknown_conflict;
 
@@ -337,40 +422,28 @@ export const RefundNotificationEmail = ({
       {/* Appointment Details */}
       <Section style={{ ...ELEVA_CARD_STYLES.default, marginTop: '24px' }}>
         <Heading style={{ ...ELEVA_TEXT_STYLES.heading3, margin: '0 0 16px 0' }}>
-          {locale === 'pt'
-            ? 'Detalhes da Consulta'
-            : locale === 'es'
-              ? 'Detalles de la Cita'
-              : 'Appointment Details'}
+          {t.appointmentDetails}
         </Heading>
 
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <tbody>
             <tr>
-              <td style={createTableCellStyle(true)}>
-                {locale === 'pt' ? 'Serviço' : locale === 'es' ? 'Servicio' : 'Service'}
-              </td>
+              <td style={createTableCellStyle(true)}>{t.serviceLabel}</td>
               <td style={createTableCellStyle(false, 'right')}>{serviceName}</td>
             </tr>
             <tr>
-              <td style={createTableCellStyle(true)}>
-                {locale === 'pt' ? 'Especialista' : locale === 'es' ? 'Experto' : 'Expert'}
-              </td>
+              <td style={createTableCellStyle(true)}>{t.expertLabel}</td>
               <td style={createTableCellStyle(false, 'right')}>{expertName}</td>
             </tr>
             {appointmentDate && (
               <tr>
-                <td style={createTableCellStyle(true)}>
-                  {locale === 'pt' ? 'Data' : locale === 'es' ? 'Fecha' : 'Date'}
-                </td>
+                <td style={createTableCellStyle(true)}>{t.dateLabel}</td>
                 <td style={createTableCellStyle(false, 'right')}>{appointmentDate}</td>
               </tr>
             )}
             {appointmentTime && (
               <tr>
-                <td style={createTableCellStyle(true)}>
-                  {locale === 'pt' ? 'Hora' : locale === 'es' ? 'Hora' : 'Time'}
-                </td>
+                <td style={createTableCellStyle(true)}>{t.timeLabel}</td>
                 <td style={createTableCellStyle(false, 'right')}>{appointmentTime}</td>
               </tr>
             )}

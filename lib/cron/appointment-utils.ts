@@ -28,7 +28,16 @@
  * ```
  */
 import { db } from '@/drizzle/db';
-import { EventTable, MeetingTable, ScheduleTable, UserTable } from '@/drizzle/schema';
+import { EventTable, MeetingTable, ProfileTable, ScheduleTable, UserTable } from '@/drizzle/schema';
+import { normalizeLocale } from '@/emails/utils/i18n';
+import {
+  type ContentLocale,
+  contentLocaleTag,
+  isContentLocale,
+  localizeContent,
+} from '@/lib/i18n/content';
+import { resolveExpertLocale } from '@/lib/i18n/expert-locale';
+import { bookingLocaleOrEnglish } from '@/lib/utils/locale';
 import { and, between, eq } from 'drizzle-orm';
 
 /**
@@ -45,13 +54,15 @@ import { and, between, eq } from 'drizzle-orm';
  * @property {string} expertClerkId - Expert's Clerk user ID (for Novu notifications)
  * @property {string} customerName - Patient/guest display name
  * @property {string} expertName - Expert's full name
- * @property {string} appointmentType - Event/service name (e.g., "Physical Therapy Session")
+ * @property {string} appointmentType - Event/service name as the expert wrote it
+ * @property {string} customerServiceName - Service name in the client's language
+ * @property {string} expertServiceName - Service name in the expert's language
  * @property {Date} startTime - Appointment start time (UTC)
  * @property {Date} endTime - Appointment end time (UTC)
  * @property {number} durationMinutes - Duration of the appointment
  * @property {string} meetingUrl - Google Meet or video call URL
- * @property {string} customerLocale - Locale for patient communications (e.g., 'en-US')
- * @property {string} expertLocale - Locale for expert communications (e.g., 'pt-PT')
+ * @property {ContentLocale} customerLocale - The client's language from the booking (en/pt/br/es)
+ * @property {ContentLocale} expertLocale - The expert's language (their choice, else their country)
  * @property {string} customerTimezone - IANA timezone for patient (e.g., 'Europe/Lisbon')
  * @property {string} expertTimezone - IANA timezone for expert (from schedule or meeting)
  */
@@ -63,12 +74,14 @@ export interface Appointment {
   customerName: string;
   expertName: string;
   appointmentType: string;
+  customerServiceName: string;
+  expertServiceName: string;
   startTime: Date;
   endTime: Date;
   durationMinutes: number;
   meetingUrl: string;
-  customerLocale: string;
-  expertLocale: string;
+  customerLocale: ContentLocale;
+  expertLocale: ContentLocale;
   customerTimezone: string;
   expertTimezone: string;
 }
@@ -112,7 +125,7 @@ export function getLocaleFromCountry(country: string | null): string {
  *
  * @param {Date} date - The date to format (UTC)
  * @param {string} timezone - IANA timezone identifier (e.g., 'Europe/Lisbon')
- * @param {string} locale - BCP 47 locale string (e.g., 'pt-PT', 'en-US')
+ * @param {string} locale - en / pt / br / es, or a BCP 47 tag (e.g., 'pt-PT', 'en-US')
  * @returns {{ datePart: string; timePart: string }} Formatted date and time strings
  *
  * @example
@@ -133,7 +146,10 @@ export function formatDateTime(
   timezone: string,
   locale: string,
 ): { datePart: string; timePart: string } {
-  const dateFormatter = new Intl.DateTimeFormat(locale, {
+  // Our codes ('br' would be Breton to Intl; 'pt' means Brazil to Intl).
+  const value = locale?.trim().toLowerCase();
+  const intlLocale = isContentLocale(value) ? contentLocaleTag(value) : locale;
+  const dateFormatter = new Intl.DateTimeFormat(intlLocale, {
     timeZone: timezone,
     year: 'numeric',
     month: 'long',
@@ -141,11 +157,11 @@ export function formatDateTime(
     weekday: 'long',
   });
 
-  const timeFormatter = new Intl.DateTimeFormat(locale, {
+  const timeFormatter = new Intl.DateTimeFormat(intlLocale, {
     timeZone: timezone,
     hour: '2-digit',
     minute: '2-digit',
-    hour12: true,
+    // The language's own clock (12h in English, 24h in pt/br/es).
     timeZoneName: 'short',
   });
 
@@ -177,21 +193,22 @@ export function formatTimeUntilAppointment(appointmentTime: Date, locale: string
   const now = new Date();
   const hoursUntil = Math.round((appointmentTime.getTime() - now.getTime()) / (1000 * 60 * 60));
 
-  // Normalize locale for comparison
-  const localeLower = (locale || 'en').toLowerCase();
+  // en / pt / br / es ('br' and 'pt-BR' are Portuguese too)
+  const lang = normalizeLocale(locale);
+  const isPortuguese = lang === 'pt' || lang === 'br';
 
   // Handle past or immediate appointments (hoursUntil <= 0)
   if (hoursUntil <= 0) {
-    if (localeLower.startsWith('pt')) return 'agora';
-    if (localeLower.startsWith('es')) return 'ahora';
+    if (isPortuguese) return 'agora';
+    if (lang === 'es') return 'ahora';
     return 'now';
   }
 
-  if (localeLower.startsWith('pt')) {
+  if (isPortuguese) {
     if (hoursUntil <= 1) return 'em menos de 1 hora';
     if (hoursUntil < 24) return `em ${hoursUntil} horas`;
     return 'amanhã';
-  } else if (localeLower.startsWith('es')) {
+  } else if (lang === 'es') {
     if (hoursUntil <= 1) return 'en menos de 1 hora';
     if (hoursUntil < 24) return `en ${hoursUntil} horas`;
     return 'mañana';
@@ -200,6 +217,26 @@ export function formatTimeUntilAppointment(appointmentTime: Date, locale: string
     if (hoursUntil < 24) return `in ${hoursUntil} hours`;
     return 'tomorrow';
   }
+}
+
+/**
+ * "in 45 minutes" / "in 3 hours", in the reader's language (minute precision,
+ * for the same-day reminder).
+ */
+export function formatTimeUntil(start: Date, locale: string, now = new Date()): string {
+  const minutes = Math.max(1, Math.round((start.getTime() - now.getTime()) / 60_000));
+  const hours = Math.round(minutes / 60);
+  const lang = normalizeLocale(locale);
+  if (lang === 'pt' || lang === 'br') {
+    if (minutes < 60) return `em ${minutes} minutos`;
+    return hours === 1 ? 'em 1 hora' : `em ${hours} horas`;
+  }
+  if (lang === 'es') {
+    if (minutes < 60) return `en ${minutes} minutos`;
+    return hours === 1 ? 'en 1 hora' : `en ${hours} horas`;
+  }
+  if (minutes < 60) return `in ${minutes} minutes`;
+  return hours === 1 ? 'in 1 hour' : `in ${hours} hours`;
 }
 
 /**
@@ -228,7 +265,9 @@ export function formatTimeUntilAppointment(appointmentTime: Date, locale: string
  * @remarks
  * - Only returns appointments with `stripePaymentStatus === 'succeeded'`
  * - Uses expert's schedule timezone if available, falls back to meeting timezone
- * - Guest locale defaults to 'en-US' (guests don't have stored locale preferences)
+ * - Client language: `meetings.locale` (English on rows booked before it was stored)
+ * - Expert language: `users.locale`, else from their country (br kept for Brazil)
+ * - Service names are localized for each side (originals in the expert's content language)
  */
 export async function getUpcomingAppointments(
   startOffsetMinutes: number,
@@ -250,19 +289,26 @@ export async function getUpcomingAppointments(
         endTime: MeetingTable.endTime,
         timezone: MeetingTable.timezone,
         meetingUrl: MeetingTable.meetingUrl,
+        locale: MeetingTable.locale,
         eventName: EventTable.name,
+        eventTranslations: EventTable.translations,
         eventDuration: EventTable.durationInMinutes,
         expertClerkId: EventTable.clerkUserId,
         // Expert info
         expertFirstName: UserTable.firstName,
         expertLastName: UserTable.lastName,
         expertCountry: UserTable.country,
+        expertUserLocale: UserTable.locale,
+        // The language the expert writes their services in, and offers
+        expertContentLocale: ProfileTable.contentLocale,
+        expertLanguages: ProfileTable.languages,
         // Expert's actual timezone from their schedule settings
         expertScheduleTimezone: ScheduleTable.timezone,
       })
       .from(MeetingTable)
       .innerJoin(EventTable, eq(EventTable.id, MeetingTable.eventId))
       .innerJoin(UserTable, eq(UserTable.clerkUserId, EventTable.clerkUserId))
+      .leftJoin(ProfileTable, eq(ProfileTable.clerkUserId, EventTable.clerkUserId))
       .leftJoin(ScheduleTable, eq(ScheduleTable.clerkUserId, EventTable.clerkUserId))
       .where(
         and(
@@ -283,6 +329,23 @@ export async function getUpcomingAppointments(
       // Use expert's schedule timezone if available, otherwise fall back to meeting timezone
       const expertTimezone = meeting.expertScheduleTimezone || meeting.timezone;
 
+      const customerLocale = bookingLocaleOrEnglish(meeting.locale);
+      const expertLocale = resolveExpertLocale({
+        locale: meeting.expertUserLocale,
+        country: meeting.expertCountry,
+      });
+      const contentOptions = {
+        sourceLocale: meeting.expertContentLocale ?? 'en',
+        offered: meeting.expertLanguages ?? undefined,
+      };
+      const serviceNameIn = (locale: ContentLocale) =>
+        localizeContent(
+          { name: meeting.eventName, translations: meeting.eventTranslations },
+          ['name'] as const,
+          locale,
+          contentOptions,
+        ).name;
+
       return {
         id: meeting.meetingId,
         guestEmail: meeting.guestEmail,
@@ -291,12 +354,14 @@ export async function getUpcomingAppointments(
         customerName: meeting.guestName,
         expertName,
         appointmentType: meeting.eventName,
+        customerServiceName: serviceNameIn(customerLocale),
+        expertServiceName: serviceNameIn(expertLocale),
         startTime: meeting.startTime,
         endTime: meeting.endTime,
         durationMinutes: meeting.eventDuration,
         meetingUrl: meeting.meetingUrl || `https://meet.eleva.care/${meeting.meetingId}`,
-        customerLocale: 'en-US', // Default for guests, could be enhanced with guest preferences
-        expertLocale: getLocaleFromCountry(meeting.expertCountry),
+        customerLocale,
+        expertLocale,
         customerTimezone: meeting.timezone, // Patient's timezone from booking
         expertTimezone, // Expert's actual timezone from schedule settings
       };

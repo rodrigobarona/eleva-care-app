@@ -1,5 +1,7 @@
 'use client';
 
+import { APP_LANGUAGES, LANGUAGE_NATIVE_NAMES } from '@/components/features/i18n/languages';
+import { useAppLanguage } from '@/components/features/i18n/use-app-language';
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -15,12 +17,18 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
+import { contentLocaleTag, isContentLocale } from '@/lib/i18n/content';
 import { useClerk, useUser } from '@clerk/nextjs';
-import { ChevronsUpDown, LogOut, ShieldCheck } from 'lucide-react';
+import { ChevronsUpDown, Languages, LogOut, ShieldCheck } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 
@@ -143,6 +151,8 @@ export function NavUser({ initialUser }: { initialUser?: SidebarUser }) {
               </DropdownMenuItem>
             </RequireRole>
             <DropdownMenuSeparator />
+            <LanguageSubmenu label={t('userMenu.language')} />
+            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => signOut({ redirectUrl: '/' })}>
               <LogOut className="size-4" aria-hidden />
               <span>{t('userMenu.logOut')}</span>
@@ -151,6 +161,35 @@ export function NavUser({ initialUser }: { initialUser?: SidebarUser }) {
         </DropdownMenu>
       </SidebarMenuItem>
     </SidebarMenu>
+  );
+}
+
+/** The expert area's language, saved for the user (see setPreferredLocale). */
+function LanguageSubmenu({ label }: { label: string }) {
+  const { current, change, isPending } = useAppLanguage();
+
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger disabled={isPending} className="gap-2">
+        <Languages className="size-4" aria-hidden />
+        <span className="flex-1">{label}</span>
+        <span className="text-xs text-muted-foreground">{LANGUAGE_NATIVE_NAMES[current]}</span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent>
+        <DropdownMenuRadioGroup
+          value={current}
+          onValueChange={(value) => {
+            if (isContentLocale(value)) change(value);
+          }}
+        >
+          {APP_LANGUAGES.map((locale) => (
+            <DropdownMenuRadioItem key={locale} value={locale} lang={contentLocaleTag(locale)}>
+              {LANGUAGE_NATIVE_NAMES[locale]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   );
 }
 

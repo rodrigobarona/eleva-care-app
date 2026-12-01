@@ -5,7 +5,13 @@ import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/ca
 import { Skeleton } from '@/components/ui/skeleton';
 import { db } from '@/drizzle/db';
 import { DEFAULT_BOOKING_WINDOW_DAYS, DEFAULT_MINIMUM_NOTICE } from '@/lib/constants/scheduling';
+import {
+  EVENT_TRANSLATABLE_FIELDS,
+  localizeContent,
+  PACK_TRANSLATABLE_FIELDS,
+} from '@/lib/i18n/content';
 import { Link } from '@/lib/i18n/navigation';
+import { contentLang, type ContentOptions } from '@/lib/i18n/public-content';
 import { getIntlLocale } from '@/lib/i18n/utils';
 import { logger } from '@/lib/utils/logger';
 import { getValidTimesFromSchedule } from '@/lib/utils/server/scheduling';
@@ -26,11 +32,14 @@ type Event = {
   slug: string;
   isActive: boolean;
   price: number;
+  translations?: unknown;
 };
 
 interface EventBookingListProps {
   userId: string;
   username: string;
+  /** The expert's content language and offered languages (expertContentOptions). */
+  contentOptions: ContentOptions;
 }
 
 type BookingPageTranslations = Awaited<ReturnType<typeof getTranslations<'BookingPage'>>>;
@@ -146,18 +155,23 @@ async function getNextAvailableTimeForEvent(event: Event) {
 }
 
 function EventCard({
-  event,
+  event: storedEvent,
   username,
   nextAvailable,
   t,
   locale,
+  contentOptions,
 }: {
   event: Event;
   username: string;
   nextAvailable: Date | null;
   t: BookingPageTranslations;
   locale: string;
+  contentOptions: ContentOptions;
 }) {
+  // Name and description in the visitor's language (per-field fallback).
+  const event = localizeContent(storedEvent, EVENT_TRANSLATABLE_FIELDS, locale, contentOptions);
+
   const price =
     event.price === 0
       ? t('list.free')
@@ -174,6 +188,13 @@ function EventCard({
         <EventCardDetails
           name={event.name}
           description={event.description}
+          nameLang={contentLang(storedEvent.translations, 'name', locale, contentOptions)}
+          descriptionLang={contentLang(
+            storedEvent.translations,
+            'description',
+            locale,
+            contentOptions,
+          )}
           durationInMinutes={event.durationInMinutes}
           t={t}
         />
@@ -208,11 +229,16 @@ function EventCard({
 function EventCardDetails({
   name,
   description,
+  nameLang,
+  descriptionLang,
   durationInMinutes,
   t,
 }: {
   name: string;
   description: string | null;
+  /** `lang` when the text is not in the page's language. */
+  nameLang?: string;
+  descriptionLang?: string;
   durationInMinutes: number;
   t: BookingPageTranslations;
 }) {
@@ -222,12 +248,17 @@ function EventCardDetails({
         {t('list.videoCallBadge', { minutes: durationInMinutes })}
       </div>
 
-      <h3 className="mb-2 text-2xl font-bold">{name}</h3>
+      <h3 className="mb-2 text-2xl font-bold" lang={nameLang}>
+        {name}
+      </h3>
 
       {description ? (
         <details className="group mb-4">
           <summary className="cursor-pointer list-none">
-            <div className="prose text-base text-muted-foreground group-open:line-clamp-none group-[:not([open])]:line-clamp-[6]">
+            <div
+              className="prose text-base text-muted-foreground group-open:line-clamp-none group-[:not([open])]:line-clamp-[6]"
+              lang={descriptionLang}
+            >
               <ReactMarkdown>{description}</ReactMarkdown>
             </div>
             {description.split('\n').length > 6 && (
@@ -282,11 +313,13 @@ async function EventsList({
   username,
   t,
   locale,
+  contentOptions,
 }: {
   userId: string;
   username: string;
   t: BookingPageTranslations;
   locale: string;
+  contentOptions: ContentOptions;
 }) {
   logger.info('Loading events', { userId, username });
 
@@ -335,7 +368,14 @@ async function EventsList({
       and(eq(userIdCol, userId), eq(isActive, true)),
     with: {
       event: {
-        columns: { name: true, slug: true, price: true, durationInMinutes: true },
+        columns: {
+          name: true,
+          description: true,
+          slug: true,
+          price: true,
+          durationInMinutes: true,
+          translations: true,
+        },
       },
     },
     orderBy: ({ createdAt }, { desc }) => desc(createdAt),
@@ -345,7 +385,13 @@ async function EventsList({
     <div className="space-y-6">
       {events.map((event) => (
         <Suspense key={event.id} fallback={<LoadingEventCard />}>
-          <EventCardWithAvailability event={event} username={username} t={t} locale={locale} />
+          <EventCardWithAvailability
+            event={event}
+            username={username}
+            t={t}
+            locale={locale}
+            contentOptions={contentOptions}
+          />
         </Suspense>
       ))}
 
@@ -357,20 +403,55 @@ async function EventsList({
           </div>
           <p className="text-muted-foreground">{tPacks('description')}</p>
           <div className="space-y-6">
-            {packs.map((pack) => (
-              <PackPurchaseCard
-                key={pack.id}
-                pack={{
-                  id: pack.id,
-                  name: pack.name,
-                  description: pack.description,
-                  sessionsCount: pack.sessionsCount,
-                  price: pack.price,
-                  expirationDays: pack.expirationDays,
-                  event: pack.event,
-                }}
-              />
-            ))}
+            {packs.map((storedPack) => {
+              // Pack and service text in the visitor's language.
+              const pack = localizeContent(
+                storedPack,
+                PACK_TRANSLATABLE_FIELDS,
+                locale,
+                contentOptions,
+              );
+              const event = localizeContent(
+                storedPack.event,
+                EVENT_TRANSLATABLE_FIELDS,
+                locale,
+                contentOptions,
+              );
+              return (
+                <PackPurchaseCard
+                  key={pack.id}
+                  pack={{
+                    id: pack.id,
+                    name: pack.name,
+                    description: pack.description,
+                    sessionsCount: pack.sessionsCount,
+                    price: pack.price,
+                    expirationDays: pack.expirationDays,
+                    event: {
+                      name: event.name,
+                      slug: event.slug,
+                      price: event.price,
+                      durationInMinutes: event.durationInMinutes,
+                    },
+                  }}
+                  langs={{
+                    name: contentLang(storedPack.translations, 'name', locale, contentOptions),
+                    description: contentLang(
+                      storedPack.translations,
+                      'description',
+                      locale,
+                      contentOptions,
+                    ),
+                    eventName: contentLang(
+                      storedPack.event.translations,
+                      'name',
+                      locale,
+                      contentOptions,
+                    ),
+                  }}
+                />
+              );
+            })}
           </div>
         </div>
       )}
@@ -393,11 +474,13 @@ async function EventCardWithAvailability({
   username,
   t,
   locale,
+  contentOptions,
 }: {
   event: Event;
   username: string;
   t: BookingPageTranslations;
   locale: string;
+  contentOptions: ContentOptions;
 }) {
   logger.info('Loading availability for event', { eventId: event.id, eventName: event.name });
 
@@ -424,11 +507,16 @@ async function EventCardWithAvailability({
       nextAvailable={nextAvailable}
       t={t}
       locale={locale}
+      contentOptions={contentOptions}
     />
   );
 }
 
-export async function EventBookingList({ userId, username }: EventBookingListProps) {
+export async function EventBookingList({
+  userId,
+  username,
+  contentOptions,
+}: EventBookingListProps) {
   const locale = await getLocale();
   const t = await getTranslations({ locale, namespace: 'BookingPage' });
 
@@ -439,7 +527,13 @@ export async function EventBookingList({ userId, username }: EventBookingListPro
         {t('list.heading')}
       </h2>
       <Suspense fallback={<LoadingEventCard />}>
-        <EventsList userId={userId} username={username} t={t} locale={locale} />
+        <EventsList
+          userId={userId}
+          username={username}
+          t={t}
+          locale={locale}
+          contentOptions={contentOptions}
+        />
       </Suspense>
     </div>
   );

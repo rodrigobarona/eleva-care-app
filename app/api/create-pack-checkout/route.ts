@@ -7,6 +7,11 @@ import {
   toStripeCheckoutLocale,
 } from '@/lib/integrations/stripe';
 import { RateLimitCache } from '@/lib/redis/manager';
+import {
+  getExpertContentOptions,
+  localizeNamed,
+  packLineItemDescription,
+} from '@/server/localized-content';
 import { eq } from 'drizzle-orm';
 import { getTranslations } from 'next-intl/server';
 import { after, NextRequest, NextResponse } from 'next/server';
@@ -124,7 +129,13 @@ export async function POST(request: NextRequest) {
       where: eq(SessionPackTable.id, packId),
       with: {
         event: {
-          columns: { name: true, slug: true, clerkUserId: true },
+          columns: {
+            name: true,
+            description: true,
+            translations: true,
+            slug: true,
+            clerkUserId: true,
+          },
         },
         user: {
           columns: {
@@ -165,6 +176,12 @@ export async function POST(request: NextRequest) {
     const expertName =
       `${pack.user.firstName || ''} ${pack.user.lastName || ''}`.trim() || 'Expert';
 
+    // What the buyer reads on the Stripe page, in their language. The
+    // metadata snapshots below keep the original names (expert-facing records).
+    const contentOptions = await getExpertContentOptions(pack.clerkUserId);
+    const localizedPackName = localizeNamed(pack, locale, contentOptions).name;
+    const localizedEventName = localizeNamed(pack.event, locale, contentOptions).name;
+
     const customerId = await getOrCreateStripeCustomer(undefined, buyerEmail, buyerName);
 
     if (!customerId) {
@@ -191,8 +208,12 @@ export async function POST(request: NextRequest) {
             price_data: {
               currency: pack.currency || STRIPE_CONFIG.CURRENCY,
               product_data: {
-                name: pack.name,
-                description: `${pack.sessionsCount} sessions of ${pack.event.name} with ${expertName}`,
+                name: localizedPackName,
+                description: packLineItemDescription(locale, {
+                  sessionsCount: pack.sessionsCount,
+                  eventName: localizedEventName,
+                  expertName,
+                }),
                 tax_code: STRIPE_CONFIG.TAX.DEFAULT_TAX_CODE,
                 ...(pack.user?.imageUrl?.startsWith('https://') && {
                   images: [

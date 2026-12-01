@@ -25,5 +25,60 @@
     "title": "Page not found",
     "description": "It may have been moved or deleted.",
     "backToDashboard": "Back to dashboard"
+  },
+  "appLanguage": {
+    "title": "Language",
+    "description": "The language of your Eleva workspace and of the emails we send you.",
+    "label": "Workspace language",
+    "hint": "Changes right away. The languages of your public profile are set on your profile.",
+    "changing": "Changing the language…",
+    "error": "Couldn't change the language. Try again."
+  },
+  "translations": {
+    "title": "Translations",
+    "description": "Clients see this text in their language. Where a field is empty, they see the original.",
+    "tabsLabel": "Translation languages",
+    "status": {
+      "auto": "Translated automatically — check it",
+      "edited": "Edited by you",
+      "empty": "Not translated yet (shows the original)"
+    },
+    "markChecked": "Mark as checked",
+    "privateHint": "Only you see this status. Clients just see the text.",
+    "emptyPlaceholder": "Empty: clients see the original",
+    "tooLong": "Use {max} characters or fewer.",
+    "invalid": "Check this field.",
+    "noOtherLanguages": "You only offer the language you write in. Choose more languages on your profile to add translations."
+  },
+  "richText": {
+    "toolbar": "Formatting",
+    "bold": "Bold",
+    "italic": "Italic",
+    "underline": "Underline",
+    "highlight": "Highlight text",
+    "textColor": "Text colour",
+    "colorPrompt": "Enter a colour (for example #ff0000 or red)",
+    "alignLeft": "Align left",
+    "alignCenter": "Centre",
+    "alignRight": "Align right",
+    "justify": "Justify",
+    "bulletList": "Bulleted list",
+    "taskList": "Checklist",
+    "insertTable": "Insert table (3x3)",
+    "uploadImage": "Upload image",
+    "uploadingImage": "Uploading image…",
+    "typography": "Typing shortcuts",
+    "typographyHelp": "Typing shortcuts:\n- Smart quotes: \" \"\n- Fractions: 1/2, 1/4, 3/4\n- Maths symbols: ±, ≠, ×\n- Superscripts: ², ³\n- Arrows: ←, →\n- Symbols: ©, ®, ™\n\nText is saved as Markdown.",
+    "insertLink": "Insert link",
+    "linkPrompt": "Enter the link (URL)",
+    "placeholderHeading": "Heading…",
+    "placeholderMinimal": "Start typing…",
+    "placeholderSimple": "Write here…",
+    "placeholderFull": "Start writing…",
+    "imageTooLarge": "The image must be smaller than 4.5 MB.",
+    "imageTooLargeHint": "Choose a smaller image.",
+    "imageInvalid": "Choose an image file.",
+    "imageUploaded": "Image uploaded",
+    "imageUploadError": "Couldn't upload the image. Try again."
   }
 }

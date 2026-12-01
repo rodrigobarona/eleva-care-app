@@ -7,9 +7,12 @@
  *
  * Schedule: Twice daily via QStash
  */
-import { formatDateTime, getUpcomingAppointments } from '@/lib/cron/appointment-utils';
+import {
+  formatDateTime,
+  formatTimeUntil,
+  getUpcomingAppointments,
+} from '@/lib/cron/appointment-utils';
 import { triggerWorkflow } from '@/lib/integrations/email';
-import { SupportedLocale } from '@/lib/integrations/email/email-service';
 import { reportCronRun } from '@/lib/monitoring/cron-job';
 import { verifySignatureAppRouter } from '@upstash/qstash/nextjs';
 import { NextResponse } from 'next/server';
@@ -25,18 +28,6 @@ const WINDOW_START_MINUTES = 15;
 
 /** Minutes from now for urgent reminder window end (12 hours) */
 const WINDOW_END_MINUTES = 12 * 60;
-
-/**
- * How long until the session, e.g. "in 45 minutes" or "in 3 hours". This run
- * covers sessions 15 minutes to 12 hours away, so the old fixed "in 1 hour"
- * was usually wrong.
- */
-function timeUntil(start: Date, now = new Date()) {
-  const minutes = Math.max(1, Math.round((start.getTime() - now.getTime()) / 60_000));
-  if (minutes < 60) return `in ${minutes} minutes`;
-  const hours = Math.round(minutes / 60);
-  return hours === 1 ? 'in 1 hour' : `in ${hours} hours`;
-}
 
 /**
  * Cron job handler that sends 1-hour urgent appointment reminders.
@@ -86,13 +77,8 @@ async function handler() {
           appointment.expertLocale,
         );
 
-        // Determine locale for expert email template (supports pt, es, en)
-        const expertLocaleLower = (appointment.expertLocale || 'en').toLowerCase();
-        const expertLocale: SupportedLocale = expertLocaleLower.startsWith('pt')
-          ? 'pt'
-          : expertLocaleLower.startsWith('es')
-            ? 'es'
-            : 'en';
+        // The expert's language (their choice, else their country; br kept).
+        const expertLocale = appointment.expertLocale;
 
         const expertResult = await triggerWorkflow({
           workflowId: 'appointment-universal',
@@ -103,12 +89,12 @@ async function handler() {
             eventType: 'reminder',
             expertName: appointment.expertName,
             customerName: appointment.customerName,
-            serviceName: appointment.appointmentType,
+            serviceName: appointment.expertServiceName,
             appointmentDate: expertDateTime.datePart,
             appointmentTime: expertDateTime.timePart,
             timezone: appointment.expertTimezone,
-            timeUntilAppointment: timeUntil(appointment.startTime),
-            message: `Reminder: your appointment with ${appointment.customerName} starts ${timeUntil(appointment.startTime)}.`,
+            timeUntilAppointment: formatTimeUntil(appointment.startTime, expertLocale),
+            message: `Reminder: your appointment with ${appointment.customerName} starts ${formatTimeUntil(appointment.startTime, 'en')}.`,
             meetingUrl: appointment.meetingUrl,
             userSegment: 'expert',
             locale: expertLocale,
@@ -139,13 +125,8 @@ async function handler() {
           appointment.customerLocale,
         );
 
-        // Determine locale for email template (supports pt, es, en)
-        const customerLocaleLower = (appointment.customerLocale || 'en').toLowerCase();
-        const locale: SupportedLocale = customerLocaleLower.startsWith('pt')
-          ? 'pt'
-          : customerLocaleLower.startsWith('es')
-            ? 'es'
-            : 'en';
+        // The client's language from the booking (en / pt / br / es).
+        const locale = appointment.customerLocale;
 
         // Safely extract firstName and lastName from customerName
         // Handle empty, whitespace-only, or missing names
@@ -167,14 +148,14 @@ async function handler() {
             eventType: 'reminder',
             expertName: appointment.expertName,
             customerName: appointment.customerName,
-            serviceName: appointment.appointmentType,
+            serviceName: appointment.customerServiceName,
             appointmentDate: patientDateTime.datePart,
             appointmentTime: patientDateTime.timePart,
             timezone: appointment.customerTimezone,
             appointmentDuration: `${appointment.durationMinutes} minutes`,
             meetingUrl: appointment.meetingUrl,
-            timeUntilAppointment: timeUntil(appointment.startTime),
-            message: `Reminder: your appointment with ${appointment.expertName} starts ${timeUntil(appointment.startTime)}.`,
+            timeUntilAppointment: formatTimeUntil(appointment.startTime, locale),
+            message: `Reminder: your appointment with ${appointment.expertName} starts ${formatTimeUntil(appointment.startTime, 'en')}.`,
             locale,
             userSegment: 'patient',
             templateVariant: 'urgent',

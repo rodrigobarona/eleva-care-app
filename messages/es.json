@@ -512,7 +512,16 @@
     "topExpertDisclaimer": "Los especialistas en Eleva Care son profesionales independientes que auto-certifican sus credenciales.",
     "sessionLabel": "Sesión",
     "expertImageAlt": "Foto de perfil de {name}",
-    "verifiedBadgeAlt": "Especialista Auto-Certificado"
+    "verifiedBadgeAlt": "Especialista Auto-Certificado",
+    "sessionsIn": "Sesiones en {languages}",
+    "languageNames": {
+      "en": "inglés",
+      "pt": "portugués",
+      "es": "español"
+    },
+    "aboutMe": "Sobre mí",
+    "topExpert": "Especialista Top",
+    "profilePictureAlt": "Foto de perfil"
   },
   "platformDisclaimer": {
     "modal": {
@@ -677,6 +686,22 @@
       "updatePack": "Actualizar Paquete",
       "creating": "Creando...",
       "updating": "Actualizando..."
+    },
+    "card": {
+      "bundleOf": "Paquete de {count} sesiones",
+      "event": "Servicio",
+      "duration": "Duración",
+      "minutesPerSession": "{minutes} min por sesión",
+      "validFor": "Válido durante",
+      "days": "{days} días",
+      "youSave": "Ahorras {amount} ({percent}%)",
+      "pack": "Paquete",
+      "perSession": "{amount} por sesión",
+      "namePlaceholder": "Tu nombre",
+      "emailLabel": "Email *",
+      "phoneLabel": "Teléfono (opcional)",
+      "invalidEmail": "Introduce un email válido",
+      "checkoutError": "No hemos podido iniciar el pago. Inténtalo de nuevo."
     }
   },
   "notifications": {
@@ -1378,5 +1403,50 @@
     "askLink": "Pide otro horario a {expert}",
     "dialogTitle": "Pide un horario a {expert}",
     "dialogDescription": "Dile a {expert} cuándo te viene bien. Te enviará por correo un enlace privado para reservar un horario que os venga bien a ambos."
+  },
+  "seo": {
+    "defaultImageAlt": "Eleva Care - Atención sanitaria especializada para mujeres",
+    "profile": {
+      "title": "{name} - Especialista en Salud | Eleva Care",
+      "imageAlt": "{name} - Especialista en Salud | Eleva Care",
+      "description": "Reserva una consulta con {name}, especialista en salud verificado/a en Eleva Care.",
+      "descriptionWithBio": "Reserva una consulta con {name}. {bio}",
+      "unavailableTitle": "Perfil no disponible | Eleva Care",
+      "unavailableDescription": "Este perfil no está disponible en este momento.",
+      "fallbackTitle": "{username} | Eleva Care",
+      "fallbackDescription": "Perfil de especialista en salud en Eleva Care - Atención sanitaria especializada para mujeres."
+    },
+    "event": {
+      "title": "{event} con {expert} | Eleva Care",
+      "imageAlt": "{event} con {expert} | Eleva Care",
+      "description": "Reserva «{event}» con {expert}, especialista en salud verificado/a."
+    }
+  },
+  "OgImage": {
+    "tagline": "Atención sanitaria especializada para mujeres",
+    "bookConsultation": "Reservar consulta",
+    "withExpert": "con {expert}"
+  },
+  "MyPacks": {
+    "title": "Mis paquetes de sesiones",
+    "lookupDescription": "Introduce tu email para ver los paquetes de sesiones que has comprado y las sesiones que te quedan.",
+    "emailPlaceholder": "tu@email.com",
+    "lookUp": "Buscar",
+    "showingFor": "Paquetes de <strong>{email}</strong>",
+    "change": "Cambiar",
+    "status": {
+      "active": "Activo",
+      "fully_redeemed": "Totalmente usado",
+      "expired": "Caducado",
+      "cancelled": "Cancelado"
+    },
+    "sessionsUsed": "Sesiones usadas",
+    "remaining": "{count, plural, one {Queda # sesión} other {Quedan # sesiones}}",
+    "promoCode": "Tu código promocional:",
+    "fullCodeSent": "Te hemos enviado el código completo por email",
+    "validUntil": "Válido hasta el {date}",
+    "purchased": "Comprado el {date}",
+    "noneTitle": "No se encontraron paquetes",
+    "noneDescription": "No hay paquetes de sesiones para este email."
   }
 }

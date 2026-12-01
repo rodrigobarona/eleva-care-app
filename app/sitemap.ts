@@ -1,5 +1,6 @@
 import { db } from '@/drizzle/db';
-import { locales } from '@/lib/i18n/routing';
+import { expertLanguages, expertRouteLocales, languageAlternates } from '@/lib/i18n/public-content';
+import { type Locale, locales } from '@/lib/i18n/routing';
 import { createClerkClient } from '@clerk/nextjs/server';
 import { eq } from 'drizzle-orm';
 import { MetadataRoute } from 'next';
@@ -24,11 +25,17 @@ const KNOWN_EXPERT_USERNAMES = [
   'patimota',
 ];
 
+type ExpertRoute = {
+  username: string;
+  /** Route locales the expert offers (hreflang); all locales when unknown. */
+  locales: Locale[];
+};
+
 /**
  * Fetch all published user profiles with their usernames for sitemap generation
  * Following the same pattern as ExpertsSection.tsx with robust fallback
  */
-async function getPublishedUsernames(): Promise<string[]> {
+async function getPublishedUsernames(): Promise<ExpertRoute[]> {
   try {
     console.log('🗺️ [Sitemap] Starting to fetch published usernames...');
 
@@ -56,8 +63,15 @@ async function getPublishedUsernames(): Promise<string[]> {
       console.log(`🗺️ [Sitemap] Found ${users.data.length} users in Clerk for published profiles`);
 
       const usernames = users.data
-        .map((user) => user.username)
-        .filter((username): username is string => Boolean(username));
+        .map((user) => {
+          if (!user.username) return null;
+          const profile = profiles.find((p) => p.clerkUserId === user.id);
+          return {
+            username: user.username,
+            locales: expertRouteLocales(expertLanguages(profile)),
+          };
+        })
+        .filter((route): route is ExpertRoute => route !== null);
 
       if (usernames.length > 0) {
         console.log(
@@ -73,18 +87,18 @@ async function getPublishedUsernames(): Promise<string[]> {
     );
     console.log(`🗺️ [Sitemap] Using ${KNOWN_EXPERT_USERNAMES.length} known expert usernames`);
 
-    return KNOWN_EXPERT_USERNAMES;
+    return KNOWN_EXPERT_USERNAMES.map((username) => ({ username, locales: [...locales] }));
   } catch (error) {
     console.error('🗺️ [Sitemap] Error fetching published usernames:', error);
     console.log('🗺️ [Sitemap] Falling back to known expert usernames due to error');
-    return KNOWN_EXPERT_USERNAMES;
+    return KNOWN_EXPERT_USERNAMES.map((username) => ({ username, locales: [...locales] }));
   }
 }
 
 /**
  * Fetch all events for published users to generate event slug routes
  */
-async function getPublishedUserEvents(): Promise<Array<{ username: string; eventSlug: string }>> {
+async function getPublishedUserEvents(): Promise<Array<ExpertRoute & { eventSlug: string }>> {
   try {
     const clerk = createClerkClient({
       secretKey: process.env.CLERK_SECRET_KEY,
@@ -123,13 +137,15 @@ async function getPublishedUserEvents(): Promise<Array<{ username: string; event
           .map((event) => {
             const username = userIdToUsername.get(event.clerkUserId);
             if (!username) return null;
+            const profile = profiles.find((p) => p.clerkUserId === event.clerkUserId);
 
             return {
               username,
               eventSlug: event.slug,
+              locales: expertRouteLocales(expertLanguages(profile)),
             };
           })
-          .filter((item): item is { username: string; eventSlug: string } => item !== null);
+          .filter((item): item is ExpertRoute & { eventSlug: string } => item !== null);
 
         if (userEvents.length > 0) {
           console.log(`🗺️ [Sitemap] Found ${userEvents.length} user event routes from database`);
@@ -149,20 +165,15 @@ async function getPublishedUserEvents(): Promise<Array<{ username: string; event
 }
 
 /**
- * Generate alternate language URLs for a given path
+ * Alternate language URLs (hreflang) for a path, plus x-default (English).
+ * Expert pages list only the languages the expert offers.
  */
-function generateLanguageAlternates(basePath: string): Record<string, string> {
+function generateLanguageAlternates(
+  basePath: string,
+  routeLocales: readonly Locale[] = locales,
+): Record<string, string> {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-
-  return Object.fromEntries(
-    locales.map((locale) => {
-      const isDefaultLocale = locale === 'en';
-      const localePrefix = isDefaultLocale ? '' : `/${locale}`;
-      const localizedPath = basePath === '/' ? localePrefix || '/' : `${localePrefix}${basePath}`;
-
-      return [locale, `${baseUrl}${localizedPath}`];
-    }),
-  );
+  return languageAlternates(baseUrl, basePath, routeLocales);
 }
 
 /**
@@ -203,7 +214,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     });
 
     // Add dynamic username routes (/username)
-    publishedUsernames.forEach((username) => {
+    publishedUsernames.forEach(({ username, locales: expertLocales }) => {
       const route = `/${username}`;
       sitemapEntries.push({
         url: `${baseUrl}${route}`,
@@ -211,13 +222,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         changeFrequency: 'daily',
         priority: 0.9, // High priority for user profiles
         alternates: {
-          languages: generateLanguageAlternates(route),
+          languages: generateLanguageAlternates(route, expertLocales),
         },
       });
     });
 
     // Add dynamic event routes (/username/eventSlug) - booking pages
-    userEvents.forEach(({ username, eventSlug }) => {
+    userEvents.forEach(({ username, eventSlug, locales: expertLocales }) => {
       const route = `/${username}/${eventSlug}`;
       sitemapEntries.push({
         url: `${baseUrl}${route}`,
@@ -225,7 +236,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         changeFrequency: 'daily',
         priority: 0.8, // High priority for booking pages
         alternates: {
-          languages: generateLanguageAlternates(route),
+          languages: generateLanguageAlternates(route, expertLocales),
         },
       });
     });

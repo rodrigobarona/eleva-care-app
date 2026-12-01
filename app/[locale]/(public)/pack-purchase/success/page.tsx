@@ -7,6 +7,19 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
+import {
+  CATEGORY_TRANSLATABLE_FIELDS,
+  EVENT_TRANSLATABLE_FIELDS,
+  localizeContent,
+  PACK_TRANSLATABLE_FIELDS,
+  PROFILE_TRANSLATABLE_FIELDS,
+} from '@/lib/i18n/content';
+import {
+  CATEGORY_CONTENT_OPTIONS,
+  contentLang,
+  expertContentOptions,
+} from '@/lib/i18n/public-content';
+import { getIntlLocale } from '@/lib/i18n/utils';
 import { canIssuePack } from '@/lib/payments/pack-issuance';
 import { Badge, CheckCircle, Gift, Mail, Package } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
@@ -28,9 +41,70 @@ interface PurchaseDetails {
   expertCategory?: string;
   isTopExpert?: boolean;
   isVerified?: boolean;
+  /** `lang` of texts shown in another language than the page. */
+  langs?: { packName?: string; eventName?: string; headline?: string; category?: string };
 }
 
-async function getDetailsFromDatabase(sessionId: string): Promise<PurchaseDetails | null> {
+type ExpertProfileRow = NonNullable<Awaited<ReturnType<typeof findExpertProfile>>>;
+
+function findExpertProfile(clerkUserId: string) {
+  return db.query.ProfileTable.findFirst({
+    where: ({ clerkUserId: column }, { eq }) => eq(column, clerkUserId),
+    with: { primaryCategory: true },
+  });
+}
+
+/** The expert's headline and main category in the visitor's language. */
+function localizeExpert(profile: ExpertProfileRow | undefined, locale: string) {
+  if (!profile) return { headline: undefined, category: undefined, langs: {} };
+  const options = expertContentOptions(profile);
+  const category = profile.primaryCategory;
+  return {
+    headline:
+      localizeContent(profile, PROFILE_TRANSLATABLE_FIELDS, locale, options).headline ?? undefined,
+    category: category
+      ? localizeContent(category, CATEGORY_TRANSLATABLE_FIELDS, locale, CATEGORY_CONTENT_OPTIONS)
+          .name
+      : undefined,
+    langs: {
+      headline: contentLang(profile.translations, 'headline', locale, options),
+      category: category
+        ? contentLang(category.translations, 'name', locale, CATEGORY_CONTENT_OPTIONS)
+        : undefined,
+    },
+  };
+}
+
+/**
+ * Pack and service names from the live rows, in the visitor's language. The
+ * Stripe metadata only has an English snapshot from checkout time.
+ */
+async function getLocalizedPackNames(
+  packId: string | undefined,
+  profile: ExpertProfileRow | undefined,
+  locale: string,
+) {
+  if (!packId) return null;
+  const pack = await db.query.SessionPackTable.findFirst({
+    where: ({ id }, { eq }) => eq(id, packId),
+    with: { event: true },
+  });
+  if (!pack) return null;
+  const options = expertContentOptions(profile);
+  return {
+    packName: localizeContent(pack, PACK_TRANSLATABLE_FIELDS, locale, options).name,
+    eventName: localizeContent(pack.event, EVENT_TRANSLATABLE_FIELDS, locale, options).name,
+    langs: {
+      packName: contentLang(pack.translations, 'name', locale, options),
+      eventName: contentLang(pack.event.translations, 'name', locale, options),
+    },
+  };
+}
+
+async function getDetailsFromDatabase(
+  sessionId: string,
+  locale: string,
+): Promise<PurchaseDetails | null> {
   const purchase = await db.query.PackPurchaseTable.findFirst({
     where: ({ stripeSessionId }, { eq }) => eq(stripeSessionId, sessionId),
     with: {
@@ -44,17 +118,22 @@ async function getDetailsFromDatabase(sessionId: string): Promise<PurchaseDetail
 
   if (!purchase) return null;
 
-  const expertProfile = await db.query.ProfileTable.findFirst({
-    where: ({ clerkUserId }, { eq }) => eq(clerkUserId, purchase.pack.clerkUserId),
-    with: { primaryCategory: true },
-  });
+  const expertProfile = await findExpertProfile(purchase.pack.clerkUserId);
 
   const clerkUser = await getCachedUserById(purchase.pack.clerkUserId);
   const username = clerkUser?.username ?? undefined;
 
+  const contentOptions = expertContentOptions(expertProfile);
+  const expert = localizeExpert(expertProfile, locale);
+
   return {
-    packName: purchase.pack.name,
-    eventName: purchase.pack.event.name,
+    packName: localizeContent(purchase.pack, PACK_TRANSLATABLE_FIELDS, locale, contentOptions).name,
+    eventName: localizeContent(
+      purchase.pack.event,
+      EVENT_TRANSLATABLE_FIELDS,
+      locale,
+      contentOptions,
+    ).name,
     sessionsCount: purchase.maxRedemptions,
     expertName: expertProfile
       ? `${expertProfile.firstName} ${expertProfile.lastName}`
@@ -65,10 +144,15 @@ async function getDetailsFromDatabase(sessionId: string): Promise<PurchaseDetail
     expiresAt: purchase.expiresAt ?? undefined,
     promotionCode: purchase.promotionCode,
     expertImage: expertProfile?.profilePicture ?? clerkUser?.imageUrl ?? undefined,
-    expertHeadline: expertProfile?.headline ?? undefined,
-    expertCategory: expertProfile?.primaryCategory?.name ?? undefined,
+    expertHeadline: expert.headline,
+    expertCategory: expert.category,
     isTopExpert: expertProfile?.isTopExpert ?? false,
     isVerified: expertProfile?.isVerified ?? false,
+    langs: {
+      packName: contentLang(purchase.pack.translations, 'name', locale, contentOptions),
+      eventName: contentLang(purchase.pack.event.translations, 'name', locale, contentOptions),
+      ...expert.langs,
+    },
   };
 }
 
@@ -104,6 +188,7 @@ function getPackPaymentState(session: Stripe.Checkout.Session): PackPaymentState
 
 async function getDetailsFromStripeSession(
   session: Stripe.Checkout.Session,
+  locale: string,
 ): Promise<PurchaseDetails | null> {
   try {
     if (!canIssuePack(session.payment_status) || !session.metadata) {
@@ -120,19 +205,21 @@ async function getDetailsFromStripeSession(
     let isVerified = false;
     let expertUsername: string | undefined;
     let resolvedExpertName = meta.expertName || 'Expert';
+    let expertProfile: ExpertProfileRow | undefined;
+    let expertLangs: PurchaseDetails['langs'] = {};
 
     if (expertClerkUserId) {
-      const [expertProfile, clerkUser] = await Promise.all([
-        db.query.ProfileTable.findFirst({
-          where: ({ clerkUserId }, { eq }) => eq(clerkUserId, expertClerkUserId),
-          with: { primaryCategory: true },
-        }),
+      const [profile, clerkUser] = await Promise.all([
+        findExpertProfile(expertClerkUserId),
         getCachedUserById(expertClerkUserId),
       ]);
+      expertProfile = profile;
+      const expert = localizeExpert(expertProfile, locale);
 
       expertImage = expertProfile?.profilePicture ?? clerkUser?.imageUrl ?? undefined;
-      expertHeadline = expertProfile?.headline ?? undefined;
-      expertCategory = expertProfile?.primaryCategory?.name ?? undefined;
+      expertHeadline = expert.headline;
+      expertCategory = expert.category;
+      expertLangs = expert.langs;
       isTopExpert = expertProfile?.isTopExpert ?? false;
       isVerified = expertProfile?.isVerified ?? false;
       expertUsername = clerkUser?.username ?? undefined;
@@ -145,9 +232,12 @@ async function getDetailsFromStripeSession(
     const expiresAt = new Date(session.created * 1000);
     expiresAt.setDate(expiresAt.getDate() + expirationDays);
 
+    // Prefer the live pack (translated) over the checkout-time snapshot.
+    const liveNames = await getLocalizedPackNames(meta.packId, expertProfile, locale);
+
     return {
-      packName: meta.packName || 'Session Pack',
-      eventName: meta.eventName || 'Session',
+      packName: liveNames?.packName || meta.packName || 'Session Pack',
+      eventName: liveNames?.eventName || meta.eventName || 'Session',
       sessionsCount: Number.parseInt(meta.sessionsCount || '0', 10),
       expertName: resolvedExpertName,
       expertUsername,
@@ -159,6 +249,7 @@ async function getDetailsFromStripeSession(
       expertCategory,
       isTopExpert,
       isVerified,
+      langs: { ...liveNames?.langs, ...expertLangs },
     };
   } catch (error) {
     console.error('Failed to retrieve Stripe session for pack success page:', error);
@@ -182,7 +273,7 @@ export default async function PackPurchaseSuccessPage({
     return <GenericSuccessPage locale={locale} />;
   }
 
-  let details = await getDetailsFromDatabase(session_id);
+  let details = await getDetailsFromDatabase(session_id, locale);
 
   if (!details) {
     // Not issued yet: ask Stripe once whether it is paid, still waiting for a
@@ -192,7 +283,7 @@ export default async function PackPurchaseSuccessPage({
       const state = getPackPaymentState(checkoutSession);
       if (state === 'awaiting') return <PackPaymentStatusPage locale={locale} state="awaiting" />;
       if (state === 'failed') return <PackPaymentStatusPage locale={locale} state="failed" />;
-      details = await getDetailsFromStripeSession(checkoutSession);
+      details = await getDetailsFromStripeSession(checkoutSession, locale);
     }
   }
 
@@ -236,7 +327,9 @@ export default async function PackPurchaseSuccessPage({
                 imageUrl={details.expertImage}
                 name={details.expertName}
                 headline={details.expertHeadline}
+                headlineLang={details.langs?.headline}
                 category={details.expertCategory}
+                categoryLang={details.langs?.category}
                 isTopExpert={details.isTopExpert}
                 isVerified={details.isVerified}
                 topExpertLabel={tExperts('topExpertBadge')}
@@ -255,13 +348,15 @@ export default async function PackPurchaseSuccessPage({
               <CardHeader className="pb-4">
                 <CardTitle className="flex items-center gap-2 font-serif text-xl font-light">
                   <Package className="h-5 w-5" />
-                  {details.packName}
+                  <span lang={details.langs?.packName}>{details.packName}</span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">{t('eventLabel')}</span>
-                  <span className="font-medium text-foreground">{details.eventName}</span>
+                  <span className="font-medium text-foreground" lang={details.langs?.eventName}>
+                    {details.eventName}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">{t('expertLabel')}</span>
@@ -277,9 +372,9 @@ export default async function PackPurchaseSuccessPage({
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">
                       {t('validUntil', {
-                        date: new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(
-                          details.expiresAt,
-                        ),
+                        date: new Intl.DateTimeFormat(getIntlLocale(locale), {
+                          dateStyle: 'long',
+                        }).format(details.expiresAt),
                       })}
                     </span>
                   </div>

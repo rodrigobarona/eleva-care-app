@@ -4,8 +4,10 @@ import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { EventTable, MeetingTable, SessionPackTable, SlotReservationTable } from '@/drizzle/schema';
 import { getAuthorizedExpertId } from '@/lib/auth/roles.server';
+import { EVENT_TRANSLATABLE_FIELDS } from '@/lib/i18n/content';
 import { getServerStripe } from '@/lib/integrations/stripe';
 import { logAuditEvent } from '@/lib/utils/server/audit';
+import { normalizeTranslations } from '@/schema/content-translations';
 import { eventFormSchema } from '@/schema/events';
 import { checkExpertSetupStatus, markStepComplete } from '@/server/actions/expert-setup';
 import { signPrivateBookingLink } from '@/server/private-booking-links';
@@ -46,9 +48,16 @@ function saveError(code: EventSaveErrorCode, message: string): EventSaveResult {
  * Event fields the form may set. Stripe product and price ids are never taken
  * from the browser: these actions create or look them up on the server, so an
  * expert can't attach (and then edit) another expert's product.
+ *
+ * `previousTranslations` (the stored ones, on update) decides which languages
+ * count as edited; omitted translations leave the stored ones as they are.
  */
-function formFields(data: EventFormValues) {
+function formFields(data: EventFormValues, previousTranslations?: unknown) {
   return {
+    translations:
+      data.translations === undefined
+        ? undefined
+        : normalizeTranslations(data.translations, EVENT_TRANSLATABLE_FIELDS, previousTranslations),
     name: data.name,
     slug: data.slug,
     description: data.description,
@@ -321,7 +330,7 @@ export async function updateEvent(
     return saveError('notFound', 'Event not found');
   }
 
-  const fields = formFields(data);
+  const fields = formFields(data, oldEvent.translations);
   const { ipAddress, userAgent } = await requestMeta();
 
   // Stripe first. A free event keeps whatever product and price it had.

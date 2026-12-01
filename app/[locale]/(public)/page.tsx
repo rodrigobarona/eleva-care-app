@@ -37,7 +37,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   if (!isValidLocale(locale)) {
     // Fallback metadata for invalid locales
-    return generatePageMetadata({
+    return await generatePageMetadata({
       locale: 'en',
       ...FALLBACK_METADATA,
     });
@@ -46,7 +46,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   try {
     const t = await getTranslations({ locale, namespace: 'metadata' });
 
-    return generatePageMetadata({
+    return await generatePageMetadata({
       locale,
       path: '/',
       title: t('title'),
@@ -73,7 +73,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     console.error('Error generating home page metadata:', error);
 
     // Fallback metadata using utility
-    return generatePageMetadata({
+    return await generatePageMetadata({
       locale,
       ...FALLBACK_METADATA,
     });

@@ -16,6 +16,8 @@ import {
 import { guestNotesToMetadata, MAX_GUEST_NOTES_LENGTH } from '@/lib/payments/booking-notes';
 import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { FormCache, RateLimitCache } from '@/lib/redis/manager';
+import { toBookingLocale } from '@/lib/utils/locale';
+import { localizeEventName } from '@/server/localized-content';
 import {
   isPrivateLinkForAnotherGuest,
   isValidPrivateBookingInvite,
@@ -897,6 +899,8 @@ export async function POST(request: NextRequest) {
             eventId,
             clerkUserId,
             guestEmail: validatedMeetingData.guestEmail,
+            // The client's language, for the voucher reminder/expiry emails.
+            locale: toBookingLocale(validatedMeetingData.locale),
             startTime: appointmentStartTime,
             endTime: appointmentEndTime,
             expiresAt: reservationExpiry,
@@ -1162,11 +1166,12 @@ export async function POST(request: NextRequest) {
     };
 
     // Session details shown on the Stripe page (the event's product carries
-    // only the event name). Formatted in the guest's timezone when it is a
-    // valid IANA zone, otherwise in UTC; names are Markdown-escaped because
-    // Stripe renders this message as Markdown.
+    // only the event name, in the original language: pack coupons are tied
+    // to that product). Event name in the checkout's language; formatted in
+    // the guest's timezone when it is a valid IANA zone, otherwise in UTC;
+    // names are Markdown-escaped because Stripe renders this message as Markdown.
     const sessionSummary = t('sessionSummary', {
-      eventName: escapeStripeMarkdown(event.name),
+      eventName: escapeStripeMarkdown(await localizeEventName(event, locale)),
       expertName: escapeStripeMarkdown(meetingMetadata.expertName),
       duration: event.durationInMinutes,
       date: formatSessionDate(meetingMetadata.start, meetingMetadata.loc, meetingData.timezone),

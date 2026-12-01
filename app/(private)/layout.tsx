@@ -7,10 +7,9 @@ import { AuthorizationProvider } from '@/components/shared/providers/Authorizati
 import { Separator } from '@/components/ui/separator';
 import { normalizeRoles } from '@/lib/auth/roles';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
-import { defaultLocale } from '@/lib/i18n/routing';
+import { getPrivateLocale } from '@/lib/i18n/private-locale';
 import { auth } from '@clerk/nextjs/server';
 import { getMessages, getTimeZone } from 'next-intl/server';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 
@@ -38,9 +37,8 @@ export default async function PrivateLayout({ children }: PrivateLayoutProps) {
     redirect(`${process.env.NEXT_PUBLIC_CLERK_UNAUTHORIZED_URL}`);
   }
 
-  // Get locale from cookie or use default
-  const cookieStore = await cookies();
-  const locale = cookieStore.get('ELEVA_LOCALE')?.value || defaultLocale;
+  // The user's chosen language, else the public site's (see getPrivateLocale).
+  const locale = await getPrivateLocale();
 
   // Load messages for the detected locale, and the user (Redis-cached) so the
   // sidebar's role-gated menu renders on the server, not after Clerk loads.

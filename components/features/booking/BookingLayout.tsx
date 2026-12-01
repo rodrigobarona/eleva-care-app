@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useBookingContent } from '@/components/features/booking/BookingContentContext';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -25,7 +26,7 @@ import { cn } from '@/lib/utils';
 import { formatTimezoneOffset } from '@/lib/utils/formatters';
 import { startOfDay } from 'date-fns';
 import { formatInTimeZone, toZonedTime } from 'date-fns-tz';
-import { Clock, CreditCard, Globe, Info, Video } from 'lucide-react';
+import { Clock, CreditCard, Globe, Info, Languages, Video } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { enUS, es, pt, ptBR } from 'react-day-picker/locale';
 import ReactMarkdown from 'react-markdown';
@@ -137,6 +138,7 @@ export function BookingLayout({
 }: BookingLayoutProps) {
   const t = useTranslations('BookingPage');
   const locale = useLocale();
+  const { sessionLanguagesLabel, titleLang, descriptionLang } = useBookingContent();
   const intlLocale = getIntlLocale(locale);
   const calendarLocale = CALENDAR_LOCALES[locale as keyof typeof CALENDAR_LOCALES] ?? enUS;
   // Start on the locale's own convention (24h in pt/es, 12h in en).
@@ -310,7 +312,10 @@ export function BookingLayout({
           <div>
             <div className="flex items-center gap-2">
               {/* The page's only h1. */}
-              <h1 className="font-serif text-2xl font-normal tracking-tight text-eleva-primary">
+              <h1
+                className="font-serif text-2xl font-normal tracking-tight text-eleva-primary"
+                lang={titleLang}
+              >
                 {event.title}
               </h1>
               <Dialog>
@@ -325,7 +330,7 @@ export function BookingLayout({
                 </DialogTrigger>
                 <DialogContent className="sm:max-w-md">
                   <DialogHeader>
-                    <DialogTitle>{event.title}</DialogTitle>
+                    <DialogTitle lang={titleLang}>{event.title}</DialogTitle>
                     <DialogDescription>
                       {t('layout.dialogMeta', {
                         minutes: event.duration,
@@ -333,7 +338,10 @@ export function BookingLayout({
                       })}
                     </DialogDescription>
                   </DialogHeader>
-                  <div className="prose prose-sm mt-4 max-h-[60vh] overflow-y-auto">
+                  <div
+                    className="prose prose-sm mt-4 max-h-[60vh] overflow-y-auto"
+                    lang={descriptionLang}
+                  >
                     <ReactMarkdown>{event.description}</ReactMarkdown>
                   </div>
                 </DialogContent>
@@ -350,6 +358,12 @@ export function BookingLayout({
               <Video className="mr-2 h-4 w-4" aria-hidden="true" />
               <span>{event.location}</span>
             </div>
+            {sessionLanguagesLabel && (
+              <div className="flex items-center">
+                <Languages className="mr-2 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{sessionLanguagesLabel}</span>
+              </div>
+            )}
             {event.price > 0 && (
               <div className="flex items-center">
                 <CreditCard className="mr-2 h-4 w-4" aria-hidden="true" />

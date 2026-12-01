@@ -2,6 +2,7 @@
 
 import { AuthorizationProvider } from '@/components/shared/providers/AuthorizationProvider';
 import { ENV_CONFIG } from '@/config/env';
+import { htmlLangFor } from '@/lib/i18n/public-content';
 import { enUS, esES, ptBR, ptPT } from '@clerk/localizations';
 import { ClerkProvider } from '@clerk/nextjs';
 import { NextIntlClientProvider } from 'next-intl';
@@ -104,6 +105,31 @@ const getPostHogConfig = (): Partial<PostHogConfig> => {
     property_blacklist: ['$initial_referrer', '$initial_referring_domain'],
   };
 };
+
+/**
+ * The document's <html> element. Its `lang` comes from the route's [locale]
+ * param (`pt` → pt-PT, `pt-BR` → pt-BR), which client components can read
+ * while server rendering, so crawlers and first paint get the right language
+ * without making static pages dynamic. Routes without a locale in the URL
+ * (the private app) start in English and IntlProvider sets their cookie
+ * locale after hydration.
+ */
+export function LocaleHtml({
+  className,
+  children,
+}: {
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const params = useParams();
+  const routeLocale = typeof params?.locale === 'string' ? params.locale : undefined;
+
+  return (
+    <html lang={htmlLangFor(routeLocale)} className={className} suppressHydrationWarning>
+      {children}
+    </html>
+  );
+}
 
 interface ClientProvidersProps {
   children: React.ReactNode;
@@ -309,7 +335,7 @@ export function ClientProviders({ children, messages }: ClientProvidersProps) {
 /**
  * Internationalization Provider - For locale-specific routes
  * This wraps content with NextIntlClientProvider for translations
- * and also updates the HTML lang attribute to match the current locale
+ * and keeps the HTML lang attribute in sync with its locale
  */
 export function IntlProvider({
   children,
@@ -327,23 +353,21 @@ export function IntlProvider({
    */
   timeZone: string;
 }) {
-  // Update HTML lang attribute when the locale changes
+  // Public pages already render the right <html lang> (LocaleHtml); the
+  // private app's locale comes from a cookie, which only this provider knows.
+  // Public pages have a [locale] route param; the private app doesn't.
+  const routeLocale = useParams<{ locale?: string }>()?.locale;
   useEffect(() => {
     if (locale) {
-      // Find all HTML elements with data-dynamic-lang attribute
-      const htmlElement = document.documentElement;
+      document.documentElement.lang = htmlLangFor(locale);
 
-      // Update HTML lang attribute if it has the dynamic lang data attribute
-      // This ensures we're not fighting with the server-rendered attribute in non-locale routes
-      if (htmlElement.getAttribute('data-dynamic-lang') === 'true') {
-        htmlElement.lang = locale;
-        console.log(`IntlProvider: Updated HTML lang attribute to ${locale}`);
+      // Remember the PUBLIC site's language only: the expert area's choice has
+      // its own cookie (ELEVA_LOCALE_PREF), so don't overwrite this from there.
+      if (routeLocale) {
+        document.cookie = `ELEVA_LOCALE=${locale};max-age=31536000;path=/`;
       }
-
-      // Set cookie to remember locale for future server-rendered pages
-      document.cookie = `ELEVA_LOCALE=${locale};max-age=31536000;path=/`;
     }
-  }, [locale]);
+  }, [locale, routeLocale]);
 
   return (
     <NextIntlClientProvider

@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   try {
     const t = await getTranslations({ locale: safeLocale, namespace: 'metadata.history' });
 
-    return generatePageMetadata({
+    return await generatePageMetadata({
       locale: safeLocale,
       path: '/history',
       title: t('title'),
@@ -50,7 +50,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   } catch (error) {
     console.error('Error generating metadata:', error);
 
-    return generatePageMetadata({
+    return await generatePageMetadata({
       locale: safeLocale,
       path: '/history',
       title: 'Our Story - Eleva Care',

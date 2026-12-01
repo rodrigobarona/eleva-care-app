@@ -1,5 +1,6 @@
 import { ENV_HELPERS } from '@/config/env';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
+import { toRoutingLocale } from '@/lib/utils/locale';
 import { createPrivateBookingToken } from '@/lib/utils/server/private-booking-token';
 import { createShortLink } from '@/lib/utils/server/short-links';
 import 'server-only';
@@ -18,6 +19,7 @@ export async function signPrivateBookingLink({
   start,
   expiryDays = 7,
   guestEmail,
+  locale,
 }: {
   clerkUserId: string;
   event: { id: string; slug: string };
@@ -26,6 +28,8 @@ export async function signPrivateBookingLink({
   start: Date;
   expiryDays?: number;
   guestEmail?: string;
+  /** The client's language (en/pt/br/es): the link opens the booking page in it. */
+  locale?: string | null;
 }): Promise<{ url: string; longUrl: string; expiresAt: Date } | null> {
   // The link stops working once the session has started.
   const exp = Math.min(
@@ -53,7 +57,10 @@ export async function signPrivateBookingLink({
     return null;
   }
 
-  const longUrl = `${ENV_HELPERS.getBaseUrl()}/${handle}/${event.slug}?invite=${encodeURIComponent(token)}`;
+  // English has no prefix (localePrefix 'as-needed'); others open in their language.
+  const routingLocale = locale ? toRoutingLocale(locale) : 'en';
+  const prefix = routingLocale === 'en' ? '' : `/${routingLocale}`;
+  const longUrl = `${ENV_HELPERS.getBaseUrl()}${prefix}/${handle}/${event.slug}?invite=${encodeURIComponent(token)}`;
   const expiresAt = new Date(exp * 1000);
   try {
     const url = await createShortLink(longUrl, { createdBy: clerkUserId, expiresAt });

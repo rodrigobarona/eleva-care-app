@@ -6,7 +6,12 @@ import {
   ELEVA_TEXT_STYLES,
   ELEVA_TYPOGRAPHY,
 } from '@/emails/utils/brand-constants';
-import type { SupportedLocale } from '@/emails/utils/i18n';
+import {
+  cleanEmailName,
+  formatEmailAmount,
+  normalizeLocale,
+  type SupportedLocale,
+} from '@/emails/utils/i18n';
 import { Heading, Section, Text } from '@react-email/components';
 
 /**
@@ -43,7 +48,7 @@ interface MarketplaceEventEmailProps {
   /** Optional CTA button. Hidden when both `actionUrl` and `actionText` are absent. */
   actionUrl?: string;
   actionText?: string;
-  locale?: MarketplaceEventLocale;
+  locale?: MarketplaceEventLocale | string;
 }
 
 const ICONS: Record<MarketplaceEventType, string> = {
@@ -91,6 +96,31 @@ const HEADINGS: Record<MarketplaceEventLocale, Record<MarketplaceEventType, stri
   },
 };
 
+const GREETINGS: Record<MarketplaceEventLocale, string> = {
+  en: 'Hello',
+  pt: 'Olá',
+  br: 'Olá',
+  es: 'Hola',
+};
+
+const STATUS_LABEL: Record<MarketplaceEventLocale, string> = {
+  en: 'Status',
+  pt: 'Estado',
+  br: 'Status',
+  es: 'Estado',
+};
+
+/** Subject of a marketplace event email, in the expert's language (en / pt / br / es). */
+export function marketplaceEventSubject({
+  eventType = 'payment-received',
+  locale,
+}: {
+  eventType?: MarketplaceEventType;
+  locale?: string | null;
+}): string {
+  return `${ICONS[eventType]} ${HEADINGS[normalizeLocale(locale)][eventType]} - Eleva Care`;
+}
+
 /**
  * Branded React Email template for the `marketplace-universal` Novu
  * workflow. Replaces the inline HTML body that previously shipped from
@@ -100,7 +130,7 @@ const HEADINGS: Record<MarketplaceEventLocale, Record<MarketplaceEventType, stri
  * processed (from `notifyAppointmentConflict`).
  */
 export const MarketplaceEventEmail = ({
-  expertName = 'Expert',
+  expertName: rawExpertName = '',
   message = '',
   amount,
   currency = 'EUR',
@@ -108,22 +138,22 @@ export const MarketplaceEventEmail = ({
   eventType = 'payment-received',
   actionUrl,
   actionText,
-  locale = 'en',
+  locale: rawLocale = 'en',
 }: MarketplaceEventEmailProps) => {
+  const locale: MarketplaceEventLocale = normalizeLocale(rawLocale);
+  const expertName = cleanEmailName(rawExpertName);
   const heading = HEADINGS[locale][eventType];
   const icon = ICONS[eventType];
-  const subject = `${icon} ${heading} - Eleva Care`;
+  const subject = marketplaceEventSubject({ eventType, locale });
   const trimmedMessage = (message || '').trim();
   const previewText = trimmedMessage.length
     ? `${heading}: ${trimmedMessage.length > 100 ? `${trimmedMessage.substring(0, 100)}...` : trimmedMessage}`
     : heading;
 
-  const greeting =
-    locale === 'pt' || locale === 'br'
-      ? `Olá ${expertName},`
-      : locale === 'es'
-        ? `Hola ${expertName},`
-        : `Hello ${expertName},`;
+  const greeting = expertName ? `${GREETINGS[locale]} ${expertName},` : `${GREETINGS[locale]},`;
+  const amountLabel = amount
+    ? formatEmailAmount(amount, currency, locale) || `${currency} ${amount}`
+    : '';
 
   return (
     <EmailLayout
@@ -143,7 +173,7 @@ export const MarketplaceEventEmail = ({
         >
           {icon} {heading}
         </Heading>
-        {amount && (
+        {amountLabel && (
           <Text
             style={{
               ...ELEVA_TEXT_STYLES.bodyLarge,
@@ -153,7 +183,7 @@ export const MarketplaceEventEmail = ({
               color: ELEVA_COLORS.primary,
             }}
           >
-            {currency} {amount}
+            {amountLabel}
           </Text>
         )}
       </Section>
@@ -169,7 +199,7 @@ export const MarketplaceEventEmail = ({
               color: ELEVA_COLORS.neutral.dark,
             }}
           >
-            <strong>Status:</strong> {accountStatus}
+            <strong>{STATUS_LABEL[locale]}:</strong> {accountStatus}
           </Text>
         )}
       </Section>

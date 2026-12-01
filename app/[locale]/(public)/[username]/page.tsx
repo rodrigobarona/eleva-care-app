@@ -1,11 +1,27 @@
 import { getProfileAccessData, ProfileAccessControl } from '@/components/auth/ProfileAccessControl';
 import { EventBookingList } from '@/components/features/booking/EventBookingList';
+import { SessionLanguages } from '@/components/features/booking/SessionLanguages';
 import { ProfileColumnSkeleton } from '@/components/features/profile/ProfilePageLoadingSkeleton';
 import { db } from '@/drizzle/db';
+import {
+  CATEGORY_TRANSLATABLE_FIELDS,
+  localizeContent,
+  PROFILE_TRANSLATABLE_FIELDS,
+} from '@/lib/i18n/content';
+import {
+  CATEGORY_CONTENT_OPTIONS,
+  contentLang,
+  type ContentOptions,
+  expertContentOptions,
+  expertLanguages,
+  expertRouteLocales,
+} from '@/lib/i18n/public-content';
+import type { Locale } from '@/lib/i18n/routing';
 import { generateUserProfileMetadata } from '@/lib/seo/metadata-utils';
 import { auth } from '@clerk/nextjs/server';
 import { Instagram, Linkedin, Music, Twitter, Youtube } from 'lucide-react';
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import Image from 'next/image';
 import { notFound, unstable_rethrow } from 'next/navigation';
 import React from 'react';
@@ -18,6 +34,18 @@ const SOCIAL_ICONS = {
   youtube: Youtube,
   tiktok: Music, // Using Music icon for TikTok since there's no TikTok icon in Lucide
 } as const;
+
+type Category = { name: string; description?: string | null; translations?: unknown };
+
+/** A category (primary or secondary) in the visitor's language. */
+function localizeCategory(category: unknown, locale: string) {
+  if (!category) return null;
+  const row = category as Category;
+  return {
+    name: localizeContent(row, CATEGORY_TRANSLATABLE_FIELDS, locale, CATEGORY_CONTENT_OPTIONS).name,
+    lang: contentLang(row.translations, 'name', locale, CATEGORY_CONTENT_OPTIONS),
+  };
+}
 
 // ProfileSkeleton moved to reusable component: ProfileColumnSkeleton
 // Import from @/components/molecules/ProfilePageLoadingSkeleton
@@ -58,6 +86,8 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
       },
     });
 
+    const t = await getTranslations({ locale, namespace: 'seo' });
+
     // Check if profile is published - if not, return generic metadata
     if (!fullProfile?.published) {
       // Get current authenticated user to check if they're the profile owner
@@ -66,46 +96,53 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
       // If profile is not published and user is not the owner, return generic metadata
       if (!currentUserId || currentUserId !== user.id) {
         return {
-          title: 'Profile Not Available | Eleva Care',
-          description: 'This profile is not currently available.',
+          title: t('profile.unavailableTitle'),
+          description: t('profile.unavailableDescription'),
         };
       }
     }
 
+    // The expert's text in the visitor's language (see lib/i18n/content.ts)
+    const profile = fullProfile
+      ? localizeContent(
+          fullProfile,
+          PROFILE_TRANSLATABLE_FIELDS,
+          locale,
+          expertContentOptions(fullProfile),
+        )
+      : undefined;
+
     // Prepare data for OG image and metadata
-    const name = fullProfile
-      ? `${fullProfile.firstName} ${fullProfile.lastName}`
-      : user.fullName || username;
-    const bio = fullProfile?.shortBio || fullProfile?.longBio || undefined;
-    const headline = fullProfile?.headline;
-    const image = (fullProfile?.profilePicture || user.imageUrl) ?? undefined;
+    const name = profile ? `${profile.firstName} ${profile.lastName}` : user.fullName || username;
+    const bio = profile?.shortBio || profile?.longBio || undefined;
+    const headline = profile?.headline;
+    const image = (profile?.profilePicture || user.imageUrl) ?? undefined;
 
     // Extract specialties from categories
-    const specialties: string[] = [];
-    if (fullProfile?.primaryCategory) {
-      specialties.push((fullProfile.primaryCategory as { name: string }).name);
-    }
-    if (fullProfile?.secondaryCategory) {
-      specialties.push((fullProfile.secondaryCategory as { name: string }).name);
-    }
+    const specialties = [profile?.primaryCategory, profile?.secondaryCategory]
+      .map((category) => localizeCategory(category, locale)?.name)
+      .filter((name): name is string => Boolean(name));
 
-    return generateUserProfileMetadata(
-      locale as 'en' | 'es' | 'pt' | 'pt-BR',
+    return await generateUserProfileMetadata({
+      locale: locale as Locale,
       username,
       name,
-      bio || undefined,
-      image || undefined,
-      headline || undefined,
+      bio: bio || undefined,
+      image: image || undefined,
+      headline: headline || undefined,
       specialties,
-    );
+      // hreflang: only the languages the expert offers
+      alternateLocales: expertRouteLocales(expertLanguages(fullProfile)),
+    });
   } catch (error) {
     unstable_rethrow(error);
     console.error('Error generating metadata for user profile:', error);
 
     // Fallback metadata
+    const t = await getTranslations({ locale, namespace: 'seo' });
     return {
-      title: `${username} | Eleva Care`,
-      description: 'Healthcare expert profile on Eleva Care - Expert Healthcare for Women.',
+      title: t('profile.fallbackTitle', { username }),
+      description: t('profile.fallbackDescription'),
     };
   }
 }
@@ -150,7 +187,11 @@ async function UserLayoutContent({ username, locale }: { username: string; local
 
         {/* Right Column - Content */}
         <div className="space-y-6">
-          <EventBookingList userId={user.id} username={username} />
+          <EventBookingList
+            userId={user.id}
+            username={username}
+            contentOptions={expertContentOptions(data.profile)}
+          />
         </div>
       </div>
     </div>
@@ -168,7 +209,7 @@ interface ProfileInfoProps {
 
 async function ProfileInfo({
   username: _username, // Renamed to avoid confusion if used directly
-  locale: _locale,
+  locale,
   clerkUserId,
   clerkUserImageUrl,
   clerkUserFullName, // Ensure this is used or remove if not needed
@@ -179,24 +220,37 @@ async function ProfileInfo({
     // User data is now passed from UserLayout, no need to fetch Clerk user here.
     // The 'user' object previously fetched here is replaced by passed props.
 
-    const profile = await db.query.ProfileTable.findFirst({
-      where: ({ clerkUserId: profileClerkUserId }, { eq }) => eq(profileClerkUserId, clerkUserId),
-      with: {
-        primaryCategory: true,
-        secondaryCategory: true,
-      },
-    });
+    const [storedProfile, t] = await Promise.all([
+      db.query.ProfileTable.findFirst({
+        where: ({ clerkUserId: profileClerkUserId }, { eq }) => eq(profileClerkUserId, clerkUserId),
+        with: {
+          primaryCategory: true,
+          secondaryCategory: true,
+        },
+      }),
+      getTranslations({ locale, namespace: 'experts' }),
+    ]);
 
     console.log(
-      `[ProfileInfo] Profile found: ${profile ? 'yes' : 'no'} for clerkUserId: ${clerkUserId}`,
+      `[ProfileInfo] Profile found: ${storedProfile ? 'yes' : 'no'} for clerkUserId: ${clerkUserId}`,
     );
+
+    // Headline and bios in the visitor's language, falling back per field.
+    const contentOptions: ContentOptions = expertContentOptions(storedProfile);
+    const profile = storedProfile
+      ? localizeContent(storedProfile, PROFILE_TRANSLATABLE_FIELDS, locale, contentOptions)
+      : undefined;
+    const langOf = (field: (typeof PROFILE_TRANSLATABLE_FIELDS)[number]) =>
+      contentLang(storedProfile?.translations, field, locale, contentOptions);
+    const primaryCategory = localizeCategory(profile?.primaryCategory, locale);
+    const secondaryCategory = localizeCategory(profile?.secondaryCategory, locale);
 
     return (
       <div className="space-y-6">
         <div className="relative aspect-[18/21] w-full overflow-hidden rounded-lg">
           <Image
             src={profile?.profilePicture || clerkUserImageUrl}
-            alt={clerkUserFullName || 'Profile picture'}
+            alt={clerkUserFullName || t('profilePictureAlt')}
             fill
             className="object-cover"
             priority
@@ -206,7 +260,7 @@ async function ProfileInfo({
           {profile?.isTopExpert && (
             <div className="absolute bottom-4 left-3">
               <span className="rounded-sm bg-white px-3 py-2 text-base font-medium text-eleva-neutral-900">
-                <span>Top Expert</span>
+                <span>{t('topExpert')}</span>
               </span>
             </div>
           )}
@@ -227,27 +281,42 @@ async function ProfileInfo({
               )}
             </h1>
             {profile?.headline && (
-              <p className="text-sm font-medium text-eleva-neutral-900/60">{profile.headline}</p>
+              <p
+                className="text-sm font-medium text-eleva-neutral-900/60"
+                lang={langOf('headline')}
+              >
+                {profile.headline}
+              </p>
             )}
             {/* Categories */}
-            {(profile?.primaryCategory || profile?.secondaryCategory) && (
+            {(primaryCategory || secondaryCategory) && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {profile.primaryCategory && (
-                  <span className="rounded-full bg-eleva-neutral-100 px-3 py-1 text-sm font-medium text-eleva-neutral-900">
-                    {(profile.primaryCategory as { name: string }).name}
-                  </span>
-                )}
-                {profile.secondaryCategory && (
-                  <span className="rounded-full bg-eleva-neutral-100 px-3 py-1 text-sm font-medium text-eleva-neutral-900">
-                    {(profile.secondaryCategory as { name: string }).name}
-                  </span>
+                {[primaryCategory, secondaryCategory].map(
+                  (category, index) =>
+                    category && (
+                      <span
+                        key={index}
+                        lang={category.lang}
+                        className="rounded-full bg-eleva-neutral-100 px-3 py-1 text-sm font-medium text-eleva-neutral-900"
+                      >
+                        {category.name}
+                      </span>
+                    ),
                 )}
               </div>
+            )}
+            {/* Languages the expert offers sessions in */}
+            {storedProfile && (
+              <SessionLanguages
+                languages={expertLanguages(storedProfile)}
+                locale={locale}
+                className="mt-4"
+              />
             )}
           </div>
           <div className="space-y-4">
             <h2 className="flex w-full items-center justify-between text-xl font-medium text-eleva-neutral-900">
-              About me
+              {t('aboutMe')}
               {profile?.socialLinks && profile.socialLinks.length > 0 && (
                 <div className="flex gap-3">
                   {profile.socialLinks.map((link) => {
@@ -274,7 +343,10 @@ async function ProfileInfo({
               )}
             </h2>
             {profile?.longBio && (
-              <div className="prose-eleva-neutral-900 prose-font-light prose prose-base">
+              <div
+                className="prose-eleva-neutral-900 prose-font-light prose prose-base"
+                lang={langOf('longBio')}
+              >
                 <ReactMarkdown>{profile.longBio}</ReactMarkdown>
               </div>
             )}

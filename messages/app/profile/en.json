@@ -17,6 +17,10 @@
     "social": {
       "title": "Social links",
       "description": "Optional. Shown on your public profile."
+    },
+    "languages": {
+      "title": "Languages",
+      "description": "The languages you work in, and the one you write your profile in."
     }
   },
   "photo": {
@@ -59,7 +63,12 @@
     "noCategory": "None",
     "mainCategoryTag": "(main)",
     "socialPlaceholder": "username",
-    "socialHelp": "Your username, without @."
+    "socialHelp": "Your username, without @.",
+    "languages": "Languages you offer",
+    "languagesHelp": "You hold sessions in these languages, and your profile is shown in them.",
+    "contentLocale": "Language I write in",
+    "contentLocaleHelp": "The language of your headline, bios and services. Add translations for the other languages you offer.",
+    "translationsEmpty": "You only offer the language you write in. Choose more languages above to add translations."
   },
   "badges": {
     "verified": "Verified",
@@ -81,7 +90,8 @@
     "primaryCategoryRequired": "Choose a main category.",
     "invalidCategory": "Choose a category from the list.",
     "invalidPhoto": "The photo link isn't valid. Upload the photo again.",
-    "invalidSocial": "Enter a username or a full link."
+    "invalidSocial": "Enter a username or a full link.",
+    "languagesRequired": "Choose at least one language."
   },
   "toast": {
     "saved": "Profile saved",

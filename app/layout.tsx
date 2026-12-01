@@ -1,6 +1,5 @@
-import { ClientProviders } from '@/app/providers';
+import { ClientProviders, LocaleHtml } from '@/app/providers';
 import { ErrorBoundaryWrapper } from '@/components/shared/error/ErrorBoundaryWrapper';
-import { defaultLocale } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
@@ -62,13 +61,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const defaultMessages = {};
 
   return (
-    <html
-      // Default language for SEO - also add data-dynamic-lang="true" to signal
-      // to our IntlProvider that it should update the lang attribute
-      lang={defaultLocale}
-      data-dynamic-lang="true"
-      className={cn(`${dmSans.variable} ${lora.variable} ${ibmPlexMono.variable}`, 'motion-safe:scroll-smooth')}
-      suppressHydrationWarning
+    // <html lang> comes from the route's [locale] param, so public pages
+    // (including static/ISR ones) are server-rendered in the right language
+    // without reading headers. See LocaleHtml.
+    <LocaleHtml
+      className={cn(
+        `${dmSans.variable} ${lora.variable} ${ibmPlexMono.variable}`,
+        'motion-safe:scroll-smooth',
+      )}
     >
       <head>
         {/*
@@ -92,6 +92,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </NuqsAdapter>
         </ErrorBoundaryWrapper>
       </body>
-    </html>
+    </LocaleHtml>
   );
 }

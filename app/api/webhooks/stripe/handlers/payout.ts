@@ -16,18 +16,63 @@
  * @see {@link app/api/webhooks/stripe-connect} - Receives payout webhooks
  */
 import { db } from '@/drizzle/db';
-import { EventTable, MeetingTable, PaymentTransferTable, UserTable } from '@/drizzle/schema';
+import {
+  EventTable,
+  MeetingTable,
+  PaymentTransferTable,
+  ScheduleTable,
+  UserTable,
+} from '@/drizzle/schema';
+import { formatEmailAmount, normalizeLocale, type SupportedLocale } from '@/emails/utils/i18n';
 import {
   PAYMENT_TRANSFER_STATUS_COMPLETED,
   PAYMENT_TRANSFER_STATUS_DISPUTED,
   PAYMENT_TRANSFER_STATUS_PAID_OUT,
   PAYMENT_TRANSFER_STATUS_REFUNDED,
 } from '@/lib/constants/payment-transfers';
+import { resolveExpertLocale } from '@/lib/i18n/expert-locale';
 import { triggerWorkflow } from '@/lib/integrations/email';
+import { emailDateParts } from '@/lib/integrations/email/dates';
 import { stripe } from '@/lib/integrations/stripe';
-import { addDays, format } from 'date-fns';
+import { getExpertContentOptions, localizeNamed } from '@/server/localized-content';
+import { addDays } from 'date-fns';
 import { and, eq, inArray, isNull, notInArray } from 'drizzle-orm';
 import type { Stripe } from 'stripe';
+
+/** Short phrases of the payout emails, in the expert's language. */
+const PAYOUT_COPY: Record<
+  SupportedLocale,
+  {
+    sessions: (count: number) => string;
+    andMore: (names: string, count: number) => string;
+    failed: (amount: string, reason: string) => string;
+  }
+> = {
+  en: {
+    sessions: (count) => `${count} sessions`,
+    andMore: (names, count) => `${names} and ${count} more`,
+    failed: (amount, reason) =>
+      `Your payout of ${amount} has failed. Reason: ${reason}. Please check your bank account details and contact support if needed.`,
+  },
+  pt: {
+    sessions: (count) => `${count} sessões`,
+    andMore: (names, count) => `${names} e mais ${count}`,
+    failed: (amount) =>
+      `A sua transferência de ${amount} falhou. Verifique os dados da sua conta bancária e contacte o suporte se precisar.`,
+  },
+  br: {
+    sessions: (count) => `${count} sessões`,
+    andMore: (names, count) => `${names} e mais ${count}`,
+    failed: (amount) =>
+      `Seu repasse de ${amount} falhou. Confira os dados da sua conta bancária e fale com o suporte se precisar.`,
+  },
+  es: {
+    sessions: (count) => `${count} sesiones`,
+    andMore: (names, count) => `${names} y ${count} más`,
+    failed: (amount) =>
+      `Tu pago de ${amount} ha fallado. Revisa los datos de tu cuenta bancaria y contacta con soporte si lo necesitas.`,
+  },
+};
 
 /**
  * Handles successful payout events from Stripe Connect.
@@ -85,6 +130,7 @@ export async function handlePayoutPaid(payout: Stripe.Payout, connectAccountId: 
         startTime: MeetingTable.startTime,
         endTime: MeetingTable.endTime,
         eventName: EventTable.name,
+        eventTranslations: EventTable.translations,
         stripeAmount: MeetingTable.stripeAmount,
       })
       .from(MeetingTable)
@@ -96,39 +142,49 @@ export async function handlePayoutPaid(payout: Stripe.Payout, connectAccountId: 
     // No session linked to this payout (e.g. a balance-only payout of fee
     // refunds): the email stays generic rather than naming an unrelated session.
 
+    // In the expert's language and timezone (was always English, server time).
+    const locale = resolveExpertLocale(user);
+    const copy = PAYOUT_COPY[normalizeLocale(locale)];
+    const schedule = await db.query.ScheduleTable.findFirst({
+      where: eq(ScheduleTable.clerkUserId, user.clerkUserId),
+      columns: { timezone: true },
+    });
+    const timeZone = schedule?.timezone;
+
     // Calculate expected arrival date based on payout arrival_date or estimate
     const arrivalDate = payout.arrival_date
       ? new Date(payout.arrival_date * 1000)
       : addDays(new Date(), 2); // Default 2 business days
 
-    const expectedArrival = format(arrivalDate, 'EEEE, MMMM d, yyyy');
+    const expectedArrival = emailDateParts(arrivalDate, timeZone, locale).date;
     const amount = (payout.amount / 100).toFixed(2); // Convert cents to euros
 
-    // Use real meeting data if available, otherwise fall back to defaults
+    // Use real meeting data if available; unknown values stay empty so the
+    // template shows its own (localized) wording or hides the row.
     const guestNames = [...new Set(sessions.map((s) => s.guestName).filter(Boolean))];
     const clientName =
       meeting?.guestName ||
       (guestNames.length > 3
-        ? `${guestNames.slice(0, 3).join(', ')} and ${guestNames.length - 3} more`
-        : guestNames.join(', ')) ||
-      'Client';
-    const serviceName =
-      meeting?.eventName ||
-      (sessions.length > 1 ? `${sessions.length} sessions` : 'Professional consultation');
-    const appointmentDate = meeting?.startTime
-      ? format(meeting.startTime, 'EEEE, MMMM d, yyyy')
-      : format(new Date(), 'EEEE, MMMM d, yyyy');
-
-    // Build appointment time string, only including end time if it exists
-    let appointmentTime: string;
-    if (meeting?.startTime) {
-      const startTimeStr = format(meeting.startTime, 'h:mm a');
-      appointmentTime = meeting.endTime
-        ? `${startTimeStr} - ${format(meeting.endTime, 'h:mm a')}`
-        : startTimeStr;
-    } else {
-      appointmentTime = format(new Date(), 'h:mm a');
-    }
+        ? copy.andMore(guestNames.slice(0, 3).join(', '), guestNames.length - 3)
+        : guestNames.join(', '));
+    const serviceName = meeting
+      ? localizeNamed(
+          { name: meeting.eventName, translations: meeting.eventTranslations },
+          locale,
+          await getExpertContentOptions(user.clerkUserId),
+        ).name
+      : sessions.length > 1
+        ? copy.sessions(sessions.length)
+        : '';
+    const startParts = meeting?.startTime
+      ? emailDateParts(meeting.startTime, timeZone, locale)
+      : null;
+    const appointmentDate = startParts?.date ?? '';
+    const appointmentTime = startParts
+      ? meeting?.endTime
+        ? `${startParts.time} – ${emailDateParts(meeting.endTime, timeZone, locale).time}`
+        : startParts.time
+      : '';
 
     // Use actual bank account last4 from user profile if available
     const bankLastFour = user.stripeBankAccountLast4 || '••••';
@@ -165,7 +221,7 @@ export async function handlePayoutPaid(payout: Stripe.Payout, connectAccountId: 
           bankLastFour,
           dashboardUrl: '/account/billing',
           supportUrl: '/support',
-          locale: 'en',
+          locale,
         },
         transactionId: `payout-${payout.id}`, // Idempotency key
       });
@@ -240,6 +296,13 @@ export async function handlePayoutFailed(payout: Stripe.Payout, connectAccountId
 
     const amount = (payout.amount / 100).toFixed(2);
     const failureReason = payout.failure_message || 'Unknown reason';
+    // In the expert's language (Stripe's reason is English: English copy only).
+    const locale = resolveExpertLocale(user);
+    const formattedAmount = formatEmailAmount(
+      amount,
+      payout.currency?.toUpperCase() || 'EUR',
+      normalizeLocale(locale),
+    );
 
     // Trigger Novu workflow for payout failure notification
     try {
@@ -253,10 +316,13 @@ export async function handlePayoutFailed(payout: Stripe.Payout, connectAccountId
         },
         payload: {
           eventType: 'payout-failed',
-          amount: `€${amount}`,
+          // Raw amount + currency: the template formats it in the expert's language.
+          amount,
+          currency: payout.currency?.toUpperCase() || 'EUR',
           expertName: `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'Expert',
           accountStatus: 'action_required',
-          message: `Your payout of €${amount} has failed. Reason: ${failureReason}. Please check your bank account details and contact support if needed.`,
+          message: PAYOUT_COPY[normalizeLocale(locale)].failed(formattedAmount, failureReason),
+          locale,
         },
         transactionId: `payout-failed-${payout.id}`, // Idempotency key to prevent duplicate notifications
       });

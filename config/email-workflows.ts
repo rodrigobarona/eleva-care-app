@@ -1,12 +1,20 @@
 import { appointmentConfirmationSubject } from '@/emails/appointments/appointment-confirmation';
+import { appointmentReminderSubject } from '@/emails/appointments/appointment-reminder';
 import { bookingRequestDeclinedSubject } from '@/emails/booking-requests/booking-request-declined';
 import { bookingRequestReceivedSubject } from '@/emails/booking-requests/booking-request-received';
 import { bookingRequestReplySubject } from '@/emails/booking-requests/booking-request-reply';
 import { bookingRequestSentSubject } from '@/emails/booking-requests/booking-request-sent';
 import { expertNewAppointmentSubject } from '@/emails/experts/expert-new-appointment';
+import { marketplaceEventSubject } from '@/emails/experts/marketplace-event';
+import { packPurchaseConfirmationSubject } from '@/emails/packs/pack-purchase-confirmation';
+import { packSessionUsedSubject } from '@/emails/packs/pack-session-used';
 import { ExpertPayoutNotificationTemplate } from '@/emails/payments';
+import { expertPayoutNotificationSubject } from '@/emails/payments/expert-payout-notification';
+import { multibancoPaymentReminderSubject } from '@/emails/payments/multibanco-payment-reminder';
 import { paymentConfirmationSubject } from '@/emails/payments/payment-confirmation';
-import { normalizeLocale } from '@/emails/utils/i18n';
+import { refundNotificationSubject } from '@/emails/payments/refund-notification';
+import { reservationExpiredSubject } from '@/emails/payments/reservation-expired';
+import { normalizeLocale, type SupportedLocale } from '@/emails/utils/i18n';
 import { elevaEmailService } from '@/lib/integrations/email/email-service';
 import { workflow } from '@/lib/integrations/email/workflow';
 import { render } from '@react-email/render';
@@ -24,6 +32,83 @@ import {
 // Each workflow validates its payload and builds one email. They run in our
 // own code (lib/integrations/email) and are sent with Resend; in-app steps
 // are kept from the Novu days but do nothing.
+
+// Copy for the payment-universal emails that have no template of their own
+// (en / pt / br / es; `normalizeLocale` keeps Brazilian Portuguese as 'br').
+const PAYMENT_FAILED_COPY: Record<
+  SupportedLocale,
+  { subject: (amount: string) => string; message: string }
+> = {
+  en: {
+    subject: (amount) => `❌ Payment Failed - ${amount}`,
+    message:
+      'Your payment could not be processed. Please try again or use a different payment method.',
+  },
+  pt: {
+    subject: (amount) => `❌ Pagamento falhou - ${amount}`,
+    message:
+      'Não foi possível processar o seu pagamento. Tente novamente ou use outro método de pagamento.',
+  },
+  br: {
+    subject: (amount) => `❌ Pagamento não aprovado - ${amount}`,
+    message:
+      'Não foi possível processar seu pagamento. Tente novamente ou use outra forma de pagamento.',
+  },
+  es: {
+    subject: (amount) => `❌ Pago fallido - ${amount}`,
+    message: 'No se pudo procesar tu pago. Inténtalo de nuevo o usa otro método de pago.',
+  },
+};
+
+const PAYMENT_PENDING_COPY: Record<
+  SupportedLocale,
+  { subject: string; hello: (name: string) => string; body: string }
+> = {
+  en: {
+    subject: '⏳ Processing your Multibanco payment',
+    hello: (name) => (name ? `Hello ${name},` : 'Hello,'),
+    body: "We've received your Multibanco payment confirmation. We're now waiting for the funds to clear from your bank — this is a normal step and your booking remains reserved. We'll send the final confirmation as soon as the funds arrive (usually within 4 business days).",
+  },
+  pt: {
+    subject: '⏳ A processar o seu pagamento Multibanco',
+    hello: (name) => (name ? `Olá ${name},` : 'Olá,'),
+    body: 'Recebemos a confirmação do seu pagamento Multibanco. Estamos a aguardar a transferência dos fundos do seu banco — esta é uma fase normal e o seu agendamento permanece reservado. Iremos enviar a confirmação final assim que os fundos chegarem (normalmente até 4 dias úteis).',
+  },
+  br: {
+    subject: '⏳ Processando seu pagamento Multibanco',
+    hello: (name) => (name ? `Olá ${name},` : 'Olá,'),
+    body: 'Recebemos a confirmação do seu pagamento via Multibanco. Agora estamos aguardando a compensação do valor pelo seu banco — isso é normal e seu agendamento continua reservado. Enviaremos a confirmação final assim que o valor for compensado (normalmente em até 4 dias úteis).',
+  },
+  es: {
+    subject: '⏳ Procesando tu pago Multibanco',
+    hello: (name) => (name ? `Hola ${name},` : 'Hola,'),
+    body: 'Hemos recibido la confirmación de tu pago Multibanco. Estamos esperando a que lleguen los fondos desde tu banco — es un paso normal y tu reserva sigue activa. Te enviaremos la confirmación final en cuanto lleguen los fondos (normalmente en un plazo de 4 días hábiles).',
+  },
+};
+
+const PAYMENT_GENERIC_SUBJECT: Record<SupportedLocale, (amount: string) => string> = {
+  en: (amount) => `Payment update - ${amount}`,
+  pt: (amount) => `Atualização do pagamento - ${amount}`,
+  br: (amount) => `Atualização do pagamento - ${amount}`,
+  es: (amount) => `Actualización del pago - ${amount}`,
+};
+
+const APPOINTMENT_UPDATE_SUBJECT: Record<SupportedLocale, (service: string) => string> = {
+  en: (service) => `Appointment update - ${service}`,
+  pt: (service) => `Atualização da consulta - ${service}`,
+  br: (service) => `Atualização da consulta - ${service}`,
+  es: (service) => `Actualización de la cita - ${service}`,
+};
+
+const APPOINTMENT_FALLBACK_SERVICE: Record<SupportedLocale, string> = {
+  en: 'Your appointment',
+  pt: 'A sua consulta',
+  br: 'Sua consulta',
+  es: 'Tu cita',
+};
+
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
 // 1. User Lifecycle Workflow
 export const userLifecycleWorkflow = workflow(
@@ -276,7 +361,12 @@ export const paymentWorkflow = workflow(
           userSegment: payload.userSegment || 'patient',
           templateVariant: payload.templateVariant || 'reminder',
         });
-        subject = `Payment Reminder - ${payload.amount} ${payload.currency || 'EUR'}`;
+        subject = multibancoPaymentReminderSubject({
+          serviceName: payload.appointmentDetails?.service,
+          reminderType: payload.reminderType || 'gentle',
+          daysRemaining: payload.daysRemaining,
+          locale: payload.locale,
+        });
       } else if (payload.eventType === 'refunded') {
         // Use refund notification template
         emailBody = await elevaEmailService.renderRefundNotification({
@@ -294,38 +384,18 @@ export const paymentWorkflow = workflow(
           transactionId: payload.transactionId,
           locale: payload.locale || 'en',
         });
-        const locale = (payload.locale || 'en').toLowerCase().split('-')[0];
-        subject =
-          locale === 'pt'
-            ? `Conflito de Agendamento - Reembolso Total Processado`
-            : locale === 'es'
-              ? `Conflicto de Cita - Reembolso Total Procesado`
-              : `Appointment Conflict - Full Refund Processed`;
+        subject = refundNotificationSubject({ locale: payload.locale });
       } else if (payload.eventType === 'failed') {
-        // Use generic email for failed payments
-        emailBody = await elevaEmailService.renderGenericEmail({
-          templateName: 'payment-notification',
-          subject: `Payment Failed`,
-          templateData: {
-            eventType: payload.eventType,
-            amount: payload.amount,
-            currency: payload.currency,
-            customerName: payload.customerName,
-            message:
-              payload.message ||
-              'Your payment could not be processed. Please try again or use a different payment method.',
-          },
-          locale: payload.locale || 'en',
-          userSegment: payload.userSegment || 'patient',
-          templateVariant: 'urgent',
-        });
-        const locale = (payload.locale || 'en').toLowerCase().split('-')[0];
-        subject =
-          locale === 'pt'
-            ? `❌ Pagamento falhou - ${payload.currency || 'EUR'} ${payload.amount}`
-            : locale === 'es'
-              ? `❌ Pago fallido - ${payload.currency || 'EUR'} ${payload.amount}`
-              : `❌ Payment Failed - ${payload.currency || 'EUR'} ${payload.amount}`;
+        const failedLocale = normalizeLocale(payload.locale);
+        const failedCopy = PAYMENT_FAILED_COPY[failedLocale];
+        // A short message in the client's language (the generic renderer
+        // falls back to a raw key/value dump while template selection is off).
+        emailBody = `<div style="font-family: system-ui, sans-serif; line-height: 1.6; color: #1F2937;">
+  <p>${escapeHtml(PAYMENT_PENDING_COPY[failedLocale].hello((payload.customerName || '').trim()))}</p>
+  <p>${escapeHtml(payload.message || failedCopy.message)}</p>
+  <p style="color: #6B7280; font-size: 14px;">— Eleva Care</p>
+</div>`;
+        subject = failedCopy.subject(`${payload.currency || 'EUR'} ${payload.amount}`);
       } else if (payload.eventType === 'pending') {
         // `pending` fires when a Multibanco voucher's 7-day payment window
         // closed and Stripe is now confirming the funds in its 4-day
@@ -335,30 +405,13 @@ export const paymentWorkflow = workflow(
         // in-app notification (above) already conveys this; the email is
         // a minimal "we're confirming your payment" message rather than
         // the generic HTML fallback that would otherwise render here.
-        const locale = (payload.locale || 'en').toLowerCase().split('-')[0];
-        const customerLine =
-          locale === 'pt'
-            ? `Olá ${payload.customerName || ''},`
-            : locale === 'es'
-              ? `Hola ${payload.customerName || ''},`
-              : `Hello ${payload.customerName || ''},`;
-        const bodyLine =
-          locale === 'pt'
-            ? 'Recebemos a confirmação do seu pagamento Multibanco. Estamos a aguardar a transferência dos fundos do seu banco — esta é uma fase normal e o seu agendamento permanece reservado. Iremos enviar a confirmação final assim que os fundos chegarem (normalmente até 4 dias úteis).'
-            : locale === 'es'
-              ? 'Hemos recibido la confirmación de su pago Multibanco. Estamos esperando que los fondos lleguen desde su banco — esta es una fase normal y su reserva sigue activa. Le enviaremos la confirmación final en cuanto lleguen los fondos (normalmente en un plazo de 4 días hábiles).'
-              : "We've received your Multibanco payment confirmation. We're now waiting for the funds to clear from your bank — this is a normal step and your booking remains reserved. We'll send the final confirmation as soon as the funds arrive (usually within 4 business days).";
+        const pendingCopy = PAYMENT_PENDING_COPY[normalizeLocale(payload.locale)];
         emailBody = `<div style="font-family: system-ui, sans-serif; line-height: 1.6; color: #1F2937;">
-  <p>${customerLine}</p>
-  <p>${bodyLine}</p>
+  <p>${escapeHtml(pendingCopy.hello((payload.customerName || '').trim()))}</p>
+  <p>${pendingCopy.body}</p>
   <p style="color: #6B7280; font-size: 14px;">— Eleva Care</p>
 </div>`;
-        subject =
-          locale === 'pt'
-            ? '⏳ A processar o seu pagamento Multibanco'
-            : locale === 'es'
-              ? '⏳ Procesando su pago Multibanco'
-              : '⏳ Processing your Multibanco payment';
+        subject = pendingCopy.subject;
       } else {
         // Use generic email renderer for other payment events
         emailBody = await elevaEmailService.renderGenericEmail({
@@ -375,7 +428,9 @@ export const paymentWorkflow = workflow(
           userSegment: payload.userSegment || 'patient',
           templateVariant: payload.templateVariant || 'default',
         });
-        subject = `Payment ${payload.eventType} - ${payload.amount} ${payload.currency || 'EUR'}`;
+        subject = PAYMENT_GENERIC_SUBJECT[normalizeLocale(payload.locale)](
+          `${payload.currency || 'EUR'} ${payload.amount}`,
+        );
       }
 
       return {
@@ -584,7 +639,8 @@ export const appointmentWorkflow = workflow(
         emailBody = await elevaEmailService.renderAppointmentReminder({
           userName: isExpert ? payload.expertName : payload.customerName,
           expertName: payload.expertName,
-          appointmentType: payload.serviceName || 'Consultation',
+          clientName: payload.customerName,
+          appointmentType: payload.serviceName || '',
           appointmentDate: payload.appointmentDate,
           appointmentTime: payload.appointmentTime,
           meetingUrl: payload.meetingUrl,
@@ -593,9 +649,12 @@ export const appointmentWorkflow = workflow(
           userSegment: payload.userSegment || 'patient',
           templateVariant: payload.templateVariant || 'reminder',
         });
-        subject = isExpert
-          ? `Reminder: Appointment with ${payload.customerName}`
-          : `Reminder: Your appointment with ${payload.expertName}`;
+        subject = appointmentReminderSubject({
+          recipient: isExpert ? 'expert' : 'patient',
+          expertName: payload.expertName,
+          clientName: payload.customerName,
+          locale: payload.locale,
+        });
       } else if (payload.eventType === 'confirmed') {
         if (isExpert) {
           // en / pt / es / br — `normalizeLocale` maps 'pt-BR' to 'br'.
@@ -661,7 +720,10 @@ export const appointmentWorkflow = workflow(
           userSegment: payload.userSegment || 'patient',
           templateVariant: payload.templateVariant || 'default',
         });
-        subject = `Appointment ${payload.eventType} - ${payload.serviceName || 'Your Service'}`;
+        const updateLocale = normalizeLocale(payload.locale);
+        subject = APPOINTMENT_UPDATE_SUBJECT[updateLocale](
+          payload.serviceName || APPOINTMENT_FALLBACK_SERVICE[updateLocale],
+        );
       }
 
       return {
@@ -737,22 +799,10 @@ export const marketplaceWorkflow = workflow(
         locale: payload.locale,
       });
 
-      // Subject heading + emoji are picked per-event so the inbox preview
-      // is informative without opening the email. Keep this in sync with
-      // `MarketplaceEventType` in `emails/experts/marketplace-event.tsx`.
-      const heading =
-        payload.eventType === 'payout-processed'
-          ? '🏦 Payout processed'
-          : payload.eventType === 'payout-failed'
-            ? '⚠️ Payout failed'
-            : payload.eventType === 'connect-account-status'
-              ? '🔧 Account update'
-              : payload.eventType === 'refund-processed'
-                ? '↩️ Refund processed'
-                : '💰 Payment received';
-
+      // Subject heading + emoji are picked per-event (in the expert's
+      // language) so the inbox preview is informative without opening it.
       return {
-        subject: `${heading} - Eleva Care`,
+        subject: marketplaceEventSubject({ eventType: payload.eventType, locale: payload.locale }),
         body: emailBody,
       };
     });
@@ -1070,7 +1120,7 @@ export const multibancoPaymentReminderWorkflow = workflow(
               expert: payload.expertName || '',
               date: payload.appointmentDate || '',
               time: payload.appointmentTime || '',
-              duration: payload.duration ? `${payload.duration} minutes` : '60 minutes',
+              duration: payload.duration ? `${payload.duration}` : '',
             }
           : undefined,
         reminderType: payload.reminderType || 'gentle',
@@ -1081,9 +1131,12 @@ export const multibancoPaymentReminderWorkflow = workflow(
       });
 
       return {
-        subject: isUrgent
-          ? `⚠️ URGENT: Payment expires in ${payload.daysRemaining} days - ${payload.serviceName}`
-          : `💡 Payment Reminder - ${payload.serviceName} Booking`,
+        subject: multibancoPaymentReminderSubject({
+          serviceName: payload.serviceName,
+          reminderType: payload.reminderType,
+          daysRemaining: payload.daysRemaining,
+          locale: payload.locale,
+        }),
         body: emailBody,
       };
     });
@@ -1142,20 +1195,22 @@ export const expertPayoutNotificationWorkflow = workflow(
     }));
 
     await step.email('payout-email', async () => {
+      // Missing values stay empty: the template hides those rows and words
+      // its copy in the expert's language (no English placeholders).
       const templateData = {
-        expertName: payload.expertName || 'Expert',
+        expertName: payload.expertName || '',
         payoutAmount: payload.payoutAmount || '0.00',
         currency: payload.currency || 'EUR',
-        appointmentDate: payload.appointmentDate || 'Recent appointment',
-        appointmentTime: payload.appointmentTime || 'N/A',
-        clientName: payload.clientName || 'Client',
-        serviceName: payload.serviceName || 'Professional consultation',
-        payoutId: payload.payoutId || 'N/A',
-        expectedArrivalDate: payload.expectedArrivalDate || 'Soon',
-        bankLastFour: payload.bankLastFour || '••••',
-        dashboardUrl: payload.dashboardUrl || '#',
-        supportUrl: payload.supportUrl || '#',
-        _locale: payload.locale || 'en',
+        appointmentDate: payload.appointmentDate || '',
+        appointmentTime: payload.appointmentTime || '',
+        clientName: payload.clientName || '',
+        serviceName: payload.serviceName || '',
+        payoutId: payload.payoutId || '',
+        expectedArrivalDate: payload.expectedArrivalDate || '',
+        bankLastFour: payload.bankLastFour || '',
+        dashboardUrl: payload.dashboardUrl || undefined,
+        supportUrl: payload.supportUrl || undefined,
+        locale: payload.locale || 'en',
       };
 
       const html = await render(
@@ -1163,7 +1218,12 @@ export const expertPayoutNotificationWorkflow = workflow(
       );
 
       return {
-        subject: `💰 Payout sent: ${payload.currency} ${payload.payoutAmount} for your appointment`,
+        subject: `💰 ${expertPayoutNotificationSubject({
+          payoutAmount: payload.payoutAmount,
+          currency: payload.currency,
+          clientName: payload.clientName,
+          locale: payload.locale,
+        })}`,
         body: html,
       };
     });
@@ -1255,15 +1315,10 @@ export const reservationExpiredWorkflow = workflow(
         locale: payload.locale || 'en',
       });
 
-      // Normalize regional locales (e.g. 'pt-BR' → 'pt') so subject lines
-      // match the same way other workflows in this file do.
-      const baseLocale = (payload.locale || 'en').split('-')[0].toLowerCase();
-      const subject =
-        baseLocale === 'pt'
-          ? `⏰ A sua reserva expirou - ${payload.serviceName}`
-          : baseLocale === 'es'
-            ? `⏰ Su reserva ha expirado - ${payload.serviceName}`
-            : `⏰ Your booking has expired - ${payload.serviceName}`;
+      const subject = `⏰ ${reservationExpiredSubject({
+        serviceName: payload.serviceName,
+        locale: payload.locale,
+      })}`;
 
       return {
         subject,
@@ -1335,15 +1390,10 @@ export const packPurchaseConfirmationWorkflow = workflow(
         locale: payload.locale || 'en',
       });
 
-      // Match the locale-aware subject we used to build inline in the
-      // webhook handler so existing inboxes show consistent copy.
-      const baseLocale = (payload.locale || 'en').split('-')[0].toLowerCase();
-      const subject =
-        baseLocale === 'pt'
-          ? `Seu pacote de ${payload.sessionsCount} sessões está pronto!`
-          : baseLocale === 'es'
-            ? `¡Tu paquete de ${payload.sessionsCount} sesiones está listo!`
-            : `Your ${payload.sessionsCount}-session pack is ready!`;
+      const subject = packPurchaseConfirmationSubject({
+        sessionsCount: payload.sessionsCount,
+        locale: payload.locale,
+      });
 
       return { subject, body: emailBody };
     });
@@ -1371,6 +1421,40 @@ export const packPurchaseConfirmationWorkflow = workflow(
         email: { enabled: true },
         inApp: { enabled: true },
       },
+    },
+  },
+);
+
+// Pack Session Used — sent to the client when a booking redeems a session
+// from their pack: how many sessions are left, with a link to the pack.
+export const packSessionUsedWorkflow = workflow(
+  'pack-session-used',
+  async ({ payload, step }) => {
+    await step.email('pack-session-used-email', async () => ({
+      subject: packSessionUsedSubject({
+        sessionsRemaining: payload.sessionsRemaining,
+        locale: payload.locale,
+      }),
+      body: await elevaEmailService.renderPackSessionUsed(payload),
+    }));
+  },
+  {
+    name: 'Pack Session Used',
+    description: 'Tells a client a session from their pack was booked and how many are left.',
+    payloadSchema: z.object({
+      buyerName: z.string().optional(),
+      packName: z.string().optional(),
+      eventName: z.string().optional(),
+      expertName: z.string().optional(),
+      sessionsRemaining: z.number().int().min(0),
+      sessionsTotal: z.number().int().positive().optional(),
+      myPacksUrl: z.string(),
+      locale: z.string().optional().default('en'),
+    }),
+    tags: ['payments', 'packs'],
+    preferences: {
+      all: { enabled: true },
+      channels: { email: { enabled: true }, inApp: { enabled: false } },
     },
   },
 );
@@ -1528,6 +1612,7 @@ export const workflows = [
   expertPayoutNotificationWorkflow,
   reservationExpiredWorkflow,
   packPurchaseConfirmationWorkflow,
+  packSessionUsedWorkflow,
   bookingRequestReceivedWorkflow,
   bookingRequestSentWorkflow,
   bookingRequestReplyWorkflow,

@@ -7,8 +7,75 @@ import {
   ELEVA_TEXT_STYLES,
   ELEVA_TYPOGRAPHY,
 } from '@/emails/utils/brand-constants';
-import type { SupportedLocale } from '@/emails/utils/i18n';
+import {
+  cleanEmailName,
+  formatEmailDuration,
+  normalizeLocale,
+  type SupportedLocale,
+} from '@/emails/utils/i18n';
 import { Heading, Hr, Section, Text } from '@react-email/components';
+
+/** Escapes text interpolated into the HTML strings below (dangerouslySetInnerHTML). */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+type ReminderSubjectCopy = {
+  urgent: (days: number, service: string) => string;
+  gentle: (service: string) => string;
+  fallbackService: string;
+};
+
+const REMINDER_SUBJECTS: Record<SupportedLocale, ReminderSubjectCopy> = {
+  en: {
+    urgent: (days, service) =>
+      `⚠️ URGENT: Payment expires in ${days} day${days === 1 ? '' : 's'} - ${service}`,
+    gentle: (service) => `💡 Payment reminder - ${service}`,
+    fallbackService: 'your appointment',
+  },
+  pt: {
+    urgent: (days, service) =>
+      `⚠️ URGENTE: O pagamento expira em ${days} dia${days === 1 ? '' : 's'} - ${service}`,
+    gentle: (service) => `💡 Lembrete de pagamento - ${service}`,
+    fallbackService: 'a sua consulta',
+  },
+  br: {
+    urgent: (days, service) =>
+      `⚠️ URGENTE: O pagamento vence em ${days} dia${days === 1 ? '' : 's'} - ${service}`,
+    gentle: (service) => `💡 Lembrete de pagamento - ${service}`,
+    fallbackService: 'sua consulta',
+  },
+  es: {
+    urgent: (days, service) =>
+      `⚠️ URGENTE: El pago vence en ${days} día${days === 1 ? '' : 's'} - ${service}`,
+    gentle: (service) => `💡 Recordatorio de pago - ${service}`,
+    fallbackService: 'tu cita',
+  },
+};
+
+/** Subject of a Multibanco payment reminder (en / pt / br / es). */
+export function multibancoPaymentReminderSubject({
+  serviceName,
+  reminderType,
+  daysRemaining,
+  locale,
+}: {
+  serviceName?: string | null;
+  reminderType?: string | null;
+  daysRemaining?: number | null;
+  locale?: string | null;
+}): string {
+  const t = REMINDER_SUBJECTS[normalizeLocale(locale)];
+  const service = serviceName?.trim() || t.fallbackService;
+  return reminderType === 'urgent'
+    ? t.urgent(Math.max(0, daysRemaining ?? 1), service)
+    : t.gentle(service);
+}
 
 interface MultibancoPaymentReminderProps {
   customerName?: string;
@@ -40,7 +107,7 @@ interface MultibancoPaymentReminderProps {
 // Neutral fallbacks — realistic samples live only in PreviewProps below.
 // See plan: fix_fake_email_content_bug.
 export default function MultibancoPaymentReminderTemplate({
-  customerName = 'Customer',
+  customerName = '',
   // `expertName` and `serviceName` intentionally have NO default: the
   // detail-table rows below render conditionally on these props being
   // truthy non-empty strings, so a non-empty default would defeat the
@@ -63,22 +130,26 @@ export default function MultibancoPaymentReminderTemplate({
   locale = 'en',
 }: MultibancoPaymentReminderProps) {
   const isUrgent = reminderType === 'urgent' || daysRemaining <= 1;
+  const lang = normalizeLocale(locale);
+  const clientName = cleanEmailName(customerName);
 
   // Locale-aware fallbacks for subject / previewText interpolation when
   // the prop is missing — keeps the inbox preview readable while leaving
   // the conditional table rows below to omit themselves entirely.
+  const FALLBACK_LABELS = {
+    en: { expert: 'your expert', service: 'your appointment' },
+    pt: { expert: 'o seu especialista', service: 'a sua consulta' },
+    br: { expert: 'seu especialista', service: 'sua consulta' },
+    es: { expert: 'tu especialista', service: 'tu cita' },
+  } as const;
   const expertLabel =
     typeof expertName === 'string' && expertName.trim().length > 0
       ? expertName
-      : locale === 'pt'
-        ? 'o seu especialista'
-        : 'your expert';
+      : FALLBACK_LABELS[lang].expert;
   const serviceLabel =
     typeof serviceName === 'string' && serviceName.trim().length > 0
       ? serviceName
-      : locale === 'pt'
-        ? 'a sua consulta'
-        : 'your appointment';
+      : FALLBACK_LABELS[lang].service;
 
   // `duration` may arrive as either a number of minutes or a pre-formatted
   // string. Normalize to a render-ready label and a "should we show the
@@ -110,7 +181,7 @@ export default function MultibancoPaymentReminderTemplate({
       previewTextUrgent: `URGENT: Your payment for the appointment with ${expertLabel} expires soon`,
       title: `Payment Reminder - ${serviceLabel}`,
       greeting: 'Hello',
-      reminderMessage: `This is a ${reminderType} reminder that your payment for the appointment with <strong>${expertLabel}</strong> is still pending and will expire soon.`,
+      reminderMessage: `This is a ${reminderType} reminder that your payment for the appointment with <strong>${escapeHtml(expertLabel)}</strong> is still pending and will expire soon.`,
       urgentWarning: `Don't lose your appointment! Payment expires in ${daysRemaining} day${daysRemaining !== 1 ? 's' : ''}.`,
       appointmentDetails: 'Appointment Details',
       paymentDetails: 'Multibanco Payment Details',
@@ -147,7 +218,7 @@ export default function MultibancoPaymentReminderTemplate({
       previewTextUrgent: `URGENTE: O seu pagamento para a consulta com ${expertLabel} expira em breve`,
       title: `Lembrete de Pagamento - ${serviceLabel}`,
       greeting: 'Olá',
-      reminderMessage: `Este é um lembrete ${reminderType === 'urgent' ? 'urgente' : 'gentil'} de que o seu pagamento para a consulta com <strong>${expertLabel}</strong> ainda está pendente e expirará em breve.`,
+      reminderMessage: `Este é um lembrete ${reminderType === 'urgent' ? 'urgente' : 'gentil'} de que o seu pagamento para a consulta com <strong>${escapeHtml(expertLabel)}</strong> ainda está pendente e expirará em breve.`,
       urgentWarning: `Não perca a sua consulta! O pagamento expira em ${daysRemaining} dia${daysRemaining !== 1 ? 's' : ''}.`,
       appointmentDetails: 'Detalhes da Consulta',
       paymentDetails: 'Detalhes do Pagamento Multibanco',
@@ -177,10 +248,85 @@ export default function MultibancoPaymentReminderTemplate({
       expiryNotice:
         'O pagamento tem de ser feito antes da data de expiração para garantir a sua consulta.',
     },
+    br: {
+      urgent: 'URGENTE',
+      subject: `Lembrete de pagamento - Consulta com ${expertLabel}`,
+      subjectUrgent: `URGENTE: Lembrete de pagamento - Consulta com ${expertLabel}`,
+      previewText: `Seu pagamento da consulta com ${expertLabel} vence em breve`,
+      previewTextUrgent: `URGENTE: Seu pagamento da consulta com ${expertLabel} vence em breve`,
+      title: `Lembrete de pagamento - ${serviceLabel}`,
+      greeting: 'Olá',
+      reminderMessage: `Este é um lembrete${reminderType === 'urgent' ? ' urgente' : ''} de que o pagamento da sua consulta com <strong>${escapeHtml(expertLabel)}</strong> ainda está pendente e vai vencer em breve.`,
+      urgentWarning: `Não perca sua consulta! O pagamento vence em ${daysRemaining} dia${daysRemaining !== 1 ? 's' : ''}.`,
+      appointmentDetails: 'Detalhes da consulta',
+      paymentDetails: 'Dados do pagamento Multibanco',
+      service: 'Serviço',
+      expert: 'Especialista',
+      date: 'Data',
+      time: 'Horário',
+      duration: 'Duração',
+      notes: 'Observações',
+      entity: 'Entidade',
+      reference: 'Referência',
+      amount: 'Valor',
+      expires: 'Vence em',
+      actionRequired:
+        '<strong>Ação necessária:</strong> Conclua seu pagamento agora para garantir sua consulta. Estamos aqui para ajudar se você precisar.',
+      payNowUrgent: 'PAGAR AGORA - VENCE EM BREVE!',
+      completePayment: 'Concluir pagamento',
+      warningTitle: 'O que acontece se eu não pagar a tempo?',
+      warningText:
+        'Se o pagamento não for recebido até a data de vencimento, sua consulta será cancelada automaticamente e o horário ficará disponível para outros clientes.',
+      support:
+        'Precisa de ajuda com o pagamento? Fale com a nossa equipe de suporte e teremos prazer em ajudar.',
+      minutes: 'minutos',
+      paymentExpiring: 'Pagamento vencendo em breve - Garanta sua consulta agora',
+      urgentLabel: 'Urgente:',
+      importantLabel: 'Importante:',
+      expiryNotice:
+        'O pagamento precisa ser feito antes da data de vencimento para garantir sua consulta.',
+    },
+    es: {
+      urgent: 'URGENTE',
+      subject: `Recordatorio de pago - Cita con ${expertLabel}`,
+      subjectUrgent: `URGENTE: Recordatorio de pago - Cita con ${expertLabel}`,
+      previewText: `Tu pago de la cita con ${expertLabel} vence pronto`,
+      previewTextUrgent: `URGENTE: Tu pago de la cita con ${expertLabel} vence pronto`,
+      title: `Recordatorio de pago - ${serviceLabel}`,
+      greeting: 'Hola',
+      reminderMessage: `Te recordamos${reminderType === 'urgent' ? ' con urgencia' : ''} que el pago de tu cita con <strong>${escapeHtml(expertLabel)}</strong> sigue pendiente y vencerá pronto.`,
+      urgentWarning: `¡No pierdas tu cita! El pago vence en ${daysRemaining} día${daysRemaining !== 1 ? 's' : ''}.`,
+      appointmentDetails: 'Detalles de la cita',
+      paymentDetails: 'Datos del pago Multibanco',
+      service: 'Servicio',
+      expert: 'Especialista',
+      date: 'Fecha',
+      time: 'Hora',
+      duration: 'Duración',
+      notes: 'Notas',
+      entity: 'Entidad',
+      reference: 'Referencia',
+      amount: 'Importe',
+      expires: 'Vence',
+      actionRequired:
+        '<strong>Acción necesaria:</strong> Completa tu pago ahora para asegurar tu cita. Estamos aquí para ayudarte si lo necesitas.',
+      payNowUrgent: '¡PAGAR AHORA - VENCE PRONTO!',
+      completePayment: 'Completar pago',
+      warningTitle: '¿Qué pasa si no pago a tiempo?',
+      warningText:
+        'Si no recibimos el pago antes de la fecha de vencimiento, tu cita se cancelará automáticamente y el horario quedará disponible para otros clientes.',
+      support:
+        '¿Necesitas ayuda con el pago? Contacta con nuestro equipo de soporte y te ayudaremos encantados.',
+      minutes: 'minutos',
+      paymentExpiring: 'El pago vence pronto - Asegura tu cita ahora',
+      urgentLabel: 'Urgente:',
+      importantLabel: 'Importante:',
+      expiryNotice:
+        'El pago debe completarse antes de la fecha de vencimiento para asegurar tu cita.',
+    },
   };
 
-  // Get translations for the current locale, fallback to English
-  const t = translations[locale as keyof typeof translations] || translations.en;
+  const t = translations[lang];
 
   const subject = isUrgent ? t.subjectUrgent : t.subject;
   const previewText = isUrgent ? t.previewTextUrgent : t.previewText;
@@ -191,7 +337,7 @@ export default function MultibancoPaymentReminderTemplate({
       previewText={previewText}
       headerVariant="branded"
       footerVariant="default"
-      locale={locale as SupportedLocale}
+      locale={lang}
     >
       {/* Premium Urgent Warning Banner */}
       {isUrgent && (
@@ -245,7 +391,7 @@ export default function MultibancoPaymentReminderTemplate({
       {/* Premium Personal Greeting */}
       <Section style={{ margin: '32px 0' }}>
         <Text style={{ ...ELEVA_TEXT_STYLES.bodyLarge, margin: '0 0 16px 0' }}>
-          {t.greeting} {customerName},
+          {clientName ? `${t.greeting} ${clientName},` : `${t.greeting},`}
         </Text>
 
         <Text
@@ -296,7 +442,8 @@ export default function MultibancoPaymentReminderTemplate({
                 {/* When the caller already supplied a string like "60 minutes"
                     we render it verbatim and skip the trailing minutes label
                     to avoid "60 minutes minutes". */}
-                {typeof duration === 'string' ? durationLabel : `${durationLabel} ${t.minutes}`}
+                {formatEmailDuration(durationLabel, lang) ||
+                  (typeof duration === 'string' ? durationLabel : `${durationLabel} ${t.minutes}`)}
               </td>
             </tr>
           )}

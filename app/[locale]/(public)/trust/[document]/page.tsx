@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { locale, document } = await params;
 
   if (!isValidLocale(locale) || !validDocuments.includes(document)) {
-    return generatePageMetadata({
+    return await generatePageMetadata({
       locale: 'en',
       path: '/trust/security',
       title: 'Trust Document Not Found',
@@ -61,7 +61,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
         throw new Error(`Unknown document type: ${document}`);
     }
 
-    return generatePageMetadata({
+    return await generatePageMetadata({
       locale,
       path: `/trust/${document}`,
       title,
@@ -81,7 +81,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       documentDisplayNames[document as keyof typeof documentDisplayNames] ||
       document.charAt(0).toUpperCase() + document.slice(1);
 
-    return generatePageMetadata({
+    return await generatePageMetadata({
       locale,
       path: `/trust/${document}`,
       title: `Eleva.care - ${displayName}`,

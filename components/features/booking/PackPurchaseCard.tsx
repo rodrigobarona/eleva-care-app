@@ -13,8 +13,10 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { getIntlLocale } from '@/lib/i18n/utils';
 import { sha256Hex } from '@/lib/utils/idempotency';
 import { Package } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
 import React from 'react';
 import { toast } from 'sonner';
 
@@ -33,9 +35,22 @@ interface PackPurchaseCardProps {
       durationInMinutes: number;
     };
   };
+  /** `lang` of texts shown in another language than the page. */
+  langs?: { name?: string; description?: string; eventName?: string };
 }
 
-export function PackPurchaseCard({ pack }: PackPurchaseCardProps) {
+export function PackPurchaseCard({ pack, langs }: PackPurchaseCardProps) {
+  const t = useTranslations('SessionPacks');
+  const locale = useLocale();
+  const intlLocale = getIntlLocale(locale);
+  const formatEuros = (cents: number) =>
+    new Intl.NumberFormat(intlLocale, {
+      style: 'currency',
+      currency: 'EUR',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    }).format(cents / 100);
+
   const [isOpen, setIsOpen] = React.useState(false);
   const [isLoading, setIsLoading] = React.useState(false);
   const [email, setEmail] = React.useState('');
@@ -68,7 +83,7 @@ export function PackPurchaseCard({ pack }: PackPurchaseCardProps) {
 
   async function handlePurchase() {
     if (!email || !isValidEmail) {
-      toast.error('Please enter a valid email address');
+      toast.error(t('card.invalidEmail'));
       return;
     }
 
@@ -98,7 +113,7 @@ export function PackPurchaseCard({ pack }: PackPurchaseCardProps) {
           buyerEmail: email,
           buyerName: name,
           buyerPhone: phone,
-          locale: document.documentElement.lang || 'en',
+          locale,
         }),
       });
 
@@ -114,7 +129,8 @@ export function PackPurchaseCard({ pack }: PackPurchaseCardProps) {
         throw new Error('No checkout URL returned');
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Something went wrong');
+      console.error('Pack checkout failed:', error);
+      toast.error(t('card.checkoutError'));
     } finally {
       setIsLoading(false);
     }
@@ -126,92 +142,90 @@ export function PackPurchaseCard({ pack }: PackPurchaseCardProps) {
         <div className="flex-grow bg-gray-50 p-6 lg:p-8">
           <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-black px-3 py-1 text-sm font-medium text-white">
             <Package className="h-3.5 w-3.5" />
-            Bundle of {pack.sessionsCount} sessions
+            {t('card.bundleOf', { count: pack.sessionsCount })}
           </div>
 
-          <h3 className="mb-2 text-2xl font-bold">{pack.name}</h3>
+          <h3 className="mb-2 text-2xl font-bold" lang={langs?.name}>
+            {pack.name}
+          </h3>
 
           {pack.description && (
-            <p className="mb-4 text-base text-muted-foreground">{pack.description}</p>
+            <p className="mb-4 text-base text-muted-foreground" lang={langs?.description}>
+              {pack.description}
+            </p>
           )}
 
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="font-semibold">Event:</span>
-              <span className="text-muted-foreground">{pack.event.name}</span>
+              <span className="font-semibold">{t('card.event')}:</span>
+              <span className="text-muted-foreground" lang={langs?.eventName}>
+                {pack.event.name}
+              </span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="font-semibold">Duration:</span>
+              <span className="font-semibold">{t('card.duration')}:</span>
               <span className="text-muted-foreground">
-                {pack.event.durationInMinutes} min per session
+                {t('card.minutesPerSession', { minutes: pack.event.durationInMinutes })}
               </span>
             </div>
             {pack.expirationDays && (
               <div className="flex items-center gap-2">
-                <span className="font-semibold">Valid for:</span>
-                <span className="text-muted-foreground">{pack.expirationDays} days</span>
+                <span className="font-semibold">{t('card.validFor')}:</span>
+                <span className="text-muted-foreground">
+                  {t('card.days', { days: pack.expirationDays })}
+                </span>
               </div>
             )}
           </div>
 
           {savings > 0 && (
             <div className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-green-50 px-2.5 py-1.5 text-sm font-medium text-green-700">
-              You save €{(savings / 100).toFixed(2)} ({savingsPercent}%)
+              {t('card.youSave', { amount: formatEuros(savings), percent: savingsPercent })}
             </div>
           )}
         </div>
 
         <div className="flex flex-col justify-between bg-gray-50 p-6 lg:w-72 lg:border-l lg:p-8">
           <div>
-            <div className="mb-1 text-lg font-semibold">Pack</div>
-            <div className="mb-1 text-3xl font-bold">
-              €{' '}
-              {(pack.price / 100).toLocaleString('pt-PT', {
-                minimumFractionDigits: 0,
-                maximumFractionDigits: 2,
-              })}
-            </div>
+            <div className="mb-1 text-lg font-semibold">{t('card.pack')}</div>
+            <div className="mb-1 text-3xl font-bold">{formatEuros(pack.price)}</div>
             {individualTotal > 0 && pack.price < individualTotal && (
               <div className="mb-4 text-sm text-muted-foreground line-through">
-                €{(individualTotal / 100).toFixed(2)}
+                {formatEuros(individualTotal)}
               </div>
             )}
             <p className="mb-6 text-sm text-muted-foreground">
-              €
-              {(pack.price / pack.sessionsCount / 100).toLocaleString('pt-PT', {
-                minimumFractionDigits: 0,
-                maximumFractionDigits: 2,
-              })}{' '}
-              per session
+              {t('card.perSession', {
+                amount: formatEuros(pack.price / pack.sessionsCount),
+              })}
             </p>
           </div>
 
           <Dialog open={isOpen} onOpenChange={setIsOpen}>
             <DialogTrigger asChild>
               <Button className="w-full bg-blue-600 py-6 text-lg font-semibold text-white hover:bg-blue-700">
-                Buy Pack
+                {t('buyPack')}
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Purchase {pack.name}</DialogTitle>
+                <DialogTitle>{t('purchaseTitle', { name: pack.name })}</DialogTitle>
                 <DialogDescription>
-                  Enter your details to purchase this pack of {pack.sessionsCount} sessions.
-                  You&apos;ll receive a promo code by email.
+                  {t('purchaseDescription', { count: pack.sessionsCount })}
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4">
                 <div className="space-y-2">
-                  <Label htmlFor="buyer-name">Name</Label>
+                  <Label htmlFor="buyer-name">{t('name')}</Label>
                   <Input
                     id="buyer-name"
-                    placeholder="Your name"
+                    placeholder={t('card.namePlaceholder')}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="buyer-email">Email *</Label>
+                  <Label htmlFor="buyer-email">{t('card.emailLabel')}</Label>
                   <Input
                     id="buyer-email"
                     type="email"
@@ -222,7 +236,7 @@ export function PackPurchaseCard({ pack }: PackPurchaseCardProps) {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="buyer-phone">Phone (optional)</Label>
+                  <Label htmlFor="buyer-phone">{t('card.phoneLabel')}</Label>
                   <Input
                     id="buyer-phone"
                     type="tel"
@@ -234,10 +248,17 @@ export function PackPurchaseCard({ pack }: PackPurchaseCardProps) {
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setIsOpen(false)}>
-                  Cancel
+                  {t('cancel')}
                 </Button>
                 <Button onClick={handlePurchase} disabled={isLoading || !email || !isValidEmail}>
-                  {isLoading ? 'Processing...' : `Pay €${(pack.price / 100).toFixed(2)}`}
+                  {isLoading
+                    ? t('processing')
+                    : t('pay', {
+                        amount: (pack.price / 100).toLocaleString(intlLocale, {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        }),
+                      })}
                 </Button>
               </DialogFooter>
             </DialogContent>

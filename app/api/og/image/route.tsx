@@ -1,3 +1,5 @@
+import { type Locale, locales } from '@/lib/i18n/routing';
+import { getTranslations } from 'next-intl/server';
 import { ImageResponse } from 'next/og';
 import type { NextRequest } from 'next/server';
 import { z, ZodError } from 'zod';
@@ -82,6 +84,12 @@ const eventSchema = z.object({
 async function handler(req: NextRequest) {
   const { searchParams } = req.nextUrl;
   const imageType = searchParams.get('type');
+  // Labels follow the page's language; text values arrive already localized.
+  const requestedLocale = searchParams.get('locale');
+  const locale: Locale = (locales as readonly string[]).includes(requestedLocale ?? '')
+    ? (requestedLocale as Locale)
+    : 'en';
+  const t = await getTranslations({ locale, namespace: 'OgImage' });
 
   try {
     const ogConfig = {
@@ -339,7 +347,7 @@ async function handler(req: NextRequest) {
                     gap: '16px',
                   }}
                 >
-                  Expert Healthcare for Women •
+                  {`${t('tagline')} •`}
                   <ElevaCareLogo
                     color={genericProps.variant === 'primary' ? 'white' : '#333333'}
                     width={120}
@@ -436,7 +444,7 @@ async function handler(req: NextRequest) {
                       fontSize: '18px',
                     }}
                   >
-                    Book Consultation
+                    {t('bookConsultation')}
                   </div>
                 </div>
                 <div
@@ -447,7 +455,7 @@ async function handler(req: NextRequest) {
                     width: '100%',
                   }}
                 >
-                  with {eventProps.expertName}
+                  {t('withExpert', { expert: eventProps.expertName })}
                   {eventProps.duration && ` • ${eventProps.duration}`}
                   {eventProps.price && ` • ${eventProps.price}`}
                 </div>
@@ -466,7 +474,7 @@ async function handler(req: NextRequest) {
                       fontSize: '20px',
                     }}
                   >
-                    Expert Healthcare for Women
+                    {t('tagline')}
                   </div>
                   <div
                     style={{

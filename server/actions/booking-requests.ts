@@ -6,9 +6,11 @@ import { BookingRequestTable, EventTable, ProfileTable } from '@/drizzle/schema'
 import { getAuthorizedExpertId } from '@/lib/auth/roles.server';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
 import { triggerWorkflow } from '@/lib/integrations/email/trigger';
+import { bookingLocaleOrEnglish, toRoutingLocale } from '@/lib/utils/locale';
 import { hasTimedCalendarConflict } from '@/lib/utils/server/calendar-conflicts';
 import { getExpertTimezone } from '@/server/earnings';
 import GoogleCalendarService from '@/server/googleCalendar';
+import { localizeEventName } from '@/server/localized-content';
 import { signPrivateBookingLink } from '@/server/private-booking-links';
 import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
@@ -49,7 +51,14 @@ async function loadOpenRequest(requestId: string, expertId: string) {
   if (request.status !== 'new') return { error: 'alreadyAnswered' as const };
   const event = await db.query.EventTable.findFirst({
     where: and(eq(EventTable.id, request.eventId), eq(EventTable.clerkUserId, expertId)),
-    columns: { id: true, slug: true, name: true, durationInMinutes: true },
+    columns: {
+      id: true,
+      slug: true,
+      name: true,
+      translations: true,
+      clerkUserId: true,
+      durationInMinutes: true,
+    },
   });
   if (!event) return { error: 'notFound' as const };
   return { request, event };
@@ -125,6 +134,7 @@ export async function replyToBookingRequest(
     start,
     expiryDays: 7,
     guestEmail: request.guestEmail,
+    locale: request.locale,
   });
   if (!link) {
     // Give the request back so the expert can try again.
@@ -139,9 +149,12 @@ export async function replyToBookingRequest(
     .set({ offeredLink: link.url })
     .where(eq(BookingRequestTable.id, request.id));
 
-  const [expert, expertTimezone] = await Promise.all([
+  // In the client's language (stored with the request), service name included.
+  const clientLocale = bookingLocaleOrEnglish(request.locale);
+  const [expert, expertTimezone, serviceName] = await Promise.all([
     expertDisplayName(expertId),
     getExpertTimezone(expertId),
+    localizeEventName(event, clientLocale),
   ]);
   const sent = await triggerWorkflow({
     workflowId: 'booking-request-reply',
@@ -153,7 +166,7 @@ export async function replyToBookingRequest(
     payload: {
       clientName: request.guestName,
       expertName: expert.name,
-      serviceName: event.name,
+      serviceName,
       bookingUrl: link.url,
       startTime: start.toISOString(),
       // The client's own timezone when the form sent one.
@@ -161,7 +174,7 @@ export async function replyToBookingRequest(
       durationMinutes: event.durationInMinutes,
       message: parsed.data.message || undefined,
       expiresAt: link.expiresAt.toISOString(),
-      locale: request.locale ?? 'en',
+      locale: clientLocale,
     },
     transactionId: `booking-request-reply-${request.id}`,
   });
@@ -194,7 +207,12 @@ export async function declineBookingRequest(
     .returning({ id: BookingRequestTable.id });
   if (claimed.length === 0) return { ok: false, error: 'alreadyAnswered' };
 
-  const expert = await expertDisplayName(expertId);
+  // In the client's language (stored with the request), service name included.
+  const clientLocale = bookingLocaleOrEnglish(request.locale);
+  const [expert, serviceName] = await Promise.all([
+    expertDisplayName(expertId),
+    localizeEventName(event, clientLocale),
+  ]);
   const sent = await triggerWorkflow({
     workflowId: 'booking-request-declined',
     to: {
@@ -205,10 +223,11 @@ export async function declineBookingRequest(
     payload: {
       clientName: request.guestName,
       expertName: expert.name,
-      serviceName: event.name,
+      serviceName,
       message: parsed.data.message || undefined,
-      profileUrl: `${ENV_HELPERS.getBaseUrl()}/${expert.username ?? ''}`,
-      locale: request.locale ?? 'en',
+      // The profile in the client's language ('en' is the unprefixed default).
+      profileUrl: `${ENV_HELPERS.getBaseUrl()}${clientLocale === 'en' ? '' : `/${toRoutingLocale(clientLocale)}`}/${expert.username ?? ''}`,
+      locale: clientLocale,
     },
     transactionId: `booking-request-declined-${request.id}`,
   });

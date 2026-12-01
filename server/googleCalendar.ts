@@ -157,9 +157,10 @@ class GoogleCalendarService {
    * @param params.startTime Start time of the appointment
    * @param params.guestNotes Optional notes from the guest
    * @param params.durationInMinutes Duration of the appointment in minutes
-   * @param params.eventName Name/title of the event
+   * @param params.eventName Name/title of the event for the invite (English: the invite is in English)
+   * @param params.clientEventName The event name in the client's language, for their email (defaults to eventName)
    * @param params.timezone Optional timezone for display formatting (falls back to UTC if invalid)
-   * @param params.locale Optional locale for email formatting (defaults to 'en')
+   * @param params.locale The client's language, for their confirmation email (defaults to 'en')
    * @returns Created calendar event data with additional meet link information
    */
   async createCalendarEvent({
@@ -171,6 +172,7 @@ class GoogleCalendarService {
     guestNotes,
     durationInMinutes,
     eventName,
+    clientEventName,
     timezone: providedTimezone,
     locale = 'en',
   }: {
@@ -182,6 +184,7 @@ class GoogleCalendarService {
     guestNotes?: string | null;
     durationInMinutes: number;
     eventName: string;
+    clientEventName?: string;
     timezone?: string;
     locale?: string;
   }) {
@@ -197,7 +200,7 @@ class GoogleCalendarService {
       throw new Error('Clerk user has no email');
     }
 
-    // Generate a descriptive summary
+    // The invite (seen by both the expert and the client) is in English.
     const eventSummary = `${guestName} + ${calendarUser.fullName}: ${eventName}`;
 
     // Get timezone information
@@ -276,7 +279,7 @@ class GoogleCalendarService {
             optional: false,
           },
         ],
-        description: calendarDescription({ guestPhone, guestNotes, locale }),
+        description: calendarDescription({ guestPhone, guestNotes }),
         start: {
           dateTime: startTime.toISOString(),
         },
@@ -349,7 +352,7 @@ class GoogleCalendarService {
           appointmentTime,
           timezone,
           appointmentDuration: formattedDuration,
-          serviceName: eventName,
+          serviceName: clientEventName || eventName,
           meetingUrl: meetLink || undefined,
           notes: guestNotes || undefined,
           locale,
@@ -431,9 +434,10 @@ export { GoogleCalendarService as default };
  * @param params.startTime Start time of the appointment
  * @param params.guestNotes Optional notes from the guest
  * @param params.durationInMinutes Duration of the appointment in minutes
- * @param params.eventName Name/title of the event
+ * @param params.eventName Name/title of the event for the invite (English)
+ * @param params.clientEventName The event name in the client's language, for their email
  * @param params.timezone Optional timezone for display formatting (falls back to UTC if invalid)
- * @param params.locale Optional locale for email formatting (defaults to 'en')
+ * @param params.locale The client's language, for their confirmation email (defaults to 'en')
  * @returns Created calendar event data with additional meet link information
  */
 export async function createCalendarEvent(params: {
@@ -445,6 +449,7 @@ export async function createCalendarEvent(params: {
   guestNotes?: string | null;
   durationInMinutes: number;
   eventName: string;
+  clientEventName?: string;
   timezone?: string;
   locale?: string;
 }) {
@@ -481,31 +486,24 @@ export async function getGoogleCalendarClient(userId: string) {
 }
 
 const CALENDAR_LABELS = {
-  en: { bookedVia: 'Booked on Eleva Care', phone: 'Phone', notes: 'Notes from the client' },
-  es: { bookedVia: 'Reservado en Eleva Care', phone: 'Teléfono', notes: 'Notas del cliente' },
-  pt: { bookedVia: 'Marcado na Eleva Care', phone: 'Telemóvel', notes: 'Notas do cliente' },
-  br: { bookedVia: 'Agendado na Eleva Care', phone: 'Telefone', notes: 'Notas do cliente' },
+  bookedVia: 'Booked on Eleva Care',
+  phone: 'Phone',
+  notes: 'Notes from the client',
 } as const;
 
-/** The invite description both the expert and the client see, in the client's language. */
+/**
+ * The invite description both the expert and the client see. In English
+ * (product decision): one invite is shared by people who may not share a
+ * language; each gets their own email in their language.
+ */
 function calendarDescription({
   guestPhone,
   guestNotes,
-  locale,
 }: {
   guestPhone?: string | null;
   guestNotes?: string | null;
-  locale?: string;
 }): string {
-  const value = (locale ?? 'en').toLowerCase();
-  const labels =
-    value === 'br' || value === 'pt-br'
-      ? CALENDAR_LABELS.br
-      : value.startsWith('pt')
-        ? CALENDAR_LABELS.pt
-        : value.startsWith('es')
-          ? CALENDAR_LABELS.es
-          : CALENDAR_LABELS.en;
+  const labels = CALENDAR_LABELS;
   return [
     labels.bookedVia,
     guestPhone ? `${labels.phone}: ${guestPhone}` : '',

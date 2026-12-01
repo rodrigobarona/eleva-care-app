@@ -7,7 +7,7 @@ import {
   ELEVA_TEXT_STYLES,
   ELEVA_TYPOGRAPHY,
 } from '@/emails/utils/brand-constants';
-import type { SupportedLocale } from '@/emails/utils/i18n';
+import { cleanEmailName, normalizeLocale, type SupportedLocale } from '@/emails/utils/i18n';
 import { Heading, Hr, Section, Text } from '@react-email/components';
 
 /**
@@ -22,16 +22,69 @@ import { Heading, Hr, Section, Text } from '@react-email/components';
  */
 export type AppointmentReminderLocale = 'en' | 'pt' | 'es' | 'br';
 
+const SUBJECTS: Record<
+  AppointmentReminderLocale,
+  { patient: (expert: string) => string; expert: (client: string) => string; generic: string }
+> = {
+  en: {
+    patient: (expert) => `Reminder: Your appointment with ${expert}`,
+    expert: (client) => `Reminder: Appointment with ${client}`,
+    generic: 'Reminder: Your upcoming appointment',
+  },
+  pt: {
+    patient: (expert) => `Lembrete: A sua consulta com ${expert}`,
+    expert: (client) => `Lembrete: Consulta com ${client}`,
+    generic: 'Lembrete: A sua próxima consulta',
+  },
+  br: {
+    patient: (expert) => `Lembrete: Sua consulta com ${expert}`,
+    expert: (client) => `Lembrete: Consulta com ${client}`,
+    generic: 'Lembrete: Sua próxima consulta',
+  },
+  es: {
+    patient: (expert) => `Recordatorio: Su cita con ${expert}`,
+    expert: (client) => `Recordatorio: Cita con ${client}`,
+    generic: 'Recordatorio: Su próxima cita',
+  },
+};
+
+/**
+ * Subject of an appointment reminder (en / pt / br / es). `recipient` picks
+ * the client's wording ("your appointment with <expert>") or the expert's
+ * ("appointment with <client>").
+ */
+export function appointmentReminderSubject({
+  recipient,
+  expertName,
+  clientName,
+  locale,
+}: {
+  recipient: 'patient' | 'expert';
+  expertName?: string | null;
+  clientName?: string | null;
+  locale?: string | null;
+}): string {
+  const t = SUBJECTS[normalizeLocale(locale)];
+  const other = cleanEmailName(recipient === 'expert' ? clientName : expertName);
+  if (!other) return t.generic;
+  return recipient === 'expert' ? t.expert(other) : t.patient(other);
+}
+
 interface AppointmentReminderEmailProps {
+  /** The reader's name (the client, or the expert when `recipient` is 'expert'). */
   patientName?: string;
   expertName?: string;
+  /** Who reads it: the client (default) or the expert, who sees the client's name instead. */
+  recipient?: 'patient' | 'expert';
+  /** The client's name, shown to the expert. */
+  clientName?: string;
   appointmentDate?: string;
   appointmentTime?: string;
   timezone?: string;
   duration?: number;
   appointmentType?: string;
   meetingLink?: string;
-  locale?: AppointmentReminderLocale;
+  locale?: AppointmentReminderLocale | string;
 }
 
 /**
@@ -58,16 +111,39 @@ interface AppointmentReminderEmailProps {
  * ```
  */
 export const AppointmentReminderEmail = ({
-  patientName = 'Customer',
-  expertName = 'Your Expert',
+  patientName: rawPatientName = '',
+  expertName: rawExpertName = '',
+  recipient = 'patient',
+  clientName: rawClientName = '',
   appointmentDate = '',
   appointmentTime = '',
   timezone = '',
   duration = 0,
   appointmentType = 'Your appointment',
   meetingLink,
-  locale = 'en',
+  locale: rawLocale = 'en',
 }: AppointmentReminderEmailProps) => {
+  const locale: AppointmentReminderLocale = normalizeLocale(rawLocale);
+  const patientName = cleanEmailName(rawPatientName);
+  const isExpert = recipient === 'expert';
+  // The other person in the session: the expert for the client, the client
+  // for the expert.
+  const expertName = cleanEmailName(isExpert ? rawClientName : rawExpertName);
+  const helloName = (word: string) => (patientName ? `${word} ${patientName}` : word);
+  const SUBJECT_EXPERT_FALLBACK: Record<AppointmentReminderLocale, string> = {
+    en: 'your expert',
+    pt: 'o seu especialista',
+    br: 'seu especialista',
+    es: 'tu especialista',
+  };
+  const SUBJECT_CLIENT_FALLBACK: Record<AppointmentReminderLocale, string> = {
+    en: 'your client',
+    pt: 'o seu cliente',
+    br: 'seu cliente',
+    es: 'tu cliente',
+  };
+  const expertLabel =
+    expertName || (isExpert ? SUBJECT_CLIENT_FALLBACK : SUBJECT_EXPERT_FALLBACK)[locale];
   // Per-locale fallback for the appointment-type label. Callers occasionally
   // forward an empty string when the upstream `eventName` is missing, so we
   // need a non-empty value for the banner / heading / inbox-preview
@@ -87,11 +163,11 @@ export const AppointmentReminderEmail = ({
   // Internationalization support
   const translations = {
     en: {
-      subject: `Reminder: Your appointment with ${expertName} is tomorrow`,
-      previewText: `Reminder: Your appointment with ${expertName} is tomorrow - ${safeAppointmentType}`,
+      subject: `Reminder: Your upcoming appointment with ${expertLabel}`,
+      previewText: `Reminder: Your upcoming appointment with ${expertLabel} - ${safeAppointmentType}`,
       title: 'Appointment Reminder',
-      greeting: `Hello ${patientName}, this is a friendly reminder about your upcoming appointment.`,
-      yourExpert: 'Your Expert',
+      greeting: `${helloName('Hello')}, this is a friendly reminder about your upcoming appointment.`,
+      yourExpert: isExpert ? 'Client' : 'Your Expert',
       date: 'Date',
       time: 'Time',
       duration: 'Duration',
@@ -109,11 +185,11 @@ export const AppointmentReminderEmail = ({
         'If you have any questions or need to make changes to your appointment, please contact our support team.',
     },
     pt: {
-      subject: `Lembrete: A sua consulta com ${expertName} é amanhã`,
-      previewText: `Lembrete: A sua consulta com ${expertName} é amanhã - ${safeAppointmentType}`,
+      subject: `Lembrete: A sua próxima consulta com ${expertLabel}`,
+      previewText: `Lembrete: A sua próxima consulta com ${expertLabel} - ${safeAppointmentType}`,
       title: 'Lembrete de Consulta',
-      greeting: `Olá ${patientName}, este é um lembrete amigável sobre a sua próxima consulta.`,
-      yourExpert: 'O Seu Especialista',
+      greeting: `${helloName('Olá')}, este é um lembrete amigável sobre a sua próxima consulta.`,
+      yourExpert: isExpert ? 'Cliente' : 'O Seu Especialista',
       date: 'Data',
       time: 'Hora',
       duration: 'Duração',
@@ -134,11 +210,11 @@ export const AppointmentReminderEmail = ({
     // ("conexão de internet" stays the same, but "equipa" → "equipe",
     // "atual" stays, "videochamada" stays as it's understood in both).
     br: {
-      subject: `Lembrete: Sua consulta com ${expertName} é amanhã`,
-      previewText: `Lembrete: Sua consulta com ${expertName} é amanhã - ${safeAppointmentType}`,
+      subject: `Lembrete: Sua próxima consulta com ${expertLabel}`,
+      previewText: `Lembrete: Sua próxima consulta com ${expertLabel} - ${safeAppointmentType}`,
       title: 'Lembrete de Consulta',
-      greeting: `Olá ${patientName}, este é um lembrete amigável sobre sua próxima consulta.`,
-      yourExpert: 'Seu Especialista',
+      greeting: `${helloName('Olá')}, este é um lembrete amigável sobre sua próxima consulta.`,
+      yourExpert: isExpert ? 'Cliente' : 'Seu Especialista',
       date: 'Data',
       time: 'Hora',
       duration: 'Duração',
@@ -157,11 +233,11 @@ export const AppointmentReminderEmail = ({
         'Se tiver alguma dúvida ou precisar alterar sua consulta, entre em contato com nossa equipe de suporte.',
     },
     es: {
-      subject: `Recordatorio: Su cita con ${expertName} es mañana`,
-      previewText: `Recordatorio: Su cita con ${expertName} es mañana - ${safeAppointmentType}`,
+      subject: `Recordatorio: Su próxima cita con ${expertLabel}`,
+      previewText: `Recordatorio: Su próxima cita con ${expertLabel} - ${safeAppointmentType}`,
       title: 'Recordatorio de Cita',
-      greeting: `Hola ${patientName}, este es un recordatorio amistoso sobre su próxima cita.`,
-      yourExpert: 'Su Experto',
+      greeting: `${helloName('Hola')}, este es un recordatorio amistoso sobre su próxima cita.`,
+      yourExpert: isExpert ? 'Cliente' : 'Su Experto',
       date: 'Fecha',
       time: 'Hora',
       duration: 'Duración',
@@ -238,7 +314,7 @@ export const AppointmentReminderEmail = ({
                 — the row would just say "Your Expert" verbatim, which is no
                 more informative than no row at all. Consistent with the
                 conditional rendering of date / time / duration rows below. */}
-            {expertName && expertName !== 'Your Expert' && (
+            {expertName && (
               <tr>
                 <td style={createTableCellStyle(true)}>{t.yourExpert}:</td>
                 <td
@@ -286,30 +362,32 @@ export const AppointmentReminderEmail = ({
         )}
       </Section>
 
-      {/* How to Prepare */}
-      <Section style={ELEVA_CARD_STYLES.default}>
-        <Heading
-          style={{
-            ...ELEVA_TEXT_STYLES.heading3,
-            margin: '0 0 20px 0',
-            color: ELEVA_COLORS.primary,
-          }}
-        >
-          {t.howToPrepare}
-        </Heading>
-        <Text style={ELEVA_TEXT_STYLES.listItem}>
-          • <strong style={{ color: ELEVA_COLORS.primary }}>{t.prepareItem1}</strong>
-        </Text>
-        <Text style={ELEVA_TEXT_STYLES.listItem}>
-          • <strong style={{ color: ELEVA_COLORS.primary }}>{t.prepareItem2}</strong>
-        </Text>
-        <Text style={ELEVA_TEXT_STYLES.listItem}>
-          • <strong style={{ color: ELEVA_COLORS.primary }}>{t.prepareItem3}</strong>
-        </Text>
-        <Text style={ELEVA_TEXT_STYLES.listItem}>
-          • <strong style={{ color: ELEVA_COLORS.primary }}>{t.prepareItem4}</strong>
-        </Text>
-      </Section>
+      {/* How to Prepare (the client's checklist) */}
+      {!isExpert && (
+        <Section style={ELEVA_CARD_STYLES.default}>
+          <Heading
+            style={{
+              ...ELEVA_TEXT_STYLES.heading3,
+              margin: '0 0 20px 0',
+              color: ELEVA_COLORS.primary,
+            }}
+          >
+            {t.howToPrepare}
+          </Heading>
+          <Text style={ELEVA_TEXT_STYLES.listItem}>
+            • <strong style={{ color: ELEVA_COLORS.primary }}>{t.prepareItem1}</strong>
+          </Text>
+          <Text style={ELEVA_TEXT_STYLES.listItem}>
+            • <strong style={{ color: ELEVA_COLORS.primary }}>{t.prepareItem2}</strong>
+          </Text>
+          <Text style={ELEVA_TEXT_STYLES.listItem}>
+            • <strong style={{ color: ELEVA_COLORS.primary }}>{t.prepareItem3}</strong>
+          </Text>
+          <Text style={ELEVA_TEXT_STYLES.listItem}>
+            • <strong style={{ color: ELEVA_COLORS.primary }}>{t.prepareItem4}</strong>
+          </Text>
+        </Section>
+      )}
 
       {/* Need Assistance */}
       <Section

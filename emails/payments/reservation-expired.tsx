@@ -6,7 +6,7 @@ import {
   ELEVA_COLORS,
   ELEVA_TEXT_STYLES,
 } from '@/emails/utils/brand-constants';
-import type { SupportedLocale } from '@/emails/utils/i18n';
+import { cleanEmailName, normalizeLocale, type SupportedLocale } from '@/emails/utils/i18n';
 import { Heading, Hr, Section, Text } from '@react-email/components';
 
 interface ReservationExpiredEmailProps {
@@ -17,7 +17,34 @@ interface ReservationExpiredEmailProps {
   appointmentDate?: string;
   appointmentTime?: string;
   timezone?: string;
-  locale?: SupportedLocale;
+  locale?: SupportedLocale | string;
+}
+
+/** Stand-ins when the expert or service name is missing, in the reader's language. */
+const FALLBACK_LABELS: Record<SupportedLocale, { expert: string; service: string }> = {
+  en: { expert: 'your expert', service: 'your appointment' },
+  pt: { expert: 'o seu especialista', service: 'a sua consulta' },
+  br: { expert: 'seu especialista', service: 'sua consulta' },
+  es: { expert: 'tu especialista', service: 'tu cita' },
+};
+
+const SUBJECTS: Record<SupportedLocale, (service: string) => string> = {
+  en: (service) => `Your booking has expired - ${service}`,
+  pt: (service) => `A sua reserva expirou - ${service}`,
+  br: (service) => `Sua reserva expirou - ${service}`,
+  es: (service) => `Tu reserva ha expirado - ${service}`,
+};
+
+/** Subject of the client's "reservation expired" email (en / pt / br / es). */
+export function reservationExpiredSubject({
+  serviceName,
+  locale,
+}: {
+  serviceName?: string | null;
+  locale?: string | null;
+}): string {
+  const lang = normalizeLocale(locale);
+  return SUBJECTS[lang](serviceName?.trim() || FALLBACK_LABELS[lang].service);
 }
 
 // Local divider style for Hr component
@@ -67,25 +94,30 @@ const DIVIDER_STYLE = {
 // Neutral fallbacks — realistic samples live only in PreviewProps below.
 // See plan: fix_fake_email_content_bug.
 export const ReservationExpiredEmail = ({
-  recipientName = 'Customer',
+  recipientName: rawRecipientName = '',
   recipientType = 'patient',
-  expertName = 'Your Expert',
-  serviceName = 'Your appointment',
+  expertName: rawExpertName,
+  serviceName: rawServiceName,
   appointmentDate = '',
   appointmentTime = '',
   timezone = '',
-  locale = 'en',
+  locale: rawLocale = 'en',
 }: ReservationExpiredEmailProps) => {
   const isPatient = recipientType === 'patient';
+  const locale = normalizeLocale(rawLocale);
+  const recipientName = cleanEmailName(rawRecipientName);
+  const expertName = rawExpertName?.trim() || FALLBACK_LABELS[locale].expert;
+  const serviceName = rawServiceName?.trim() || FALLBACK_LABELS[locale].service;
+  const hello = (word: string) => (recipientName ? `${word} ${recipientName},` : `${word},`);
 
   // Internationalization support - using plain text messages (no HTML injection risk)
   const translations = {
     en: {
       // Patient-specific
-      patientSubject: `Your booking reservation has expired - ${serviceName}`,
+      patientSubject: reservationExpiredSubject({ serviceName, locale: 'en' }),
       patientPreview: `Your reservation for ${serviceName} with ${expertName} has expired due to unpaid payment`,
       patientTitle: 'Booking Reservation Expired',
-      patientGreeting: `Hello ${recipientName},`,
+      patientGreeting: hello('Hello'),
       patientMessagePrefix: "We're writing to let you know that your booking reservation with",
       patientMessageSuffix:
         'has expired because the payment was not completed within the required timeframe.',
@@ -95,7 +127,7 @@ export const ReservationExpiredEmail = ({
       expertSubject: `Pending booking cancelled - Payment not received`,
       expertPreview: `A pending booking from ${recipientName} has been cancelled due to unpaid payment`,
       expertTitle: 'Pending Booking Cancelled',
-      expertGreeting: `Hello ${recipientName},`,
+      expertGreeting: hello('Hello'),
       expertMessage:
         'A pending booking has been automatically cancelled because the client did not complete the Multibanco payment within the required 7-day period.',
       expertExplanation:
@@ -120,10 +152,10 @@ export const ReservationExpiredEmail = ({
     },
     pt: {
       // Patient-specific
-      patientSubject: `A sua reserva expirou - ${serviceName}`,
+      patientSubject: reservationExpiredSubject({ serviceName, locale: 'pt' }),
       patientPreview: `A sua reserva para ${serviceName} com ${expertName} expirou por falta de pagamento`,
       patientTitle: 'Reserva de Marcação Expirada',
-      patientGreeting: `Olá ${recipientName},`,
+      patientGreeting: hello('Olá'),
       patientMessagePrefix: 'Escrevemos para informar que a sua reserva com',
       patientMessageSuffix:
         'expirou porque o pagamento não foi concluído dentro do prazo necessário.',
@@ -133,7 +165,7 @@ export const ReservationExpiredEmail = ({
       expertSubject: `Marcação pendente cancelada - Pagamento não recebido`,
       expertPreview: `Uma marcação pendente de ${recipientName} foi cancelada por falta de pagamento`,
       expertTitle: 'Marcação Pendente Cancelada',
-      expertGreeting: `Olá ${recipientName},`,
+      expertGreeting: hello('Olá'),
       expertMessage:
         'Uma marcação pendente foi automaticamente cancelada porque o cliente não completou o pagamento Multibanco dentro do período de 7 dias.',
       expertExplanation:
@@ -156,9 +188,84 @@ export const ReservationExpiredEmail = ({
       needHelp: 'Precisa de ajuda?',
       supportText: 'Se tiver alguma dúvida, não hesite em contactar a nossa equipa de suporte.',
     },
+    br: {
+      // Patient-specific
+      patientSubject: reservationExpiredSubject({ serviceName, locale: 'br' }),
+      patientPreview: `Sua reserva de ${serviceName} com ${expertName} expirou porque o pagamento não foi feito`,
+      patientTitle: 'Reserva expirada',
+      patientGreeting: hello('Olá'),
+      patientMessagePrefix: 'Estamos escrevendo para avisar que sua reserva com',
+      patientMessageSuffix: 'expirou porque o pagamento não foi concluído dentro do prazo.',
+      patientExplanation:
+        'Pagamentos via Multibanco precisam ser concluídos em até 7 dias após o agendamento. Como o pagamento não foi recebido, o horário foi liberado e agora está disponível para outros clientes.',
+      // Expert-specific
+      expertSubject: `Agendamento pendente cancelado - Pagamento não recebido`,
+      expertPreview: `Um agendamento pendente de ${recipientName} foi cancelado porque o pagamento não foi feito`,
+      expertTitle: 'Agendamento pendente cancelado',
+      expertGreeting: hello('Olá'),
+      expertMessage:
+        'Um agendamento pendente foi cancelado automaticamente porque o cliente não concluiu o pagamento via Multibanco no prazo de 7 dias.',
+      expertExplanation:
+        'O horário foi liberado automaticamente e agora está disponível para outros agendamentos.',
+      // Shared
+      appointmentDetails: 'Detalhes da consulta',
+      service: 'Serviço',
+      expert: 'Especialista',
+      client: 'Cliente',
+      date: 'Data',
+      time: 'Horário',
+      timezoneLabel: 'Fuso horário',
+      whatNext: 'E agora?',
+      patientNextSteps:
+        'Se você ainda quiser agendar uma consulta, é só fazer pela nossa plataforma. O mesmo horário ou outros podem estar disponíveis.',
+      expertNextSteps:
+        'Você não precisa fazer nada. O horário está livre para outros clientes agendarem.',
+      bookAgain: 'Agendar nova consulta',
+      viewSchedule: 'Ver agenda',
+      needHelp: 'Precisa de ajuda?',
+      supportText: 'Se tiver alguma dúvida, fale com a nossa equipe de suporte.',
+    },
+    es: {
+      // Patient-specific
+      patientSubject: reservationExpiredSubject({ serviceName, locale: 'es' }),
+      patientPreview: `Tu reserva de ${serviceName} con ${expertName} ha expirado porque no se completó el pago`,
+      patientTitle: 'Reserva expirada',
+      patientGreeting: hello('Hola'),
+      patientMessagePrefix: 'Te escribimos para informarte de que tu reserva con',
+      patientMessageSuffix: 'ha expirado porque el pago no se completó dentro del plazo.',
+      patientExplanation:
+        'Los pagos por Multibanco deben completarse en los 7 días siguientes a la reserva. Como no recibimos el pago, el horario se ha liberado y ya está disponible para otros clientes.',
+      // Expert-specific
+      expertSubject: `Reserva pendiente cancelada - Pago no recibido`,
+      expertPreview: `Una reserva pendiente de ${recipientName} se ha cancelado porque no se completó el pago`,
+      expertTitle: 'Reserva pendiente cancelada',
+      expertGreeting: hello('Hola'),
+      expertMessage:
+        'Una reserva pendiente se ha cancelado automáticamente porque el cliente no completó el pago por Multibanco en el plazo de 7 días.',
+      expertExplanation:
+        'El horario se ha liberado automáticamente y ya está disponible para otras reservas.',
+      // Shared
+      appointmentDetails: 'Detalles de la cita',
+      service: 'Servicio',
+      expert: 'Especialista',
+      client: 'Cliente',
+      date: 'Fecha',
+      time: 'Hora',
+      timezoneLabel: 'Zona horaria',
+      whatNext: '¿Y ahora qué?',
+      patientNextSteps:
+        'Si todavía quieres reservar una cita, puedes hacerlo en nuestra plataforma. Puede que haya el mismo horario u otros disponibles.',
+      expertNextSteps:
+        'No tienes que hacer nada. El horario ya está libre para que otros clientes lo reserven.',
+      bookAgain: 'Reservar nueva cita',
+      viewSchedule: 'Ver agenda',
+      needHelp: '¿Necesitas ayuda?',
+      supportText:
+        'Si tienes alguna pregunta, no dudes en contactar con nuestro equipo de soporte.',
+    },
   };
 
-  const t = translations[locale as keyof typeof translations] || translations.en;
+  const t = translations[locale];
 
   const subject = isPatient ? t.patientSubject : t.expertSubject;
   const previewText = isPatient ? t.patientPreview : t.expertPreview;

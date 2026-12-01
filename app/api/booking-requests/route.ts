@@ -1,13 +1,12 @@
 import { ENV_HELPERS } from '@/config/env';
 import { db } from '@/drizzle/db';
 import { BookingRequestTable, EventTable, ProfileTable, UserTable } from '@/drizzle/schema';
-import {
-  BOOKING_REQUEST_DAYS,
-  BOOKING_REQUEST_TIMES,
-  expertEmailLocale,
-} from '@/lib/booking-requests';
+import { BOOKING_REQUEST_DAYS, BOOKING_REQUEST_TIMES } from '@/lib/booking-requests';
+import { resolveExpertLocale } from '@/lib/i18n/expert-locale';
 import { triggerWorkflow } from '@/lib/integrations/email/trigger';
 import { redisManager } from '@/lib/redis/manager';
+import { bookingLocaleOrEnglish, toBookingLocale } from '@/lib/utils/locale';
+import { localizeNamed } from '@/server/localized-content';
 import { getBookingRequestMode } from '@/server/schedulingSettings';
 import { checkBotId } from 'botid/server';
 import { and, eq } from 'drizzle-orm';
@@ -80,7 +79,7 @@ export async function POST(request: NextRequest) {
   const event = await db.query.EventTable.findFirst({
     // Inactive events too: private links (and their "slot taken" page) work for them.
     where: eq(EventTable.id, input.eventId),
-    columns: { id: true, name: true, clerkUserId: true },
+    columns: { id: true, name: true, translations: true, clerkUserId: true },
   });
   if (!event) return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
   // Only experts who turned "ask for a time" on receive requests.
@@ -96,7 +95,8 @@ export async function POST(request: NextRequest) {
     preferredTimes: input.preferredTimes,
     notes: input.notes || null,
     timezone,
-    locale: input.locale ?? null,
+    // en / pt / br / es (the site sends 'pt-BR'), for the reply emails.
+    locale: toBookingLocale(input.locale),
   };
 
   // One open request per client and service (unique index on open rows): a
@@ -138,19 +138,25 @@ async function notify({
   input,
 }: {
   requestId: string;
-  event: { id: string; name: string; clerkUserId: string };
+  event: { id: string; name: string; translations: unknown; clerkUserId: string };
   input: Omit<z.infer<typeof requestSchema>, 'timezone'> & { timezone: string | null };
 }) {
   const [expert, profile] = await Promise.all([
     db.query.UserTable.findFirst({
       where: eq(UserTable.clerkUserId, event.clerkUserId),
-      columns: { email: true, firstName: true, lastName: true, country: true },
+      columns: { email: true, firstName: true, lastName: true, country: true, locale: true },
     }),
     db.query.ProfileTable.findFirst({
       where: eq(ProfileTable.clerkUserId, event.clerkUserId),
-      columns: { firstName: true, lastName: true },
+      columns: { firstName: true, lastName: true, contentLocale: true, languages: true },
     }),
   ]);
+  // Each email in its reader's language, the service name included.
+  const expertLocale = resolveExpertLocale({ locale: expert?.locale, country: expert?.country });
+  const clientLocale = bookingLocaleOrEnglish(input.locale);
+  const contentOptions = profile
+    ? { sourceLocale: profile.contentLocale, offered: profile.languages }
+    : { sourceLocale: 'en' };
   const expertName =
     [profile?.firstName ?? expert?.firstName, profile?.lastName ?? expert?.lastName]
       .filter(Boolean)
@@ -171,13 +177,13 @@ async function notify({
         clientName: input.name,
         clientEmail: input.email,
         clientPhone: input.phone || undefined,
-        serviceName: event.name,
+        serviceName: localizeNamed(event, expertLocale, contentOptions).name,
         preferredDays: input.preferredDays,
         preferredTimes: input.preferredTimes,
         notes: input.notes || undefined,
         clientTimezone: input.timezone ?? undefined,
         reviewUrl: `${ENV_HELPERS.getBaseUrl()}/dashboard#booking-requests`,
-        locale: expertEmailLocale(expert.country),
+        locale: expertLocale,
       },
       transactionId: `booking-request-expert-${requestId}`,
     }).catch((error) => console.error('Booking request: expert email failed', error));
@@ -189,10 +195,10 @@ async function notify({
     payload: {
       clientName: input.name,
       expertName,
-      serviceName: event.name,
+      serviceName: localizeNamed(event, clientLocale, contentOptions).name,
       preferredDays: input.preferredDays,
       preferredTimes: input.preferredTimes,
-      locale: input.locale ?? 'en',
+      locale: clientLocale,
     },
     transactionId: `booking-request-guest-${requestId}`,
   }).catch((error) => console.error('Booking request: client email failed', error));

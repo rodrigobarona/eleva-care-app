@@ -8,10 +8,16 @@ import {
   CarouselPrevious,
 } from '@/components/ui/carousel';
 import { db } from '@/drizzle/db';
-import { HOME_EXPERTS_CACHE_TAG } from '@/lib/constants/cache-tags';
 import { getCachedUsersByIds } from '@/lib/cache/clerk-cache';
+import { HOME_EXPERTS_CACHE_TAG } from '@/lib/constants/cache-tags';
+import { CATEGORY_TRANSLATABLE_FIELDS, localizeContent } from '@/lib/i18n/content';
+import {
+  CATEGORY_CONTENT_OPTIONS,
+  contentLang,
+  expertContentOptions,
+} from '@/lib/i18n/public-content';
 import { eq } from 'drizzle-orm';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { unstable_cache } from 'next/cache';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -23,6 +29,9 @@ import Link from 'next/link';
  * Without it, the Upstash Redis client's `no-store` fetches (via getCachedUsersByIds)
  * forced `/[locale]` (the home page) to be server-rendered on every request,
  * burning Fluid Active CPU on the most visited page.
+ *
+ * The cached rows are the same for every locale (they carry the stored
+ * translations); ExpertsSection picks the visitor's language after reading them.
  */
 const getHomeExperts = unstable_cache(
   async () => {
@@ -65,11 +74,20 @@ const getHomeExperts = unstable_cache(
           image: profile.profilePicture || user.imageUrl,
           headline: profile.headline || '',
           shortBio: profile.shortBio || '',
+          contentLocale: profile.contentLocale,
+          languages: profile.languages,
+          translations: profile.translations,
           order: profile.order || 0,
           rating: '5.0',
           isTopExpert: profile.isTopExpert,
           isVerified: profile.isVerified,
-          category: profile.primaryCategory?.name || '',
+          category: profile.primaryCategory
+            ? {
+                name: profile.primaryCategory.name,
+                description: profile.primaryCategory.description,
+                translations: profile.primaryCategory.translations,
+              }
+            : null,
         };
       })
       .filter((expert): expert is NonNullable<typeof expert> => expert !== null)
@@ -82,13 +100,45 @@ const getHomeExperts = unstable_cache(
         return a.name.localeCompare(b.name);
       });
   },
-  ['home-experts-v1'],
+  // v2: rows carry translations and are localized after the cache.
+  ['home-experts-v2'],
   { revalidate: 3600, tags: [HOME_EXPERTS_CACHE_TAG] },
 );
 
+type HomeExpert = Awaited<ReturnType<typeof getHomeExperts>>[number];
+
+/** The profile fields an expert card shows. */
+const CARD_FIELDS = ['headline', 'shortBio'] as const;
+
+/** An expert card's text in the visitor's language, with `lang` where it differs. */
+function localizeExpert(expert: HomeExpert, locale: string) {
+  const options = expertContentOptions(expert);
+  const profile = localizeContent(expert, CARD_FIELDS, locale, options);
+  const category = expert.category
+    ? localizeContent(
+        expert.category,
+        CATEGORY_TRANSLATABLE_FIELDS,
+        locale,
+        CATEGORY_CONTENT_OPTIONS,
+      )
+    : null;
+  return {
+    ...profile,
+    category: category?.name || '',
+    categoryLang: category
+      ? contentLang(category.translations, 'name', locale, CATEGORY_CONTENT_OPTIONS)
+      : undefined,
+    shortBioLang: contentLang(expert.translations, 'shortBio', locale, options),
+  };
+}
+
 const ExpertsSection = async () => {
-  const t = await getTranslations('experts');
-  const expertsWithPricing = await getHomeExperts();
+  const [t, locale, homeExperts] = await Promise.all([
+    getTranslations('experts'),
+    getLocale(),
+    getHomeExperts(),
+  ]);
+  const expertsWithPricing = homeExperts.map((expert) => localizeExpert(expert, locale));
 
   // Early return if no profiles
   if (expertsWithPricing.length === 0) {
@@ -188,13 +238,19 @@ const ExpertsSection = async () => {
 
                       {/* Category */}
                       {expert.category && (
-                        <div className="flex items-center gap-2 pb-3 text-sm font-light text-eleva-neutral-900/80">
+                        <div
+                          className="flex items-center gap-2 pb-3 text-sm font-light text-eleva-neutral-900/80"
+                          lang={expert.categoryLang}
+                        >
                           {expert.category}
                         </div>
                       )}
 
                       {/* Short Bio */}
-                      <p className="text-balance text-base font-light text-eleva-neutral-900/80">
+                      <p
+                        className="text-balance text-base font-light text-eleva-neutral-900/80"
+                        lang={expert.shortBioLang}
+                      >
                         {expert.shortBio}
                       </p>
                     </CardContent>

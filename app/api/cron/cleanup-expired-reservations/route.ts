@@ -39,13 +39,28 @@ import {
   SlotReservationTable,
   UserTable,
 } from '@/drizzle/schema';
+import type { ContentLocale } from '@/lib/i18n/content';
 import { triggerWorkflow } from '@/lib/integrations/email';
+import { emailDateParts } from '@/lib/integrations/email/dates';
 import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
 import { reportCronRun } from '@/lib/monitoring/cron-job';
-import { format, toZonedTime } from 'date-fns-tz';
+import { toBookingLocale } from '@/lib/utils/locale';
+import { getExpertContentOptions, localizeNamed } from '@/server/localized-content';
 import { and, eq, lt, or, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+
+/**
+ * Language of a hold created before `slot_reservations.locale` existed:
+ * guessed from the email domain (.pt → pt, .br → br, .es → es, else en).
+ */
+function guessLocaleFromEmail(email: string | null | undefined): ContentLocale {
+  const value = email?.toLowerCase() || '';
+  if (value.endsWith('.br')) return 'br';
+  if (value.endsWith('.pt')) return 'pt';
+  if (value.endsWith('.es')) return 'es';
+  return 'en';
+}
 
 // Route segment config
 export const preferredRegion = 'auto';
@@ -80,6 +95,7 @@ export async function GET(request: NextRequest) {
       .select({
         reservation: SlotReservationTable,
         eventName: EventTable.name,
+        eventTranslations: EventTable.translations,
         eventDuration: EventTable.durationInMinutes,
         expertClerkId: EventTable.clerkUserId,
         expertFirstName: UserTable.firstName,
@@ -141,12 +157,19 @@ export async function GET(request: NextRequest) {
       const { reservation, eventName, expertFirstName, expertLastName, expertTimezone } = expired;
       const expertName = [expertFirstName, expertLastName].filter(Boolean).join(' ') || 'Expert';
 
+      // The client's language, stored on the hold; holds made before it was
+      // stored fall back to a guess from the email domain.
+      const locale =
+        toBookingLocale(reservation.locale) ?? guessLocaleFromEmail(reservation.guestEmail);
+
       // Use expert's actual timezone from their schedule settings
       // Fall back to UTC if not set (UTC is safe since Vercel runs in UTC)
       const timezone = expertTimezone || 'UTC';
-      const zonedStartTime = toZonedTime(reservation.startTime, timezone);
-      const appointmentDate = format(zonedStartTime, 'EEEE, MMMM d, yyyy', { timeZone: timezone });
-      const appointmentTime = format(zonedStartTime, 'h:mm a', { timeZone: timezone });
+      const { date: appointmentDate, time: appointmentTime } = emailDateParts(
+        reservation.startTime,
+        timezone,
+        locale,
+      );
 
       // Extract name from email (before @) or use 'Client'
       const guestName =
@@ -155,20 +178,16 @@ export async function GET(request: NextRequest) {
           .replace(/[._-]/g, ' ')
           .replace(/\b\w/g, (c) => c.toUpperCase()) || 'Client';
 
-      // Determine locale from guest email domain using priority:
-      // 1. Check for Portuguese domains (.pt, .com.br)
-      // 2. Check for Spanish domains (.es)
-      // 3. Default to English
-      const guestEmailLower = reservation.guestEmail?.toLowerCase() || '';
-      let locale: 'pt' | 'en' | 'es' = 'en';
-      if (
-        guestEmailLower.endsWith('.pt') ||
-        guestEmailLower.endsWith('.com.br') ||
-        guestEmailLower.endsWith('.br')
-      ) {
-        locale = 'pt';
-      } else if (guestEmailLower.endsWith('.es')) {
-        locale = 'es';
+      // The service name in the client's language.
+      let serviceName = eventName;
+      try {
+        serviceName = localizeNamed(
+          { name: eventName, translations: expired.eventTranslations },
+          locale,
+          await getExpertContentOptions(reservation.clerkUserId),
+        ).name;
+      } catch (error) {
+        console.error('[CRON] Could not localize the service name; using the original', error);
       }
 
       // Send notification to patient via Novu (using email as subscriber ID)
@@ -184,7 +203,7 @@ export async function GET(request: NextRequest) {
           payload: {
             expertName,
             clientName: guestName,
-            serviceName: eventName,
+            serviceName,
             appointmentDate,
             appointmentTime,
             timezone,

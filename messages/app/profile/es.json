@@ -17,6 +17,10 @@
     "social": {
       "title": "Redes sociales",
       "description": "Opcional. Se muestran en tu perfil público."
+    },
+    "languages": {
+      "title": "Idiomas",
+      "description": "Los idiomas en los que trabajas y el idioma en el que escribes tu perfil."
     }
   },
   "photo": {
@@ -59,7 +63,12 @@
     "noCategory": "Ninguna",
     "mainCategoryTag": "(principal)",
     "socialPlaceholder": "usuario",
-    "socialHelp": "Tu nombre de usuario, sin @."
+    "socialHelp": "Tu nombre de usuario, sin @.",
+    "languages": "Idiomas que ofreces",
+    "languagesHelp": "Haces sesiones en estos idiomas y tu perfil se muestra en ellos.",
+    "contentLocale": "Idioma en el que escribo",
+    "contentLocaleHelp": "El idioma de tu titular, tus presentaciones y tus servicios. Añade traducciones para los demás idiomas que ofreces.",
+    "translationsEmpty": "Solo ofreces el idioma en el que escribes. Elige más idiomas arriba para añadir traducciones."
   },
   "badges": {
     "verified": "Verificado",
@@ -81,7 +90,8 @@
     "primaryCategoryRequired": "Elige una categoría principal.",
     "invalidCategory": "Elige una categoría de la lista.",
     "invalidPhoto": "El enlace de la foto no es válido. Vuelve a subir la foto.",
-    "invalidSocial": "Escribe un nombre de usuario o un enlace completo."
+    "invalidSocial": "Escribe un nombre de usuario o un enlace completo.",
+    "languagesRequired": "Elige al menos un idioma."
   },
   "toast": {
     "saved": "Perfil guardado",

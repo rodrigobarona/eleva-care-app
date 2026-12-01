@@ -5,7 +5,8 @@ import { triggerWorkflow } from '@/lib/integrations/email';
 import { emailDateParts } from '@/lib/integrations/email/dates';
 import { isAuthorizedCronRequest } from '@/lib/integrations/qstash/cron-auth';
 import { reportCronRun } from '@/lib/monitoring/cron-job';
-import { extractLocaleFromPaymentIntent } from '@/lib/utils/locale';
+import { extractLocaleFromPaymentIntent, toBookingLocale } from '@/lib/utils/locale';
+import { localizeEventName } from '@/server/localized-content';
 import { and, eq, gt, isNotNull, isNull, lt } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
@@ -103,6 +104,8 @@ export async function GET(request: NextRequest) {
           event: {
             id: EventTable.id,
             name: EventTable.name,
+            translations: EventTable.translations,
+            clerkUserId: EventTable.clerkUserId,
             durationInMinutes: EventTable.durationInMinutes,
           },
           expert: {
@@ -175,7 +178,9 @@ export async function GET(request: NextRequest) {
           let customerName = 'Valued Customer';
           let customerFirstName = 'Valued';
           let customerLastName = 'Customer';
-          let locale = 'en';
+          // The client's language: stored on the hold (older holds: the
+          // checkout metadata, below).
+          let locale: string = toBookingLocale(reservation.locale) ?? 'en';
           let customerTimeZone = 'Europe/Lisbon';
           let multibancoDetails = {
             entity: '',
@@ -193,8 +198,7 @@ export async function GET(request: NextRequest) {
                 reservation.stripePaymentIntentId,
               );
 
-              // Extract locale from payment intent metadata for internationalization
-              locale = extractLocaleFromPaymentIntent(paymentIntent);
+              if (!reservation.locale) locale = extractLocaleFromPaymentIntent(paymentIntent);
 
               // Already paid, canceled or expired: no "please pay" reminder.
               if (paymentIntent.status !== 'requires_action') {
@@ -255,6 +259,7 @@ export async function GET(request: NextRequest) {
             customerTimeZone,
             locale,
           ).dateTime;
+          const serviceName = await localizeEventName(event, locale);
 
           // Trigger Novu workflow for Multibanco payment reminder
           // This sends both email and in-app notification via the unified Novu system
@@ -269,7 +274,7 @@ export async function GET(request: NextRequest) {
             payload: {
               customerName,
               expertName,
-              serviceName: event.name,
+              serviceName,
               appointmentDate,
               appointmentTime,
               timezone: startParts.timeZone,

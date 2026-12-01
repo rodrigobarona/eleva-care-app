@@ -27,9 +27,14 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import {
+  type ContentLocale,
+  type ContentTranslations,
+  type PackTranslatableField,
+} from '@/lib/i18n/content';
 import { getIntlLocale } from '@/lib/i18n/utils';
 import { formatCurrency } from '@/lib/utils/formatters';
-import { isPackValidationKey, packFormSchema } from '@/schema/packs';
+import { isPackValidationKey, PACK_FIELD_MAX_LENGTHS, packFormSchema } from '@/schema/packs';
 import { createPack, updatePack } from '@/server/actions/packs';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Trash2 } from 'lucide-react';
@@ -39,6 +44,8 @@ import { type Ref, useState } from 'react';
 import { type ControllerRenderProps, useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import type { z } from 'zod';
+
+import { type TranslationField, TranslationTabs } from './TranslationTabs';
 
 type PackFormValues = z.infer<typeof packFormSchema>;
 
@@ -61,10 +68,13 @@ interface PackFormProps {
     expirationDays: number;
     stripeProductId?: string;
     stripePriceId?: string;
+    translations?: ContentTranslations<PackTranslatableField>;
   };
+  /** The expert's offered languages other than the one they write in. */
+  translationLocales?: ContentLocale[];
 }
 
-export function PackForm({ events, pack }: PackFormProps) {
+export function PackForm({ events, pack, translationLocales = [] }: PackFormProps) {
   const t = useTranslations('app.packs');
   const tCommon = useTranslations('app.common');
   const locale = useLocale();
@@ -77,23 +87,40 @@ export function PackForm({ events, pack }: PackFormProps) {
 
   const form = useForm<PackFormValues>({
     resolver: zodResolver(packFormSchema),
-    defaultValues: pack ?? {
-      eventId: events[0]?.id || '',
-      name: '',
-      description: '',
-      sessionsCount: 5,
-      price: 100,
-      currency: 'eur',
-      isActive: true,
-      expirationDays: 180,
-    },
+    defaultValues: pack
+      ? { ...pack, translations: pack.translations ?? {} }
+      : {
+          translations: {},
+          eventId: events[0]?.id || '',
+          name: '',
+          description: '',
+          sessionsCount: 5,
+          price: 100,
+          currency: 'eur',
+          isActive: true,
+          expirationDays: 180,
+        },
   });
   const { isDirty, isSubmitting } = form.formState;
 
-  const [selectedEventId, sessionsCount, packPrice] = useWatch({
+  const [selectedEventId, sessionsCount, packPrice, packName, packDescription] = useWatch({
     control: form.control,
-    name: ['eventId', 'sessionsCount', 'price'],
+    name: ['eventId', 'sessionsCount', 'price', 'name', 'description'],
   });
+  const translationFields: TranslationField<PackTranslatableField>[] = [
+    {
+      name: 'name',
+      label: t('form.name'),
+      kind: 'input',
+      maxLength: PACK_FIELD_MAX_LENGTHS.name,
+    },
+    {
+      name: 'description',
+      label: t('form.descriptionLabel'),
+      kind: 'textarea',
+      maxLength: PACK_FIELD_MAX_LENGTHS.description,
+    },
+  ];
   const selectedEvent = events.find((e) => e.id === selectedEventId);
   const individualTotal = selectedEvent ? selectedEvent.price * sessionsCount : 0;
   const savings = individualTotal > 0 && packPrice > 0 ? individualTotal - packPrice : 0;
@@ -178,6 +205,24 @@ export function PackForm({ events, pack }: PackFormProps) {
                       />
                     </FormControl>
                     <PackFormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="translations"
+                render={({ field }) => (
+                  <FormItem>
+                    <TranslationTabs
+                      locales={translationLocales}
+                      fields={translationFields}
+                      value={field.value}
+                      onChange={field.onChange}
+                      original={{ name: packName, description: packDescription }}
+                      errors={form.formState.errors.translations}
+                      disabled={isSubmitting}
+                    />
                   </FormItem>
                 )}
               />

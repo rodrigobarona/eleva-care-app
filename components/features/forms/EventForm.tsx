@@ -38,6 +38,11 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
+import {
+  type ContentLocale,
+  type ContentTranslations,
+  type EventTranslatableField,
+} from '@/lib/i18n/content';
 import { getIntlLocale } from '@/lib/i18n/utils';
 import { slugify } from '@/lib/validations/slug';
 import { eventFormSchema } from '@/schema/events';
@@ -52,6 +57,8 @@ import { type FieldErrors, type Resolver, useForm, useWatch } from 'react-hook-f
 import { toast } from 'sonner';
 import type { z } from 'zod';
 
+import { type TranslationField, TranslationTabs } from './TranslationTabs';
+
 // Dynamic import of RichTextEditor with SSR disabled
 const RichTextEditor = dynamic(() => import('@/components/shared/rich-text/RichTextEditor'), {
   ssr: false,
@@ -61,6 +68,15 @@ const RichTextEditor = dynamic(() => import('@/components/shared/rich-text/RichT
 type EventFormValues = z.infer<typeof eventFormSchema>;
 
 const DURATION_OPTIONS = [10, 30, 45, 60];
+
+const DESCRIPTION_FEATURES = {
+  images: false,
+  tables: false,
+  colors: false,
+  alignment: true,
+  typography: true,
+  links: true,
+};
 
 type Translate = ReturnType<typeof useTranslations<'app.events'>>;
 
@@ -88,6 +104,7 @@ function validationMessage(t: Translate, field: string, type: string | undefined
 export function EventForm({
   event,
   meetingsCount = 0,
+  translationLocales = [],
 }: {
   event?: {
     id: string;
@@ -99,7 +116,10 @@ export function EventForm({
     price: number;
     stripeProductId?: string;
     stripePriceId?: string;
+    translations?: ContentTranslations<EventTranslatableField> | null;
   };
+  /** The expert's offered languages other than the one they write in. */
+  translationLocales?: ContentLocale[];
   /** Bookings of this event: with any, "Delete" turns the event off instead. */
   meetingsCount?: number;
 }) {
@@ -116,6 +136,8 @@ export function EventForm({
       const result = await base(values, context, options);
       const errors = result.errors as FieldErrors<EventFormValues>;
       for (const key of Object.keys(errors) as (keyof EventFormValues)[]) {
+        // TranslationTabs shows its own messages for these.
+        if (key === 'translations') continue;
         const error = errors[key];
         if (error) errors[key] = { ...error, message: validationMessage(t, key, error.type) };
       }
@@ -125,19 +147,31 @@ export function EventForm({
 
   const form = useForm<EventFormValues>({
     resolver,
-    defaultValues: event ?? {
-      isActive: true,
-      durationInMinutes: 30,
-      price: 0,
-      currency: 'eur',
-      name: '',
-      slug: '',
-    },
+    defaultValues: event
+      ? { ...event, translations: event.translations ?? {} }
+      : {
+          translations: {},
+          isActive: true,
+          durationInMinutes: 30,
+          price: 0,
+          currency: 'eur',
+          name: '',
+          slug: '',
+        },
   });
 
   const [description, setDescription] = React.useState(event?.description || '');
   const { isDirty, isSubmitting } = form.formState;
-  const price = useWatch({ control: form.control, name: 'price' });
+  const [price, name] = useWatch({ control: form.control, name: ['price', 'name'] });
+  const translationFields: TranslationField<EventTranslatableField>[] = [
+    { name: 'name', label: t('form.name.label'), kind: 'input' },
+    {
+      name: 'description',
+      label: t('form.descriptionField.label'),
+      kind: 'richText',
+      richText: { variant: 'simple', features: DESCRIPTION_FEATURES },
+    },
+  ];
   const syncingStripe = isSubmitting && price > 0;
   const hasBookings = meetingsCount > 0;
 
@@ -283,18 +317,29 @@ export function EventForm({
                           field.onChange(value);
                         }}
                         placeholder={t('form.descriptionField.placeholder')}
-                        features={{
-                          images: false,
-                          tables: false,
-                          colors: false,
-                          alignment: true,
-                          typography: true,
-                          links: true,
-                        }}
+                        features={DESCRIPTION_FEATURES}
                       />
                     </FormControl>
                     <FormDescription>{t('form.descriptionField.description')}</FormDescription>
                     <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="translations"
+                render={({ field }) => (
+                  <FormItem>
+                    <TranslationTabs
+                      locales={translationLocales}
+                      fields={translationFields}
+                      value={field.value}
+                      onChange={field.onChange}
+                      original={{ name }}
+                      errors={form.formState.errors.translations}
+                      disabled={isSubmitting}
+                    />
                   </FormItem>
                 )}
               />

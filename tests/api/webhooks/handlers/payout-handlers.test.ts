@@ -17,13 +17,20 @@ jest.mock('@/drizzle/db', () => {
   };
   return {
     db: {
-      query: { UserTable: { findFirst: jest.fn() } },
+      query: {
+        UserTable: { findFirst: jest.fn() },
+        ScheduleTable: { findFirst: jest.fn().mockResolvedValue({ timezone: 'Europe/Lisbon' }) },
+      },
       update: jest.fn(() => ({ set: (values: unknown) => mockSet(values) })),
       select: () => chain,
     },
   };
 });
 jest.mock('@/lib/integrations/email', () => ({ triggerWorkflow: jest.fn() }));
+jest.mock('@/server/localized-content', () => ({
+  getExpertContentOptions: jest.fn().mockResolvedValue({ sourceLocale: 'en' }),
+  localizeNamed: jest.fn((row: { name: string }) => ({ name: row.name, description: null })),
+}));
 const mockRetrievePayout = jest.fn();
 jest.mock('@/lib/integrations/stripe', () => ({
   stripe: { payouts: { retrieve: (...args: unknown[]) => mockRetrievePayout(...args) } },
@@ -110,6 +117,47 @@ describe('payout handlers', () => {
 
     expect(mockSet).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'COMPLETED', payoutId: null }),
+    );
+  });
+
+  it("paid: writes the email in the expert's language (their choice, else their country)", async () => {
+    findUser.mockResolvedValue({
+      clerkUserId: 'user_expert',
+      email: 'pat@example.com',
+      locale: null,
+      country: 'BR',
+    });
+    mockSelectRows.mockReturnValue([
+      { guestName: 'Ana', eventName: 'Physio', startTime: new Date('2026-12-01T09:00:00Z') },
+      { guestName: 'Rita', eventName: 'Physio', startTime: new Date('2026-12-02T09:00:00Z') },
+    ]);
+
+    await handlePayoutPaid(payout, 'acct_expert');
+
+    expect(triggerWorkflow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          locale: 'br',
+          serviceName: '2 sessões',
+          expectedArrivalDate: expect.stringContaining('dezembro'),
+        }),
+      }),
+    );
+  });
+
+  it('failed: tells the expert in their chosen language', async () => {
+    findUser.mockResolvedValue({ clerkUserId: 'user_expert', locale: 'es', country: 'PT' });
+
+    await handlePayoutFailed(payout, 'acct_expert');
+
+    expect(triggerWorkflow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workflowId: 'marketplace-universal',
+        payload: expect.objectContaining({
+          locale: 'es',
+          message: expect.stringContaining('Tu pago de 136,00'),
+        }),
+      }),
     );
   });
 });

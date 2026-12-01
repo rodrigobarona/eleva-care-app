@@ -25,5 +25,60 @@
     "title": "Página no encontrada",
     "description": "Puede que se haya movido o eliminado.",
     "backToDashboard": "Volver al panel"
+  },
+  "appLanguage": {
+    "title": "Idioma",
+    "description": "El idioma de tu espacio en Eleva y de los correos que te enviamos.",
+    "label": "Idioma del espacio de trabajo",
+    "hint": "Se aplica al instante. Los idiomas de tu perfil público se eligen en tu perfil.",
+    "changing": "Cambiando el idioma…",
+    "error": "No se pudo cambiar el idioma. Inténtalo de nuevo."
+  },
+  "translations": {
+    "title": "Traducciones",
+    "description": "Los clientes ven este texto en su idioma. Si un campo está vacío, ven el original.",
+    "tabsLabel": "Idiomas de la traducción",
+    "status": {
+      "auto": "Traducido automáticamente — revísalo",
+      "edited": "Editado por ti",
+      "empty": "Sin traducir (se muestra el original)"
+    },
+    "markChecked": "Marcar como revisado",
+    "privateHint": "Solo tú ves este estado. Los clientes solo ven el texto.",
+    "emptyPlaceholder": "Vacío: los clientes ven el original",
+    "tooLong": "Usa {max} caracteres o menos.",
+    "invalid": "Revisa este campo.",
+    "noOtherLanguages": "Solo ofreces el idioma en el que escribes. Elige más idiomas en tu perfil para añadir traducciones."
+  },
+  "richText": {
+    "toolbar": "Formato",
+    "bold": "Negrita",
+    "italic": "Cursiva",
+    "underline": "Subrayado",
+    "highlight": "Resaltar texto",
+    "textColor": "Color del texto",
+    "colorPrompt": "Escribe un color (por ejemplo, #ff0000 o red)",
+    "alignLeft": "Alinear a la izquierda",
+    "alignCenter": "Centrar",
+    "alignRight": "Alinear a la derecha",
+    "justify": "Justificar",
+    "bulletList": "Lista con viñetas",
+    "taskList": "Lista de tareas",
+    "insertTable": "Insertar tabla (3x3)",
+    "uploadImage": "Subir imagen",
+    "uploadingImage": "Subiendo imagen…",
+    "typography": "Atajos de escritura",
+    "typographyHelp": "Atajos de escritura:\n- Comillas tipográficas: \" \"\n- Fracciones: 1/2, 1/4, 3/4\n- Símbolos matemáticos: ±, ≠, ×\n- Superíndices: ², ³\n- Flechas: ←, →\n- Símbolos: ©, ®, ™\n\nEl texto se guarda en Markdown.",
+    "insertLink": "Insertar enlace",
+    "linkPrompt": "Escribe el enlace (URL)",
+    "placeholderHeading": "Título…",
+    "placeholderMinimal": "Empieza a escribir…",
+    "placeholderSimple": "Escribe aquí…",
+    "placeholderFull": "Empieza a escribir…",
+    "imageTooLarge": "La imagen debe ocupar menos de 4,5 MB.",
+    "imageTooLargeHint": "Elige una imagen más pequeña.",
+    "imageInvalid": "Elige un archivo de imagen.",
+    "imageUploaded": "Imagen subida",
+    "imageUploadError": "No se pudo subir la imagen. Inténtalo de nuevo."
   }
 }
