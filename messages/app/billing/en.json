@@ -136,7 +136,9 @@
       "unavailable": "The verification service is unavailable. Try again later.",
       "network": "Network error. Check your connection and try again.",
       "generic": "Couldn't start the verification process. Try again."
-    }
+    },
+    "verifiedPayoutsReady": "Your payout account is set up too, so you can get paid.",
+    "openBilling": "Open billing"
   },
   "callback": {
     "description": "We're checking your verification with Stripe.",

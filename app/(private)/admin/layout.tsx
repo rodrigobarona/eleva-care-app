@@ -1,9 +1,9 @@
-import { PageContainer, PageHeader } from '@/components/shared/page';
+import { PageContainer } from '@/components/shared/page';
 import { getPrivateLocale } from '@/lib/i18n/private-locale';
 import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 
-import { AdminTabs } from './admin-tabs';
+import { AdminHeader } from './admin-header';
 import { requireAdmin } from './require-admin';
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
@@ -12,14 +12,13 @@ export default async function AdminLayout({ children }: { children: ReactNode })
 
   return (
     <PageContainer>
-      <PageHeader title={t('title')} description={t('description')} />
-      <AdminTabs
-        label={t('tabs.label')}
-        tabs={[
-          { label: t('tabs.users'), href: '/admin/users' },
-          { label: t('tabs.categories'), href: '/admin/categories' },
-          { label: t('tabs.payments'), href: '/admin/payments' },
-        ]}
+      <AdminHeader
+        fallback={{ title: t('title'), description: t('description') }}
+        sections={(['users', 'categories', 'payments'] as const).map((section) => ({
+          href: `/admin/${section}`,
+          title: t(`sections.${section}.title`),
+          description: t(`sections.${section}.description`),
+        }))}
       />
       {children}
     </PageContainer>

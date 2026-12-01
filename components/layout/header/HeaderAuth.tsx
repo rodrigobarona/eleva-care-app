@@ -1,14 +1,12 @@
 'use client';
 
 import { Link } from '@/lib/i18n/navigation';
-import { UserButton, useUser } from '@clerk/nextjs';
+import { useUser } from '@clerk/nextjs';
 import { LayoutDashboard, LogIn } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import NextLink from 'next/link';
 
-// The private app is not locale-prefixed, so these use plain links.
-export const DASHBOARD_URL = '/dashboard';
-export const ACCOUNT_URL = '/account';
+import { DASHBOARD_URL, HeaderUserMenu } from './HeaderAccountMenu';
 
 interface HeaderAuthProps {
   /** True while the header sits transparent over the dark home hero. */
@@ -20,8 +18,8 @@ interface HeaderAuthProps {
  * HeaderMobileMenu).
  *
  * - Signed out: "Sign in" pill.
- * - Signed in: "Dashboard" pill and the Clerk avatar menu, which also has
- *   a Dashboard link and sign-out.
+ * - Signed in: "Dashboard" pill and the avatar menu (Dashboard, Account
+ *   settings, Sign out), the same menu phones get.
  * - While Clerk loads: a placeholder sized like the signed-out pill so the nav
  *   does not shift.
  */
@@ -62,21 +60,7 @@ export function HeaderAuth({ onDark }: HeaderAuthProps) {
         <LayoutDashboard className="size-4" aria-hidden="true" />
         {t('dashboard')}
       </NextLink>
-      <UserButton
-        appearance={{
-          elements: {
-            avatarBox: `size-8 ring-2 ${onDark ? 'ring-white/60' : 'ring-eleva-neutral-900/10'}`,
-          },
-        }}
-      >
-        <UserButton.MenuItems>
-          <UserButton.Link
-            label={t('dashboard')}
-            labelIcon={<LayoutDashboard className="size-4" />}
-            href={DASHBOARD_URL}
-          />
-        </UserButton.MenuItems>
-      </UserButton>
+      <HeaderUserMenu onDark={onDark} />
     </div>
   );
 }

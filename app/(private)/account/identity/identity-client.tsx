@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Link as LocalizedLink } from '@/lib/i18n/navigation';
+import { useUser } from '@clerk/nextjs';
 import { loadStripe, type Stripe, type StripeConstructorOptions } from '@stripe/stripe-js';
 import { ShieldCheck } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -128,6 +129,7 @@ export function IdentityVerification() {
   const t = useTranslations('app.billing.identity');
   const locale = useLocale();
   const router = useRouter();
+  const { user: clerkUser } = useUser();
   const [verificationStatus, setVerificationStatus] = useState<VerificationStatus>('not_started');
   const [checking, setChecking] = useState(true);
   const [starting, setStarting] = useState(false);
@@ -397,6 +399,10 @@ export function IdentityVerification() {
   const status = VERIFICATION_STATUSES.includes(verificationStatus)
     ? verificationStatus
     : 'not_started';
+  // Once the payout account is set up too, there is nothing left to continue to.
+  const payoutsReady =
+    (clerkUser?.unsafeMetadata?.expertSetup as Record<string, unknown> | undefined)?.payment ===
+    true;
 
   return (
     <div className="space-y-6">
@@ -423,17 +429,20 @@ export function IdentityVerification() {
           </div>
         ) : (
           <>
-            <div className="text-sm text-eleva-neutral-900/80">
-              <p>{t('needs')}</p>
-              <ul className="ml-5 mt-2 list-disc space-y-1">
-                <li>{t('needsId')}</li>
-                <li>{t('needsSelfie')}</li>
-              </ul>
-            </div>
+            {/* What's needed only matters before verifying. */}
+            {status !== 'verified' && (
+              <div className="text-sm text-eleva-neutral-900/80">
+                <p>{t('needs')}</p>
+                <ul className="ml-5 mt-2 list-disc space-y-1">
+                  <li>{t('needsId')}</li>
+                  <li>{t('needsSelfie')}</li>
+                </ul>
+              </div>
+            )}
 
             {status === 'verified' ? (
               <Callout tone="success" title={t('verifiedTitle')}>
-                {t('verifiedDescription')}
+                {payoutsReady ? t('verifiedPayoutsReady') : t('verifiedDescription')}
               </Callout>
             ) : status === 'requires_input' ? (
               <Callout tone="warning" title={t('requiresInput')} />
@@ -445,7 +454,13 @@ export function IdentityVerification() {
 
             <div>
               {status === 'verified' ? (
-                <Button onClick={() => router.push('/account/billing')}>{t('continue')}</Button>
+                payoutsReady ? (
+                  <Button variant="outline" onClick={() => router.push('/account/billing')}>
+                    {t('openBilling')}
+                  </Button>
+                ) : (
+                  <Button onClick={() => router.push('/account/billing')}>{t('continue')}</Button>
+                )
               ) : (
                 <Button onClick={startVerification} loading={starting}>
                   {starting ? t('starting') : t('start')}

@@ -1,12 +1,6 @@
 {
   "title": "Administração",
   "description": "Gerencie as funções dos usuários, as categorias de especialistas e os pagamentos aos especialistas.",
-  "tabs": {
-    "label": "Seções da administração",
-    "users": "Usuários",
-    "categories": "Categorias",
-    "payments": "Pagamentos"
-  },
   "users": {
     "metaTitle": "Usuários | Administração",
     "columns": {
@@ -172,6 +166,20 @@
     "notFound": {
       "title": "Transferência não encontrada",
       "description": "Esta transferência não existe ou foi excluída."
+    }
+  },
+  "sections": {
+    "users": {
+      "title": "Usuários",
+      "description": "Funções de todas as pessoas com conta na Eleva."
+    },
+    "categories": {
+      "title": "Categorias",
+      "description": "As categorias e subcategorias em que os especialistas aparecem."
+    },
+    "payments": {
+      "title": "Pagamentos",
+      "description": "Transferências para os especialistas e o status de cada uma."
     }
   }
 }

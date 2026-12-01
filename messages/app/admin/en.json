@@ -1,12 +1,6 @@
 {
   "title": "Administration",
   "description": "Manage user roles, expert categories and payouts to experts.",
-  "tabs": {
-    "label": "Administration sections",
-    "users": "Users",
-    "categories": "Categories",
-    "payments": "Payments"
-  },
   "users": {
     "metaTitle": "Users | Administration",
     "columns": {
@@ -172,6 +166,20 @@
     "notFound": {
       "title": "Transfer not found",
       "description": "This transfer doesn't exist or has been deleted."
+    }
+  },
+  "sections": {
+    "users": {
+      "title": "Users",
+      "description": "Roles for everyone with an Eleva account."
+    },
+    "categories": {
+      "title": "Categories",
+      "description": "The categories and subcategories experts are listed under."
+    },
+    "payments": {
+      "title": "Payments",
+      "description": "Transfers to experts and where each one stands."
     }
   }
 }

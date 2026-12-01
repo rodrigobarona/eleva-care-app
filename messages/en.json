@@ -9,8 +9,9 @@
     "signIn": "Sign in",
     "dashboard": "Dashboard",
     "menu": "Menu",
-    "account": "My account",
-    "signOut": "Sign out"
+    "account": "Account settings",
+    "signOut": "Sign out",
+    "accountMenu": "Account menu"
   },
   "metadata": {
     "title": "Connect with Expert Women's Health Specialists | Eleva Care",

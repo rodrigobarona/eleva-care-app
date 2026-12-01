@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
 import {
   Calendar,
   ChevronLeft,
-  Home,
+  LayoutDashboard,
   type LucideIcon,
   MoreHorizontal,
   Users,
@@ -30,10 +30,8 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
+import { ACCOUNT_NAV, ADMIN_NAV, ADMIN_ROLES, EXPERT_ROLES } from './account-nav';
 import type { SidebarNavItem } from './types';
-
-const EXPERT_ROLES = ['community_expert', 'top_expert'] as const;
-const ADMIN_ROLES = ['admin', 'superadmin'] as const;
 
 /** Exact match, or also the pages below it (an event's edit page, a transfer). */
 function matches(pathname: string, url: string, nested = false) {
@@ -83,7 +81,7 @@ export function NavMainContent({ items }: { items: SidebarNavItem[] }) {
             <NavLink
               href="/dashboard"
               label={t('items.dashboard')}
-              icon={Home}
+              icon={LayoutDashboard}
               isActive={matches(pathname, '/dashboard')}
             />
           </SidebarMenu>
@@ -174,33 +172,25 @@ export function NavMainContent({ items }: { items: SidebarNavItem[] }) {
         <SidebarGroup>
           <SidebarGroupLabel>{t('groups.account')}</SidebarGroupLabel>
           <SidebarMenu>
-            <NavLink
-              href="/account"
-              label={t('items.personalInformation')}
-              isActive={matches(pathname, '/account')}
-            />
-            <NavLink
-              href="/account/security"
-              label={t('items.security')}
-              isActive={matches(pathname, '/account/security', true)}
-            />
-            <NavLink
-              href="/account/notifications"
-              label={t('items.notifications')}
-              isActive={matches(pathname, '/account/notifications', true)}
-            />
-            <RequireRole roles={[...EXPERT_ROLES]}>
-              <NavLink
-                href="/account/billing"
-                label={t('items.billing')}
-                isActive={matches(pathname, '/account/billing', true)}
-              />
-              <NavLink
-                href="/account/identity"
-                label={t('items.identity')}
-                isActive={matches(pathname, '/account/identity', true)}
-              />
-            </RequireRole>
+            {ACCOUNT_NAV.map((item) => {
+              const link = (
+                <NavLink
+                  key={item.href}
+                  href={item.href}
+                  label={t(`items.${item.labelKey}`)}
+                  icon={item.icon}
+                  // "/account" is its own page; the others keep their sub-pages.
+                  isActive={matches(pathname, item.href, item.href !== '/account')}
+                />
+              );
+              return item.expertOnly ? (
+                <RequireRole key={item.href} roles={[...EXPERT_ROLES]}>
+                  {link}
+                </RequireRole>
+              ) : (
+                link
+              );
+            })}
           </SidebarMenu>
         </SidebarGroup>
 
@@ -208,21 +198,15 @@ export function NavMainContent({ items }: { items: SidebarNavItem[] }) {
           <SidebarGroup>
             <SidebarGroupLabel>{t('groups.administration')}</SidebarGroupLabel>
             <SidebarMenu>
-              <NavLink
-                href="/admin/users"
-                label={t('items.users')}
-                isActive={matches(pathname, '/admin/users', true)}
-              />
-              <NavLink
-                href="/admin/categories"
-                label={t('items.categories')}
-                isActive={matches(pathname, '/admin/categories', true)}
-              />
-              <NavLink
-                href="/admin/payments"
-                label={t('items.payments')}
-                isActive={matches(pathname, '/admin/payments', true)}
-              />
+              {ADMIN_NAV.map((item) => (
+                <NavLink
+                  key={item.href}
+                  href={item.href}
+                  label={t(`items.${item.labelKey}`)}
+                  icon={item.icon}
+                  isActive={matches(pathname, item.href, true)}
+                />
+              ))}
             </SidebarMenu>
           </SidebarGroup>
         </RequireRole>

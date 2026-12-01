@@ -20,20 +20,11 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useClerk, useUser } from '@clerk/nextjs';
-import {
-  BadgeCheck,
-  BanknoteIcon,
-  Bell,
-  ChevronsUpDown,
-  CreditCard,
-  Home,
-  Lock,
-  LogOut,
-  Shield,
-  Users,
-} from 'lucide-react';
+import { ChevronsUpDown, LogOut, ShieldCheck } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
+
+import { ACCOUNT_NAV, ADMIN_NAV, ADMIN_ROLES, EXPERT_ROLES } from './account-nav';
 
 function NavUserSkeleton() {
   return (
@@ -122,62 +113,35 @@ export function NavUser({ initialUser }: { initialUser?: SidebarUser }) {
               </Link>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
+            {/* Same pages, order and icons as the account settings sidebar. */}
             <DropdownMenuGroup>
-              <DropdownMenuItem asChild>
-                <Link href="/account">
-                  <Home className="size-4" aria-hidden />
-                  <span>{t('items.personalInformation')}</span>
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/account/billing">
-                  <CreditCard className="size-4" aria-hidden />
-                  <span>{t('items.billing')}</span>
-                </Link>
-              </DropdownMenuItem>
-              <RequireRole roles={['community_expert', 'top_expert']}>
-                <DropdownMenuItem asChild>
-                  <Link href="/dashboard/earnings">
-                    <BanknoteIcon className="size-4" aria-hidden />
-                    <span>{t('items.earnings')}</span>
-                  </Link>
-                </DropdownMenuItem>
-              </RequireRole>
-              <DropdownMenuItem asChild>
-                <Link href="/account/identity">
-                  <BadgeCheck className="size-4" aria-hidden />
-                  <span>{t('items.identity')}</span>
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/account/security">
-                  <Shield className="size-4" aria-hidden />
-                  <span>{t('items.security')}</span>
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/account/notifications">
-                  <Bell className="size-4" aria-hidden />
-                  <span>{t('items.notifications')}</span>
-                </Link>
-              </DropdownMenuItem>
-              <RequireRole roles={['admin', 'superadmin']}>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link href="/admin/users">
-                    <Users className="size-4" aria-hidden />
-                    <span>{t('userMenu.administration')}</span>
-                  </Link>
-                </DropdownMenuItem>
-              </RequireRole>
+              {ACCOUNT_NAV.map((item) => {
+                const entry = (
+                  <DropdownMenuItem key={item.href} asChild>
+                    <Link href={item.href}>
+                      <item.icon className="size-4" aria-hidden />
+                      <span>{t(`items.${item.labelKey}`)}</span>
+                    </Link>
+                  </DropdownMenuItem>
+                );
+                return item.expertOnly ? (
+                  <RequireRole key={item.href} roles={[...EXPERT_ROLES]}>
+                    {entry}
+                  </RequireRole>
+                ) : (
+                  entry
+                );
+              })}
             </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Link href="/account/security">
-                <Lock className="size-4" aria-hidden />
-                <span>{t('userMenu.privacy')}</span>
-              </Link>
-            </DropdownMenuItem>
+            <RequireRole roles={[...ADMIN_ROLES]}>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link href={ADMIN_NAV[0].href}>
+                  <ShieldCheck className="size-4" aria-hidden />
+                  <span>{t('userMenu.administration')}</span>
+                </Link>
+              </DropdownMenuItem>
+            </RequireRole>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => signOut({ redirectUrl: '/' })}>
               <LogOut className="size-4" aria-hidden />

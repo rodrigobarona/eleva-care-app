@@ -136,7 +136,9 @@
       "unavailable": "El servicio de verificación no está disponible. Inténtalo más tarde.",
       "network": "Error de red. Comprueba tu conexión e inténtalo de nuevo.",
       "generic": "No se ha podido iniciar el proceso de verificación. Inténtalo de nuevo."
-    }
+    },
+    "verifiedPayoutsReady": "Tu cuenta de cobros también está configurada, así que ya puedes cobrar.",
+    "openBilling": "Abrir facturación"
   },
   "callback": {
     "description": "Estamos comprobando tu verificación con Stripe.",

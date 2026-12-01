@@ -9,8 +9,9 @@
     "signIn": "Iniciar sesión",
     "dashboard": "Panel",
     "menu": "Menú",
-    "account": "Mi cuenta",
-    "signOut": "Cerrar sesión"
+    "account": "Configuración de la cuenta",
+    "signOut": "Cerrar sesión",
+    "accountMenu": "Menú de la cuenta"
   },
   "metadata": {
     "title": "Cuidado experto para Embarazo, Posparto y Salud Sexual | Eleva Care",

@@ -1,12 +1,6 @@
 {
   "title": "Administración",
   "description": "Gestiona los roles de los usuarios, las categorías de expertos y los pagos a expertos.",
-  "tabs": {
-    "label": "Secciones de administración",
-    "users": "Usuarios",
-    "categories": "Categorías",
-    "payments": "Pagos"
-  },
   "users": {
     "metaTitle": "Usuarios | Administración",
     "columns": {
@@ -172,6 +166,20 @@
     "notFound": {
       "title": "Transferencia no encontrada",
       "description": "Esta transferencia no existe o se ha eliminado."
+    }
+  },
+  "sections": {
+    "users": {
+      "title": "Usuarios",
+      "description": "Roles de todas las personas con cuenta en Eleva."
+    },
+    "categories": {
+      "title": "Categorías",
+      "description": "Las categorías y subcategorías en las que aparecen los expertos."
+    },
+    "payments": {
+      "title": "Pagos",
+      "description": "Transferencias a expertos y el estado de cada una."
     }
   }
 }

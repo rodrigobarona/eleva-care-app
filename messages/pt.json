@@ -9,8 +9,9 @@
     "signIn": "Entrar",
     "dashboard": "Painel",
     "menu": "Menu",
-    "account": "A minha conta",
-    "signOut": "Terminar sessão"
+    "account": "Definições da conta",
+    "signOut": "Terminar sessão",
+    "accountMenu": "Menu da conta"
   },
   "metadata": {
     "title": "Cuidados especializados para Gravidez, Pós-parto e Saúde Sexual | Eleva Care",

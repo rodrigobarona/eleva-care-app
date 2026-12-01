@@ -46,7 +46,6 @@
   "more": "Más opciones de {item}",
   "backToDashboard": "Volver al panel",
   "userMenu": {
-    "privacy": "Privacidad y datos",
     "administration": "Administración",
     "logOut": "Cerrar sesión"
   },

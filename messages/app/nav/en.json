@@ -46,9 +46,8 @@
   "more": "More options for {item}",
   "backToDashboard": "Back to dashboard",
   "userMenu": {
-    "privacy": "Privacy & data",
     "administration": "Administration",
-    "logOut": "Log out"
+    "logOut": "Sign out"
   },
   "breadcrumb": {
     "label": "Breadcrumb",
