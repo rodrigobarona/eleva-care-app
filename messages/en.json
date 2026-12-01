@@ -242,10 +242,22 @@
     },
     "cta": "Join Us",
     "stats": [
-      { "value": "10K+", "label": "Women Helped" },
-      { "value": "50+", "label": "Experts" },
-      { "value": "95%", "label": "Client Satisfaction" },
-      { "value": "24/7", "label": "Support Available" }
+      {
+        "value": "10K+",
+        "label": "Women Helped"
+      },
+      {
+        "value": "50+",
+        "label": "Experts"
+      },
+      {
+        "value": "95%",
+        "label": "Client Satisfaction"
+      },
+      {
+        "value": "24/7",
+        "label": "Support Available"
+      }
     ],
     "beliefs": {
       "title": "At Eleva Care, we believe:",
@@ -407,34 +419,89 @@
     }
   },
   "BookingSuccess": {
-    "title": "Your reservation is confirmed!",
-    "subtitle": "You're all set. We've sent you a confirmation email with all the details.",
-    "bookingDetails": "Booking Details",
-    "eventLabel": "Session",
-    "dateTimeLabel": "Date & Time",
-    "timezoneLabel": "Timezone",
-    "priceLabel": "Price",
-    "paymentConfirmed": "Payment confirmed",
-    "durationMinutes": "{duration} minutes",
-    "emailNotice": "A confirmation email with your calendar invite and meeting link has been sent to your inbox.",
-    "nextStepsTitle": "What's Next?",
-    "step1": "You'll receive a confirmation email with calendar invite and meeting details",
-    "step2": "{expertName} will reach out if any preparation is needed",
-    "step3": "Join your session at the scheduled time using the meeting link",
-    "bookAnother": "Book Another Session",
-    "returnHome": "Return Home",
-    "processingTitle": "Payment Confirmed",
-    "processingSubtitle": "We're finalizing your booking. This will only take a moment.",
-    "processingPayment": "Processing Payment",
-    "processingPaymentSubtitle": "We're confirming your payment. Please wait a moment.",
-    "creatingBooking": "Creating Your Booking",
-    "paymentConfirmedStep": "Payment confirmed",
-    "settingUpMeeting": "Setting up your meeting...",
-    "sendingConfirmation": "Sending confirmation email",
-    "pleaseWait": "Please wait... This page will refresh automatically when your booking is ready.",
-    "paymentProcessing": "Your payment is being processed. This usually takes just a few seconds.",
-    "autoRefresh": "This page will automatically refresh when the payment is confirmed.",
-    "supportText": "Need help? Contact our support team."
+    "metaTitle": "Your booking",
+    "copy": "Copy",
+    "copied": "Copied",
+    "confirmed": {
+      "title": "You're booked!",
+      "subtitle": "Your session with {expertName} is confirmed. Everything you need is below and in your email."
+    },
+    "details": {
+      "withExpert": "With {expertName} · {minutes} min",
+      "online": "Online video call (Google Meet)",
+      "free": "Free session",
+      "paid": "Paid {amount}",
+      "receipt": "Receipt"
+    },
+    "meetingLink": {
+      "title": "Your meeting link",
+      "hint": "It's also in your confirmation email and calendar invite."
+    },
+    "calendar": {
+      "heading": "Add to your calendar",
+      "ics": "Apple / other (.ics)",
+      "title": "{eventName} with {expertName}",
+      "description": "Your Eleva Care session with {expertName}."
+    },
+    "next": {
+      "title": "What happens next",
+      "emailSentTo": "We've sent your confirmation and calendar invite to {email}. Can't find it? Check your spam folder.",
+      "emailSent": "We've sent your confirmation and calendar invite to your email. Can't find it? Check your spam folder.",
+      "expert": "{expertName} may get in touch if anything is needed before the session.",
+      "join": "At the time of your session, open the meeting link. You can join a few minutes early."
+    },
+    "voucher": {
+      "title": "Your time is reserved",
+      "subtitle": "Pay the Multibanco reference below to confirm your session with {expertName}.",
+      "heading": "Multibanco payment",
+      "entity": "Entity",
+      "reference": "Reference",
+      "amount": "Amount",
+      "deadline": "Pay by {date}",
+      "deadlineUnknown": "Pay before the deadline shown on your voucher.",
+      "openVoucher": "Open voucher",
+      "noDetails": "We've emailed you the Multibanco reference. Pay it to confirm your session.",
+      "howTo": "Pay at any Multibanco ATM or in your bank's app (Payments → Services). These details are also in your email.",
+      "afterPayment": "As soon as the payment arrives, usually within a few hours, we'll email your confirmation and meeting link.",
+      "ifNotPaid": "If it isn't paid in time, the reservation is cancelled automatically and nothing is charged."
+    },
+    "finalizing": {
+      "title": "Payment received",
+      "subtitle": "We're confirming your booking. This usually takes a few seconds.",
+      "stepPaid": "Payment received",
+      "stepBooking": "Confirming your session",
+      "stepEmail": "Sending your confirmation email",
+      "waiting": "This page updates by itself.",
+      "slow": "This is taking longer than usual. Your payment is safe: you'll get a confirmation email as soon as the booking is ready.",
+      "checkAgain": "Check again"
+    },
+    "notPaid": {
+      "title": "Payment not completed",
+      "subtitle": "Your session isn't booked yet and nothing was charged.",
+      "resume": "Return to payment"
+    },
+    "expired": {
+      "title": "This payment page has expired",
+      "subtitle": "Nothing was charged. Choose a time again to book your session."
+    },
+    "failed": {
+      "title": "This booking wasn't completed",
+      "subtitle": "The payment didn't go through or was refunded. If any amount was taken, it's returned to you automatically."
+    },
+    "notFound": {
+      "title": "We couldn't find this booking",
+      "subtitle": "If you've just paid, check your email for the confirmation. Otherwise, choose a time to book."
+    },
+    "actions": {
+      "chooseTime": "Choose a time",
+      "bookAnother": "Book another session",
+      "viewProfile": "View {expertName}'s profile"
+    },
+    "support": {
+      "text": "Questions about your booking?",
+      "contact": "Contact support",
+      "policies": "Cancellation and refund policy"
+    }
   },
   "experts": {
     "title": "Independent Experts",
@@ -1194,6 +1261,119 @@
       "notConnectedAction": "Payout settings",
       "errorTitle": "Stripe balance and payouts couldn't be loaded",
       "errorDescription": "Reload the page to try again. Your earnings above are not affected."
+    }
+  },
+  "BookingPage": {
+    "defaultEventDescription": "Book a consultation session",
+    "expertFallbackName": "Expert",
+    "durationMinutes": "{minutes} min",
+    "loading": "Loading availability…",
+    "metadata": {
+      "fallbackDescription": "Book “{event}”, an online session with {expert} on Eleva Care.",
+      "unavailableTitle": "Not available | Eleva Care",
+      "unavailableDescription": "This page is not currently available."
+    },
+    "list": {
+      "heading": "Book a session",
+      "session": "Session",
+      "free": "Free",
+      "videoCallBadge": "{minutes}-minute video call",
+      "noDescription": "No description available.",
+      "duration": "Duration",
+      "readMore": "Read more",
+      "showLess": "Show less",
+      "seeTimes": "See times"
+    },
+    "nextAvailable": {
+      "label": "Next available",
+      "none": "No open times right now",
+      "today": "Today, {time}",
+      "tomorrow": "Tomorrow, {time}",
+      "tooltip": "Book for {datetime}"
+    },
+    "unavailable": {
+      "title": "Online booking is temporarily unavailable",
+      "description": "{expert} isn’t taking online bookings right now. Please check back soon.",
+      "descriptionNoName": "This expert isn’t taking online bookings right now. Please check back soon.",
+      "error": "We couldn’t load availability right now. Please try again in a few minutes."
+    },
+    "noSlots": {
+      "title": "No open times right now",
+      "description": "{expert} has no open times for this service at the moment. New times open up regularly, so please check back soon, or have a look at the other services they offer.",
+      "cta": "See other services"
+    },
+    "slotTaken": {
+      "title": "This time is no longer available",
+      "description": "The time from this private booking link has just been taken. Please ask {expert} for a new link, or have a look at the other services they offer."
+    },
+    "layout": {
+      "viewDescription": "View service description",
+      "dialogMeta": "Duration: {minutes} min · {location}",
+      "timezone": "Time zone",
+      "availableTimes": "Available times",
+      "selectDate": "Select a date to see available times",
+      "noTimesForDate": "No available times on this date",
+      "timeFormat": "Time format",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month"
+    }
+  },
+  "BookingForm": {
+    "steps": {
+      "dateTime": "Date & time",
+      "details": "Your details",
+      "payment": "Payment"
+    },
+    "details": {
+      "title": "Your details",
+      "changeTime": "Change date or time",
+      "nameLabel": "Full name",
+      "emailLabel": "Email",
+      "emailPlaceholder": "you@example.com",
+      "emailHint": "We'll send your confirmation and meeting link here.",
+      "invitedEmailHint": "This private link was sent to this email address.",
+      "phoneLabel": "Phone (optional)",
+      "notesLabel": "Anything you'd like to share? (optional)",
+      "notesPlaceholder": "What would you like to work on? Anything that helps prepare the session.",
+      "notesHint": "Only {expertName} will see this.",
+      "back": "Back",
+      "continueToPayment": "Continue to payment",
+      "confirmBooking": "Confirm booking",
+      "openingPayment": "Opening secure payment…",
+      "booking": "Booking…",
+      "securePayment": "Secure payment with Stripe. Card or Multibanco.",
+      "pickAnotherTime": "Pick another time"
+    },
+    "notices": {
+      "paymentCanceled": "Payment not completed, nothing was charged. Check your details and try again, or pick another time."
+    },
+    "redirecting": {
+      "title": "Opening secure payment…",
+      "description": "You'll be taken to Stripe to pay. Please don't close this window."
+    },
+    "validation": {
+      "nameRequired": "Please enter your name.",
+      "emailRequired": "Please enter your email.",
+      "emailInvalid": "Please enter a valid email address.",
+      "tooLong": "This is too long.",
+      "notesTooLong": "Please keep notes under {max} characters."
+    },
+    "errors": {
+      "alreadyBookedByYou": "You already have a confirmed booking at this time. Check your email for the details, or pick another time.",
+      "paymentPending": "You already have a Multibanco reference for this time. Pay it with the details we emailed you, or pick another time.",
+      "slotTaken": "Someone just booked this time. Please pick another one.",
+      "slotHeld": "Someone else is paying for this time right now. Please pick another one, or try again in a few minutes.",
+      "slotUnavailable": "This time is no longer available. Please pick another one.",
+      "inviteEmailMismatch": "This private link only works with the email address it was sent to.",
+      "availabilityUnavailable": "We couldn't check the expert's availability just now. Please try again in a moment.",
+      "expertCannotAcceptPayments": "This expert can't take payments right now. Please try again later.",
+      "refreshPage": "Something changed on this page. Please refresh it and try again.",
+      "notPayable": "This session can't be paid for online. Please contact the expert.",
+      "priceChanged": "The price of this session has changed. Please refresh the page to see the new price.",
+      "checkDetails": "Please check your details and try again.",
+      "tryAgain": "Please try again.",
+      "tooManyAttempts": "Too many attempts. Please wait a minute and try again.",
+      "generic": "Something went wrong. Please try again."
     }
   }
 }

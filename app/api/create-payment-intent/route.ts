@@ -13,6 +13,7 @@ import {
   stripe,
   toStripeCheckoutLocale,
 } from '@/lib/integrations/stripe';
+import { guestNotesToMetadata, MAX_GUEST_NOTES_LENGTH } from '@/lib/payments/booking-notes';
 import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { FormCache, RateLimitCache } from '@/lib/redis/manager';
 import {
@@ -20,7 +21,8 @@ import {
   isValidPrivateBookingInvite,
   validateBookingSlot,
 } from '@/server/meetings';
-import { and, eq, gt, lt, sql } from 'drizzle-orm';
+import { formatInTimeZone } from 'date-fns-tz';
+import { and, eq, gt, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
 import { getTranslations } from 'next-intl/server';
 import { after } from 'next/server';
 import { NextRequest, NextResponse } from 'next/server';
@@ -32,11 +34,13 @@ const checkoutRequestSchema = z.object({
   clerkUserId: z.string().min(1),
   price: z.number().int().positive(),
   meetingData: z.object({
-    guestEmail: z.string().email(),
-    guestName: z.string().min(1),
-    guestPhone: z.string().optional(),
+    // Short enough that the `meeting` metadata value stays under Stripe's
+    // 500-character limit (see createSharedMetadata).
+    guestEmail: z.string().email().max(120),
+    guestName: z.string().trim().min(1).max(100),
+    guestPhone: z.string().max(30).optional(),
     startTime: z.string().min(1),
-    guestNotes: z.string().optional(),
+    guestNotes: z.string().max(MAX_GUEST_NOTES_LENGTH).optional(),
     timezone: z.string().optional(),
     locale: z.string().optional(),
     duration: z.number().optional(),
@@ -47,6 +51,15 @@ const checkoutRequestSchema = z.object({
   eventSlug: z.string().min(1),
   inviteToken: z.string().optional(),
 });
+
+/** A meeting that still holds its slot: anything but a failed or refunded payment. */
+const meetingHoldsSlot = or(
+  isNull(MeetingTable.stripePaymentStatus),
+  notInArray(MeetingTable.stripePaymentStatus, ['failed', 'refunded']),
+);
+
+/** Statuses of a checkout that was completed but not paid yet (a voucher). */
+const PENDING_PAYMENT_STATUSES: string[] = ['pending', 'processing'];
 
 // Short TTL (seconds) for the FormCache `processing` state. Acts as a
 // transient lock so a dropped/errored request only blocks the same
@@ -242,7 +255,6 @@ function createSharedMetadata({
   guestName,
   startTime,
   duration,
-  guestNotes,
   price,
   platformFee,
   expertAmount,
@@ -261,7 +273,6 @@ function createSharedMetadata({
   guestName: string;
   startTime: string;
   duration: number;
-  guestNotes?: string;
   price: number;
   platformFee: number;
   expertAmount: number;
@@ -279,7 +290,6 @@ function createSharedMetadata({
     guestName: string;
     guestPhone?: string;
     startTime: string;
-    guestNotes?: string;
   };
 }) {
   return {
@@ -291,7 +301,6 @@ function createSharedMetadata({
       guestPhone: meetingData.guestPhone || '',
       start: startTime,
       dur: duration,
-      notes: guestNotes || '',
       timezone: meetingData.timezone || 'UTC',
       locale: meetingData.locale || 'en',
     }),
@@ -691,7 +700,7 @@ export async function POST(request: NextRequest) {
         where: and(
           eq(MeetingTable.eventId, eventId),
           eq(MeetingTable.startTime, requestedStart),
-          eq(MeetingTable.stripePaymentStatus, 'succeeded'),
+          meetingHoldsSlot,
         ),
         columns: { id: true },
       }),
@@ -792,12 +801,13 @@ export async function POST(request: NextRequest) {
           ),
         );
 
-      // 2. Check for a confirmed meeting (succeeded payment)
+      // 2. Check for a booking that holds the slot: paid, or an open
+      // Multibanco voucher (pending) that may still be paid.
       const conflictingMeeting = await tx.query.MeetingTable.findFirst({
         where: and(
           eq(MeetingTable.eventId, eventId),
           eq(MeetingTable.startTime, appointmentStartTime),
-          eq(MeetingTable.stripePaymentStatus, 'succeeded'),
+          meetingHoldsSlot,
         ),
       });
 
@@ -815,6 +825,14 @@ export async function POST(request: NextRequest) {
           normalizedRequestEmail &&
           normalizedConflictEmail === normalizedRequestEmail
         ) {
+          // Their own unpaid voucher: a second checkout could charge twice.
+          if (
+            conflictingMeeting.stripeSessionId &&
+            conflictingMeeting.stripePaymentStatus &&
+            PENDING_PAYMENT_STATUSES.includes(conflictingMeeting.stripePaymentStatus)
+          ) {
+            return { type: 'PAYMENT_PENDING' as const, conflictingMeeting };
+          }
           return { type: 'ALREADY_BOOKED_BY_YOU' as const, conflictingMeeting };
         }
 
@@ -916,6 +934,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (slotResult.type === 'PAYMENT_PENDING') {
+      return await slotErrorResponse(
+        {
+          error:
+            'You already have a Multibanco reference for this time. Pay it with the details we emailed you, or choose a different time.',
+          code: 'PAYMENT_PENDING',
+        },
+        409,
+      );
+    }
+
     if (slotResult.type === 'SLOT_ALREADY_BOOKED') {
       console.error('Time slot already booked with confirmed payment:', {
         eventId,
@@ -969,7 +998,22 @@ export async function POST(request: NextRequest) {
             );
           }
           await clearFormCache();
-          return NextResponse.json({ url: existingSession.url });
+          return NextResponse.json({ url: existingSession.url, sessionId: existingSession.id });
+        }
+
+        // The guest already finished this checkout: paid, or chose Multibanco
+        // and has a voucher to pay. A new checkout could charge them twice.
+        if (existingSession.status === 'complete') {
+          const pending = existingSession.payment_status === 'unpaid';
+          return await slotErrorResponse(
+            {
+              error: pending
+                ? 'You already have a Multibanco reference for this time. Pay it with the details we emailed you, or choose a different time.'
+                : 'You already have a confirmed booking for this time. Check your email for the meeting details, or choose a different time.',
+              code: pending ? 'PAYMENT_PENDING' : 'ALREADY_BOOKED_BY_YOU',
+            },
+            409,
+          );
         }
 
         // Session expired/completed: keep holding the slot for this guest and
@@ -978,7 +1022,8 @@ export async function POST(request: NextRequest) {
         // Do NOT clear the FormCache here -- we keep the lock for the rest of
         // this request, which proceeds to create a fresh Stripe session below.
         await detachReservationFromOldSession(slotResult.reservation.id);
-      } catch {
+      } catch (sessionError) {
+        console.error('Could not check the guest’s previous checkout:', sessionError);
         await detachReservationFromOldSession(slotResult.reservation.id);
       }
     }
@@ -1002,10 +1047,8 @@ export async function POST(request: NextRequest) {
 
     // Calculate transfer schedule
     const sessionStartTime = new Date(meetingData.startTime);
-    // Add session duration (or default to 1 hour) + configured delay
-    const sessionDurationMs = meetingData.duration
-      ? meetingData.duration * 60 * 1000
-      : 60 * 60 * 1000;
+    // The event's own duration (never the browser's value or a default).
+    const sessionDurationMs = event.durationInMinutes * 60 * 1000;
 
     // Calculate appointment end time for transfer scheduling
     const transferAppointmentEndTime = new Date(sessionStartTime.getTime() + sessionDurationMs);
@@ -1100,7 +1143,6 @@ export async function POST(request: NextRequest) {
       guestName: meetingData.guestName,
       startTime: meetingData.startTime,
       duration: event.durationInMinutes,
-      guestNotes: meetingData.guestNotes,
       price,
       platformFee,
       expertAmount,
@@ -1113,6 +1155,11 @@ export async function POST(request: NextRequest) {
       requiresApproval,
       meetingData,
     });
+    // Notes get their own metadata keys (Stripe's 500-character limit).
+    const bookingMetadata = {
+      ...sharedMetadata,
+      ...guestNotesToMetadata(meetingData.guestNotes),
+    };
 
     // Session details shown on the Stripe page (the event's product carries
     // only the event name). Formatted in the guest's timezone when it is a
@@ -1148,14 +1195,23 @@ export async function POST(request: NextRequest) {
           {
             key: 'nif',
             label: { type: 'custom', custom: t('nifLabel') },
-            type: 'numeric',
+            // Text, not numeric: foreign tax IDs contain letters (e.g. ES B12345678).
+            type: 'text',
             optional: true,
-            numeric: { minimum_length: 9, maximum_length: 9 },
+            text: { minimum_length: 5, maximum_length: 20 },
           },
         ],
         mode: 'payment',
         success_url: `${baseUrl}/${locale}/${username}/${event.slug}/success?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${baseUrl}/${locale}/${username}/${event.slug}`,
+        // Back to the details step of the same slot, which releases the hold.
+        cancel_url: `${baseUrl}/${locale}/${username}/${event.slug}?${new URLSearchParams({
+          s: '2',
+          d: formatInTimeZone(appointmentStartTime, meetingData.timezone || 'UTC', 'yyyy-MM-dd'),
+          t: appointmentStartTime.toISOString(),
+          ...(meetingData.timezone ? { tz: meetingData.timezone } : {}),
+          ...(inviteToken ? { invite: inviteToken } : {}),
+          checkout: 'canceled',
+        }).toString()}`,
         // `customer_creation` is mutually exclusive with `customer`. We always
         // resolve a Stripe customer above via getOrCreateStripeCustomer, so
         // omit `customer_creation` entirely.
@@ -1213,11 +1269,11 @@ export async function POST(request: NextRequest) {
         // webhook can bypass schedule validation when creating the meeting.
         metadata: inviteToken
           ? {
-              ...sharedMetadata,
+              ...bookingMetadata,
               inviteToken,
               ...(isPrivateLinkBooking ? { privateLink: 'true' } : {}),
             }
-          : sharedMetadata,
+          : bookingMetadata,
         payment_intent_data: {
           application_fee_amount: platformFee,
           // Settlement merchant is the expert: their statement descriptor is
@@ -1236,8 +1292,8 @@ export async function POST(request: NextRequest) {
           // `privateLink` tells the webhook's late-payment (Multibanco) check
           // to apply the same private-link rules as this booking did.
           metadata: isPrivateLinkBooking
-            ? { ...sharedMetadata, privateLink: 'true' }
-            : sharedMetadata,
+            ? { ...bookingMetadata, privateLink: 'true' }
+            : bookingMetadata,
         },
       },
       idempotencyKey ? { idempotencyKey } : undefined,
@@ -1296,6 +1352,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       url: session.url,
+      sessionId: session.id,
     });
   } catch (error) {
     console.error('Request processing failed:', {

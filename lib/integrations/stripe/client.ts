@@ -14,8 +14,8 @@ export const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '', {
 
 /**
  * Maps an application locale (e.g. `pt`, `pt-BR`, `en`, `es`, `fr`, `de`, `it`)
- * to a Stripe Checkout `locale` value. Stripe does not support `pt`, so we map
- * it to `pt-BR`. Unknown locales fall back to `en`.
+ * to a Stripe Checkout `locale` value. `pt` is European Portuguese (Stripe's
+ * `pt`), `pt-BR` Brazilian. Unknown locales fall back to `en`.
  */
 export function toStripeCheckoutLocale(
   appLocale: string | null | undefined,
@@ -27,7 +27,8 @@ export function toStripeCheckoutLocale(
     fr: 'fr',
     de: 'de',
     it: 'it',
-    pt: 'pt-BR',
+    pt: 'pt',
+    br: 'pt-BR',
   };
   return (appLocale && localeMap[appLocale]) || 'en';
 }

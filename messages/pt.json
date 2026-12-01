@@ -234,10 +234,22 @@
     },
     "cta": "Junte-se a nós",
     "stats": [
-      { "value": "10K+", "label": "Mulheres Ajudadas" },
-      { "value": "50+", "label": "Especialistas" },
-      { "value": "95%", "label": "Satisfação das Clientes" },
-      { "value": "24/7", "label": "Suporte Disponível" }
+      {
+        "value": "10K+",
+        "label": "Mulheres Ajudadas"
+      },
+      {
+        "value": "50+",
+        "label": "Especialistas"
+      },
+      {
+        "value": "95%",
+        "label": "Satisfação das Clientes"
+      },
+      {
+        "value": "24/7",
+        "label": "Suporte Disponível"
+      }
     ],
     "beliefs": {
       "title": "Na Eleva Care, acreditamos que:",
@@ -399,34 +411,89 @@
     }
   },
   "BookingSuccess": {
-    "title": "A sua reserva está confirmada!",
-    "subtitle": "Está tudo pronto. Enviámos-lhe um email de confirmação com todos os detalhes.",
-    "bookingDetails": "Detalhes da Reserva",
-    "eventLabel": "Sessão",
-    "dateTimeLabel": "Data e Hora",
-    "timezoneLabel": "Fuso Horário",
-    "priceLabel": "Preço",
-    "paymentConfirmed": "Pagamento confirmado",
-    "durationMinutes": "{duration} minutos",
-    "emailNotice": "Um email de confirmação com o convite de calendário e link da reunião foi enviado para a sua caixa de entrada.",
-    "nextStepsTitle": "Próximos Passos",
-    "step1": "Receberá um email de confirmação com convite de calendário e detalhes da reunião",
-    "step2": "{expertName} entrará em contacto se for necessária alguma preparação",
-    "step3": "Junte-se à sua sessão na hora marcada usando o link da reunião",
-    "bookAnother": "Marcar Outra Sessão",
-    "returnHome": "Voltar ao Início",
-    "processingTitle": "Pagamento Confirmado",
-    "processingSubtitle": "Estamos a finalizar a sua reserva. Será apenas um momento.",
-    "processingPayment": "A Processar Pagamento",
-    "processingPaymentSubtitle": "Estamos a confirmar o seu pagamento. Por favor aguarde um momento.",
-    "creatingBooking": "A Criar a Sua Reserva",
-    "paymentConfirmedStep": "Pagamento confirmado",
-    "settingUpMeeting": "A configurar a sua reunião...",
-    "sendingConfirmation": "A enviar email de confirmação",
-    "pleaseWait": "Por favor aguarde... Esta página irá atualizar automaticamente quando a sua reserva estiver pronta.",
-    "paymentProcessing": "O seu pagamento está a ser processado. Normalmente demora apenas alguns segundos.",
-    "autoRefresh": "Esta página irá atualizar automaticamente quando o pagamento for confirmado.",
-    "supportText": "Precisa de ajuda? Contacte a nossa equipa de suporte."
+    "metaTitle": "A sua marcação",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "confirmed": {
+      "title": "Marcação confirmada!",
+      "subtitle": "A sua sessão com {expertName} está confirmada. Tudo o que precisa está abaixo e no seu email."
+    },
+    "details": {
+      "withExpert": "Com {expertName} · {minutes} min",
+      "online": "Videochamada online (Google Meet)",
+      "free": "Sessão gratuita",
+      "paid": "Pago {amount}",
+      "receipt": "Recibo"
+    },
+    "meetingLink": {
+      "title": "O link da sua sessão",
+      "hint": "Também está no email de confirmação e no convite do calendário."
+    },
+    "calendar": {
+      "heading": "Adicionar ao calendário",
+      "ics": "Apple / outros (.ics)",
+      "title": "{eventName} com {expertName}",
+      "description": "A sua sessão Eleva Care com {expertName}."
+    },
+    "next": {
+      "title": "Próximos passos",
+      "emailSentTo": "Enviámos a confirmação e o convite do calendário para {email}. Não encontra? Veja a pasta de spam.",
+      "emailSent": "Enviámos a confirmação e o convite do calendário para o seu email. Não encontra? Veja a pasta de spam.",
+      "expert": "{expertName} pode entrar em contacto se for preciso alguma coisa antes da sessão.",
+      "join": "À hora da sessão, abra o link. Pode entrar uns minutos antes."
+    },
+    "voucher": {
+      "title": "A sua hora está reservada",
+      "subtitle": "Pague a referência Multibanco abaixo para confirmar a sua sessão com {expertName}.",
+      "heading": "Pagamento por Multibanco",
+      "entity": "Entidade",
+      "reference": "Referência",
+      "amount": "Montante",
+      "deadline": "Pague até {date}",
+      "deadlineUnknown": "Pague até à data limite indicada na referência.",
+      "openVoucher": "Abrir referência",
+      "noDetails": "Enviámos a referência Multibanco por email. Pague-a para confirmar a sua sessão.",
+      "howTo": "Pague em qualquer caixa Multibanco ou na app do seu banco (Pagamentos → Serviços). Estes dados também estão no seu email.",
+      "afterPayment": "Assim que o pagamento chegar, normalmente em poucas horas, enviamos a confirmação e o link da sessão.",
+      "ifNotPaid": "Se não for paga a tempo, a reserva é cancelada automaticamente e nada é cobrado."
+    },
+    "finalizing": {
+      "title": "Pagamento recebido",
+      "subtitle": "Estamos a confirmar a sua marcação. Normalmente demora poucos segundos.",
+      "stepPaid": "Pagamento recebido",
+      "stepBooking": "A confirmar a sua sessão",
+      "stepEmail": "A enviar o email de confirmação",
+      "waiting": "Esta página atualiza-se sozinha.",
+      "slow": "Está a demorar mais do que o normal. O seu pagamento está seguro: vai receber um email de confirmação assim que a marcação estiver pronta.",
+      "checkAgain": "Verificar novamente"
+    },
+    "notPaid": {
+      "title": "Pagamento não concluído",
+      "subtitle": "A sua sessão ainda não está marcada e nada foi cobrado.",
+      "resume": "Voltar ao pagamento"
+    },
+    "expired": {
+      "title": "Esta página de pagamento expirou",
+      "subtitle": "Nada foi cobrado. Escolha novamente uma hora para marcar a sua sessão."
+    },
+    "failed": {
+      "title": "Esta marcação não foi concluída",
+      "subtitle": "O pagamento não foi feito ou foi reembolsado. Se algum valor foi cobrado, é devolvido automaticamente."
+    },
+    "notFound": {
+      "title": "Não encontrámos esta marcação",
+      "subtitle": "Se acabou de pagar, veja a confirmação no seu email. Caso contrário, escolha uma hora para marcar."
+    },
+    "actions": {
+      "chooseTime": "Escolher uma hora",
+      "bookAnother": "Marcar outra sessão",
+      "viewProfile": "Ver o perfil de {expertName}"
+    },
+    "support": {
+      "text": "Dúvidas sobre a sua marcação?",
+      "contact": "Contactar o suporte",
+      "policies": "Política de cancelamento e reembolso"
+    }
   },
   "experts": {
     "title": "Especialistas Independentes",
@@ -1160,6 +1227,119 @@
       "notConnectedAction": "Definições de pagamento",
       "errorTitle": "Não foi possível carregar o saldo e os pagamentos da Stripe",
       "errorDescription": "Recarregue a página para tentar novamente. Os seus ganhos acima não são afetados."
+    }
+  },
+  "BookingPage": {
+    "defaultEventDescription": "Marque uma sessão de consulta",
+    "expertFallbackName": "Especialista",
+    "durationMinutes": "{minutes} min",
+    "loading": "A carregar disponibilidade…",
+    "metadata": {
+      "fallbackDescription": "Marque «{event}», uma sessão online com {expert} na Eleva Care.",
+      "unavailableTitle": "Indisponível | Eleva Care",
+      "unavailableDescription": "Esta página não está disponível de momento."
+    },
+    "list": {
+      "heading": "Marcar uma sessão",
+      "session": "Sessão",
+      "free": "Gratuita",
+      "videoCallBadge": "Videochamada de {minutes} minutos",
+      "noDescription": "Sem descrição disponível.",
+      "duration": "Duração",
+      "readMore": "Ler mais",
+      "showLess": "Mostrar menos",
+      "seeTimes": "Ver horários"
+    },
+    "nextAvailable": {
+      "label": "Próxima disponibilidade",
+      "none": "Sem horários disponíveis de momento",
+      "today": "Hoje, {time}",
+      "tomorrow": "Amanhã, {time}",
+      "tooltip": "Marcar para {datetime}"
+    },
+    "unavailable": {
+      "title": "As marcações online estão temporariamente indisponíveis",
+      "description": "{expert} não está a aceitar marcações online de momento. Por favor, volte a consultar em breve.",
+      "descriptionNoName": "Esta especialista não está a aceitar marcações online de momento. Por favor, volte a consultar em breve.",
+      "error": "Não foi possível carregar a disponibilidade. Por favor, tente novamente dentro de alguns minutos."
+    },
+    "noSlots": {
+      "title": "Sem horários disponíveis de momento",
+      "description": "{expert} não tem horários disponíveis para este serviço de momento. Abrem novos horários com regularidade, por isso volte a consultar em breve ou veja os outros serviços disponíveis.",
+      "cta": "Ver outros serviços"
+    },
+    "slotTaken": {
+      "title": "Este horário já não está disponível",
+      "description": "O horário deste link de marcação privado acabou de ser ocupado. Peça um novo link a {expert} ou veja os outros serviços disponíveis."
+    },
+    "layout": {
+      "viewDescription": "Ver a descrição do serviço",
+      "dialogMeta": "Duração: {minutes} min · {location}",
+      "timezone": "Fuso horário",
+      "availableTimes": "Horários disponíveis",
+      "selectDate": "Selecione uma data para ver os horários disponíveis",
+      "noTimesForDate": "Sem horários disponíveis nesta data",
+      "timeFormat": "Formato da hora",
+      "previousMonth": "Mês anterior",
+      "nextMonth": "Mês seguinte"
+    }
+  },
+  "BookingForm": {
+    "steps": {
+      "dateTime": "Data e hora",
+      "details": "Os seus dados",
+      "payment": "Pagamento"
+    },
+    "details": {
+      "title": "Os seus dados",
+      "changeTime": "Alterar data ou hora",
+      "nameLabel": "Nome completo",
+      "emailLabel": "Email",
+      "emailPlaceholder": "o.seu@email.com",
+      "emailHint": "Enviamos para aqui a confirmação e o link da sessão.",
+      "invitedEmailHint": "Este link privado foi enviado para este email.",
+      "phoneLabel": "Telemóvel (opcional)",
+      "notesLabel": "Quer partilhar alguma coisa? (opcional)",
+      "notesPlaceholder": "Em que gostaria de trabalhar? Tudo o que ajude a preparar a sessão.",
+      "notesHint": "Só {expertName} vai ver isto.",
+      "back": "Voltar",
+      "continueToPayment": "Continuar para o pagamento",
+      "confirmBooking": "Confirmar marcação",
+      "openingPayment": "A abrir o pagamento seguro…",
+      "booking": "A marcar…",
+      "securePayment": "Pagamento seguro com Stripe. Cartão ou Multibanco.",
+      "pickAnotherTime": "Escolher outra hora"
+    },
+    "notices": {
+      "paymentCanceled": "Pagamento não concluído, nada foi cobrado. Confirme os seus dados e tente novamente, ou escolha outra hora."
+    },
+    "redirecting": {
+      "title": "A abrir o pagamento seguro…",
+      "description": "Vai ser encaminhado para a Stripe para pagar. Não feche esta janela."
+    },
+    "validation": {
+      "nameRequired": "Escreva o seu nome.",
+      "emailRequired": "Escreva o seu email.",
+      "emailInvalid": "Escreva um email válido.",
+      "tooLong": "É demasiado longo.",
+      "notesTooLong": "As notas devem ter menos de {max} caracteres."
+    },
+    "errors": {
+      "alreadyBookedByYou": "Já tem uma marcação confirmada a esta hora. Veja os detalhes no seu email, ou escolha outra hora.",
+      "paymentPending": "Já tem uma referência Multibanco para esta hora. Pague-a com os dados que enviámos por email, ou escolha outra hora.",
+      "slotTaken": "Alguém acabou de marcar esta hora. Escolha outra.",
+      "slotHeld": "Outra pessoa está a pagar esta hora neste momento. Escolha outra, ou tente novamente daqui a uns minutos.",
+      "slotUnavailable": "Esta hora já não está disponível. Escolha outra.",
+      "inviteEmailMismatch": "Este link privado só funciona com o email para o qual foi enviado.",
+      "availabilityUnavailable": "Não conseguimos verificar a disponibilidade do especialista. Tente novamente daqui a pouco.",
+      "expertCannotAcceptPayments": "Este especialista não pode receber pagamentos neste momento. Tente mais tarde.",
+      "refreshPage": "Algo mudou nesta página. Atualize-a e tente novamente.",
+      "notPayable": "Esta sessão não pode ser paga online. Contacte o especialista.",
+      "priceChanged": "O preço desta sessão mudou. Atualize a página para ver o novo preço.",
+      "checkDetails": "Confirme os seus dados e tente novamente.",
+      "tryAgain": "Tente novamente.",
+      "tooManyAttempts": "Demasiadas tentativas. Aguarde um minuto e tente novamente.",
+      "generic": "Algo correu mal. Tente novamente."
     }
   }
 }

@@ -31,6 +31,7 @@ import { stripe, withRetry } from '@/lib/integrations/stripe';
 import { alertAdmin } from '@/lib/monitoring/admin-alert';
 import { createUserNotification } from '@/lib/notifications/core';
 import { PAID_BOOKING_RETRY_WINDOW_HOURS } from '@/lib/payments/booking-failure';
+import { guestNotesFromMetadata } from '@/lib/payments/booking-notes';
 import {
   parsePaymentMetadata,
   reportDiscountOverpayment,
@@ -2571,7 +2572,7 @@ export async function handlePaymentIntentRequiresAction(paymentIntent: Stripe.Pa
             clerkUserId = meetingData.expert;
             customerEmail = meetingData.guest;
             guestName = meetingData.guestName;
-            customerNotes = meetingData.notes;
+            customerNotes = guestNotesFromMetadata(paymentIntent.metadata, meetingData.notes);
             timezone = meetingData.timezone || 'Europe/Lisbon';
 
             // Parse start time from ISO string

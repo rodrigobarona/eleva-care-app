@@ -55,6 +55,7 @@ import { sendEmail } from '@/lib/integrations/email/email';
 import { stripe } from '@/lib/integrations/stripe';
 import { alertAdmin } from '@/lib/monitoring/admin-alert';
 import { decidePaidBookingFailure } from '@/lib/payments/booking-failure';
+import { guestNotesFromMetadata } from '@/lib/payments/booking-notes';
 import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
 import { canIssuePack } from '@/lib/payments/pack-issuance';
@@ -957,6 +958,12 @@ async function handleCheckoutSession(
         meetingId: existingMeeting.id,
         hasUrl: !!existingMeeting.meetingUrl,
       });
+      // A voucher paid later: its hold is no longer needed.
+      if (isPaid) {
+        await db
+          .delete(SlotReservationTable)
+          .where(eq(SlotReservationTable.stripeSessionId, session.id));
+      }
       if (session.payment_intent) {
         await createPaymentTransferIfNotExists({ session, meetingData, paymentData, transferData });
       }
@@ -1004,7 +1011,7 @@ async function handleCheckoutSession(
         guestEmail: meetingData.guest,
         guestName: getGuestName(meetingData),
         guestPhone: meetingData.guestPhone,
-        guestNotes: meetingData.notes,
+        guestNotes: guestNotesFromMetadata(session.metadata, meetingData.notes),
         timezone: meetingData.timezone || 'UTC',
         stripeSessionId: session.id,
         stripePaymentIntentId: paymentIntentId, // 🔧 FIX: Store paymentIntentId for later lookup in payment_intent.succeeded
@@ -1069,9 +1076,14 @@ async function handleCheckoutSession(
       paymentStatus: result.meeting?.stripePaymentStatus,
     });
 
-    // Clean up any existing slot reservation since meeting is now confirmed.
-    // This is critical: if cleanup fails, the cron job may send a false "booking cancelled" email.
-    if (result.meeting && paymentIntentId) {
+    // Clean up the slot hold once the booking is paid. An unpaid voucher
+    // (Multibanco) keeps its hold until it is paid or expires: deleting it
+    // here would let another client pay for the same slot meanwhile.
+    if (
+      result.meeting &&
+      paymentIntentId &&
+      result.meeting.stripePaymentStatus === PAYMENT_STATUS_SUCCEEDED
+    ) {
       try {
         const deletedReservations = await db
           .delete(SlotReservationTable)
