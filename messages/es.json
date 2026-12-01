@@ -1142,7 +1142,10 @@
         "in_transit": "En camino",
         "pending": "En camino",
         "failed": "Fallido"
-      }
+      },
+      "includes": "Incluye",
+      "partOf": "{amount} de {total}",
+      "partialNote": "El resto de esta sesión llegó en otro pago."
     },
     "status": {
       "awaiting_payment": "Pendiente de pago",

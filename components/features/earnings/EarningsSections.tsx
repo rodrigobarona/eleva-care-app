@@ -356,7 +356,8 @@ export function PayoutHistory({
       ) : payouts.length === 0 ? (
         <EmptyState icon={Landmark} title={t('paid.empty', { period: periodLabel })} />
       ) : (
-        <Panel variant="list">
+        // One card per payment so it's clear which sessions belong to which.
+        <ul className="space-y-3">
           {payouts.map((payout) => {
             const sessions = payout.recordIds
               .map((id) => recordsById[id])
@@ -366,14 +367,23 @@ export function PayoutHistory({
             const statusKey = (['paid', 'in_transit', 'pending', 'failed'] as const).find(
               (key) => key === payout.status,
             );
+            const sessionsTotal = sessions.reduce((sum, record) => sum + record.netAmount, 0);
+            // Stripe sometimes pays one session out in two payments (e.g. 59.50
+            // and later 8.50): this payment then covers only part of it.
+            const partial = sessions.length > 0 && payout.amount < sessionsTotal;
 
             return (
-              <div key={payout.id} className="text-sm">
+              <li
+                key={payout.id}
+                className="overflow-hidden rounded-lg border border-eleva-neutral-200 bg-white text-sm"
+              >
                 <div className="flex items-center justify-between gap-3 px-4 py-3">
                   <div className="flex items-center gap-3">
-                    <Banknote className="size-4 shrink-0 text-eleva-neutral-900/50" aria-hidden />
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-eleva-neutral-100">
+                      <Banknote className="size-4 text-eleva-neutral-900/60" aria-hidden />
+                    </span>
                     <div>
-                      <p className="font-semibold tabular-nums text-eleva-neutral-900">
+                      <p className="text-base font-semibold tabular-nums text-eleva-neutral-900">
                         {fmt.money(payout.amount, payout.currency)}
                       </p>
                       <p className="text-xs text-eleva-neutral-900/60">
@@ -397,45 +407,60 @@ export function PayoutHistory({
                   )}
                 </div>
                 {(sessions.length > 0 || payout.otherAmount > 0) && (
-                  <div className="space-y-1 border-t border-eleva-neutral-200 bg-eleva-neutral-100 px-4 py-2">
-                    {sessions.map((record) => (
-                      <div
-                        key={record.id}
-                        className="flex items-center justify-between gap-2 text-xs"
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="font-medium text-eleva-neutral-900">
-                            <ClientName
-                              name={record.customerName}
-                              email={record.customerEmail}
-                              userId={userId}
-                            />
+                  <div className="border-t border-eleva-neutral-200 bg-eleva-neutral-100/60 px-4 py-3 sm:pl-16">
+                    <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-eleva-neutral-900/50">
+                      {t('paid.includes')}
+                    </p>
+                    <ul className="space-y-1.5">
+                      {sessions.map((record) => (
+                        <li
+                          key={record.id}
+                          className="flex items-baseline justify-between gap-3 text-xs"
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="font-medium text-eleva-neutral-900">
+                              <ClientName
+                                name={record.customerName}
+                                email={record.customerEmail}
+                                userId={userId}
+                              />
+                            </span>
+                            <span className="text-eleva-neutral-900/60">
+                              {' · '}
+                              {serviceLabel(record, t)}
+                              {record.sessionStartTime && ` · ${fmt.day(record.sessionStartTime)}`}
+                            </span>
                           </span>
-                          <span className="text-eleva-neutral-900/60">
-                            {' · '}
-                            {serviceLabel(record, t)}
-                            {record.sessionStartTime && ` · ${fmt.day(record.sessionStartTime)}`}
+                          <span className="shrink-0 tabular-nums text-eleva-neutral-900/60">
+                            {partial && sessions.length === 1
+                              ? t('paid.partOf', {
+                                  amount: fmt.money(payout.amount, payout.currency),
+                                  total: fmt.money(record.netAmount, record.currency),
+                                })
+                              : fmt.money(record.netAmount, record.currency)}
                           </span>
-                        </span>
-                        <span className="shrink-0 tabular-nums text-eleva-neutral-900/60">
-                          {fmt.money(record.netAmount, record.currency)}
-                        </span>
-                      </div>
-                    ))}
-                    {payout.otherAmount > 0 && (
-                      <div className="flex items-center justify-between gap-2 text-xs text-eleva-neutral-900/60">
-                        <span>{t('paid.other')}</span>
-                        <span className="tabular-nums">
-                          {fmt.money(payout.otherAmount, payout.currency)}
-                        </span>
-                      </div>
+                        </li>
+                      ))}
+                      {payout.otherAmount > 0 && (
+                        <li className="flex items-baseline justify-between gap-3 text-xs text-eleva-neutral-900/60">
+                          <span>{t('paid.other')}</span>
+                          <span className="tabular-nums">
+                            {fmt.money(payout.otherAmount, payout.currency)}
+                          </span>
+                        </li>
+                      )}
+                    </ul>
+                    {partial && (
+                      <p className="mt-2 text-xs text-eleva-neutral-900/60">
+                        {t('paid.partialNote')}
+                      </p>
                     )}
                   </div>
                 )}
-              </div>
+              </li>
             );
           })}
-        </Panel>
+        </ul>
       )}
     </section>
   );

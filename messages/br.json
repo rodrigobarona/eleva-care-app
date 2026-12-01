@@ -1142,7 +1142,10 @@
         "in_transit": "A caminho",
         "pending": "A caminho",
         "failed": "Falhou"
-      }
+      },
+      "includes": "Inclui",
+      "partOf": "{amount} de {total}",
+      "partialNote": "O restante desta sessão chegou em outro pagamento."
     },
     "status": {
       "awaiting_payment": "Aguardando pagamento",

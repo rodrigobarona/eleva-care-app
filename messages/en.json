@@ -1176,7 +1176,10 @@
         "in_transit": "On the way",
         "pending": "On the way",
         "failed": "Failed"
-      }
+      },
+      "includes": "Includes",
+      "partOf": "{amount} of {total}",
+      "partialNote": "The rest of this session came in a separate payment."
     },
     "status": {
       "awaiting_payment": "Waiting for payment",
