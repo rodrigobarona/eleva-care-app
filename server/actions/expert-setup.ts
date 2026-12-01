@@ -8,6 +8,7 @@ import { fixInconsistentMetadata } from '@/server/expert-setup-fixes';
 import {
   areAllStepsCompleted,
   type ExpertSetupStep,
+  getIncompleteSetupSteps,
   hasExpertRole,
   updateSetupCompleteFlag,
   updateSetupStepForUser,
@@ -160,6 +161,7 @@ export async function checkExpertSetupStatus() {
     return {
       success: true,
       setupStatus,
+      incompleteSteps: getIncompleteSetupSteps(setupStatus as Record<string, boolean>),
       isPublished,
       isSetupComplete: isSetupComplete || allStepsComplete,
       revalidatePath: '/setup',

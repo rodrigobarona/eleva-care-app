@@ -40,6 +40,7 @@ export default function ExpertSetupPage() {
   // Bumped on every publish toggle so an in-flight status refresh that started
   // before the toggle can't overwrite the newer value.
   const publishVersionRef = useRef(0);
+  const confettiShownRef = useRef(false);
 
   // Button text mapping by step ID
   const buttonTextMap: Record<string, string> = {
@@ -116,14 +117,10 @@ export default function ExpertSetupPage() {
             })),
           );
 
-          // Use the direct isSetupComplete flag if available
-          if (result.isSetupComplete !== undefined) {
-            const allCompleted = result.isSetupComplete;
-            if (allCompleted && !showConfetti) {
-              setShowConfetti(true);
-              const timer = setTimeout(() => setShowConfetti(false), 8000);
-              return () => clearTimeout(timer);
-            }
+          // Celebrate once per visit, not every time the confetti ends.
+          if (result.isSetupComplete && !confettiShownRef.current) {
+            confettiShownRef.current = true;
+            setShowConfetti(true);
           }
 
           // Update the profile published status (now reading from database)
@@ -137,7 +134,13 @@ export default function ExpertSetupPage() {
     };
 
     loadSetupStatus();
-  }, [isLoaded, user, showConfetti]);
+  }, [isLoaded, user]);
+
+  useEffect(() => {
+    if (!showConfetti) return;
+    const timer = setTimeout(() => setShowConfetti(false), 8000);
+    return () => clearTimeout(timer);
+  }, [showConfetti]);
 
   // Refresh status when the page gains focus (user comes back from another tab)
   useEffect(() => {

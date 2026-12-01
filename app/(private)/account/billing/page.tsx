@@ -1,5 +1,4 @@
 import { isExpert } from '@/lib/auth/roles.server';
-import { markStepComplete } from '@/server/actions/expert-setup';
 import { auth } from '@clerk/nextjs/server';
 import { redirect } from 'next/navigation';
 
@@ -48,19 +47,8 @@ export default async function BillingPage() {
       );
     }
 
-    // If Stripe Connect account is set up, mark the payment step as complete
-    if (
-      data.user.stripeConnectAccountId &&
-      data.accountStatus?.detailsSubmitted &&
-      data.accountStatus?.payoutsEnabled
-    ) {
-      // Mark payment step as complete (non-blocking)
-      // Note: markStepComplete already handles revalidatePath internally
-      markStepComplete('payment').catch((error) => {
-        console.error('Failed to mark payment step as complete:', error);
-      });
-    }
-
+    // The payment step is marked by the Stripe account webhook, not here:
+    // revalidatePath isn't allowed while a page renders.
     return <BillingPageClient dbUser={data.user} accountStatus={data.accountStatus} />;
   } catch {
     return (

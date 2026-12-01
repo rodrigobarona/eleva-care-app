@@ -54,12 +54,9 @@ export function ProfilePublishToggle({
   async function checkCompletionStatus() {
     try {
       const setupStatus = await checkExpertSetupStatus();
+      if (!setupStatus.success) throw new Error(setupStatus.error);
 
-      // Find incomplete steps
-      const incomplete = Object.entries(setupStatus.setupStatus || {})
-        .filter(([_, isComplete]) => !isComplete)
-        .map(([step]) => step);
-
+      const incomplete = setupStatus.incompleteSteps ?? [];
       setIncompleteSteps(incomplete);
 
       return incomplete.length === 0;
@@ -77,6 +74,7 @@ export function ProfilePublishToggle({
       events: 'Create at least one service',
       identity: 'Verify your identity',
       payment: 'Connect a payment account',
+      google_account: 'Connect your Google account',
     };
 
     return stepNames[step] || step;

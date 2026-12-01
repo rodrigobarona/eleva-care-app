@@ -1125,8 +1125,8 @@ export default function SecurityPage() {
         <div className="lg:col-span-2">
           <fieldset className="rounded-lg border-2 border-destructive/20 p-4">
             <p className="mb-4 text-sm text-muted-foreground">
-              Permanently delete your workspace, custom domain, and all associated links + their
-              stats. This action cannot be undone - please proceed with caution.
+              Permanently delete your sign-in account. You will be signed out and can&apos;t sign in
+              with it again. This can&apos;t be undone.
             </p>
             <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
               <DialogTrigger asChild>
@@ -1138,14 +1138,16 @@ export default function SecurityPage() {
                   <DialogDescription className="pt-4">
                     <div className="space-y-4">
                       <p className="font-semibold text-foreground">
-                        Warning: This will permanently delete your account and all associated data:
+                        This permanently deletes your sign-in account:
                       </p>
                       <ul className="list-disc space-y-2 pl-4 text-sm">
-                        <li>All your workspaces and settings</li>
-                        <li>Custom domains configurations</li>
-                        <li>All links and their analytics data</li>
-                        <li>Profile information and preferences</li>
+                        <li>Your email, password and connected Google sign-in</li>
+                        <li>Access to your bookings, clients and earnings</li>
                       </ul>
+                      <p className="text-sm">
+                        Records of past sessions and payments are kept. To have them removed, write
+                        to support@eleva.care.
+                      </p>
                       <div className="space-y-4 pt-4">
                         <div>
                           <label htmlFor="delete-confirmation" className="text-sm font-medium">

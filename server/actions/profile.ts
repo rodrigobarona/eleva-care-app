@@ -58,27 +58,10 @@ const expertProfileUpdateSchema = profileFormSchema.omit({ isVerified: true, isT
  */
 export async function updateProfile(userId: string, data: ProfileFormValues) {
   try {
-    // Retrieve existing profile to handle profile picture updates
+    // Existing profile: to keep or replace its picture
     const existingProfile = await db.query.ProfileTable.findFirst({
       where: (profile, { eq }) => eq(profile.clerkUserId, userId),
     });
-
-    // Handle profile picture blob management
-    // Only this user's own uploads: profilePicture comes from the request, so
-    // it could have been set to someone else's file before being replaced.
-    if (
-      existingProfile?.profilePicture &&
-      isOwnBlobUrl(existingProfile.profilePicture, userId) &&
-      existingProfile.profilePicture !== data.profilePicture
-    ) {
-      try {
-        // Delete old profile picture from blob storage
-        await del(existingProfile.profilePicture);
-      } catch (error) {
-        console.error('Failed to delete old profile picture:', error);
-        // Continue execution even if deletion fails
-      }
-    }
 
     // Transform and validate social media links
     const transformedData = {
@@ -157,6 +140,22 @@ export async function updateProfile(userId: string, data: ProfileFormValues) {
           }>,
         },
       });
+
+    // Only now that the new picture is saved, delete the replaced one. Only
+    // this user's own uploads: the old URL could have been set to someone
+    // else's file. (An empty picture in the form keeps the old one, above.)
+    const oldPicture = existingProfile?.profilePicture;
+    if (
+      oldPicture &&
+      oldPicture !== validatedData.profilePicture &&
+      isOwnBlobUrl(oldPicture, userId)
+    ) {
+      try {
+        await del(oldPicture);
+      } catch (error) {
+        console.error('Failed to delete old profile picture:', error);
+      }
+    }
 
     // Check if required profile fields are filled out and mark step as complete
     if (validatedData.firstName && validatedData.lastName && validatedData.shortBio) {

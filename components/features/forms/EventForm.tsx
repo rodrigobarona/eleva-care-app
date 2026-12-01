@@ -453,7 +453,7 @@ export function EventForm({
             variant="outline"
             disabled={isStripeProcessing || form.formState.isSubmitting}
           >
-            <Link href="/events">Cancel</Link>
+            <Link href="/booking/events">Cancel</Link>
           </Button>
           <Button type="submit" disabled={isStripeProcessing || form.formState.isSubmitting}>
             {isStripeProcessing ? 'Processing...' : 'Save'}

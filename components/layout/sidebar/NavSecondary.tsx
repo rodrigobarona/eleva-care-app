@@ -27,7 +27,7 @@ export function NavSecondary({ items, ...props }: NavSecondaryProps) {
           {items.map((item) => (
             <SidebarMenuItem key={item.title}>
               <SidebarMenuButton asChild size="sm">
-                <Link href={item.url} prefetch>
+                <Link href={item.url}>
                   <item.icon className="size-4" />
                   <span>{item.title}</span>
                 </Link>

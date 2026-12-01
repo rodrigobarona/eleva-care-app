@@ -85,7 +85,7 @@ export function NavMainContent({ items }: NavMainContentProps) {
               <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild isActive={pathname === '/dashboard/earnings'}>
-                    <Link href="/dashboard/earnings" prefetch>
+                    <Link href="/dashboard/earnings">
                       <Wallet className="size-4" />
                       <span>Earnings</span>
                     </Link>
@@ -93,7 +93,7 @@ export function NavMainContent({ items }: NavMainContentProps) {
                 </SidebarMenuItem>
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild isActive={pathname === '/appointments'}>
-                    <Link href="/appointments" prefetch>
+                    <Link href="/appointments">
                       <Calendar className="size-4" />
                       <span>Bookings</span>
                     </Link>
@@ -101,7 +101,7 @@ export function NavMainContent({ items }: NavMainContentProps) {
                 </SidebarMenuItem>
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild isActive={pathname === '/appointments/patients'}>
-                    <Link href="/appointments/patients" prefetch>
+                    <Link href="/appointments/patients">
                       <Users className="size-4" />
                       <span>Clients</span>
                     </Link>
@@ -116,7 +116,7 @@ export function NavMainContent({ items }: NavMainContentProps) {
                 {items.map((item) => (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton asChild isActive={pathname === item.url}>
-                      <Link href={item.url} prefetch>
+                      <Link href={item.url}>
                         <item.icon className="size-4" />
                         <span>{item.title}</span>
                       </Link>

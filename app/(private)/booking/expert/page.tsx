@@ -2,10 +2,8 @@ import { ExpertForm } from '@/components/features/forms/ExpertForm';
 import { ProfilePublishToggle } from '@/components/features/profile/ProfilePublishToggle';
 import { db } from '@/drizzle/db';
 import { ProfileTable } from '@/drizzle/schema';
-import { isExpert, isTopExpert } from '@/lib/auth/roles.server';
 import type { profileFormSchema } from '@/schema/profile';
-import { markStepCompleteNoRevalidate } from '@/server/actions/expert-setup';
-import { auth, currentUser } from '@clerk/nextjs/server';
+import { auth } from '@clerk/nextjs/server';
 import { eq } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import type { z } from 'zod';
@@ -18,52 +16,19 @@ type ExpertFormValues = z.infer<typeof profileFormSchema> & {
 };
 
 export default async function ProfilePage() {
+  // The booking layout already requires a signed-in expert.
   const { userId } = await auth();
-  const user = await currentUser();
+  if (!userId) redirect(`${process.env.NEXT_PUBLIC_CLERK_UNAUTHORIZED_URL}`);
 
-  if (!userId || !user) {
-    redirect(`${process.env.NEXT_PUBLIC_CLERK_UNAUTHORIZED_URL}`);
-  }
-
-  // Check if user is an expert using the centralized isExpert function
-  const userIsExpert = await isExpert();
-  const userIsTopExpert = await isTopExpert();
-
-  if (!userIsExpert && !userIsTopExpert) {
-    redirect('/');
-  }
-
-  // Try to find existing profile
+  // Read only: the profile row is created by the first save, and the setup
+  // step is marked there too, so nothing is written while the page renders.
   const profile = await db.query.ProfileTable.findFirst({
     where: eq(ProfileTable.clerkUserId, userId),
   });
 
-  // If profile exists and has required fields filled, mark step as complete
-  if (profile?.firstName && profile?.lastName && profile?.shortBio) {
-    // Mark profile step as complete (non-blocking)
-    try {
-      await markStepCompleteNoRevalidate('profile');
-    } catch (error) {
-      console.error('Failed to mark profile step as complete:', error);
-    }
-  }
-
-  // If no profile exists, create one with default values
   if (!profile) {
-    const newProfile = await db
-      .insert(ProfileTable)
-      .values({
-        clerkUserId: userId,
-        firstName: '', // Required fields with empty defaults
-        lastName: '',
-        isVerified: false,
-        isTopExpert: false,
-      })
-      .returning();
-
-    // Transform the newly created profile
-    const transformedProfile = {
-      ...newProfile[0],
+    const emptyProfile = {
+      clerkUserId: userId,
       socialLinks: [],
       headline: undefined,
       profilePicture: '',
@@ -73,8 +38,8 @@ export default async function ProfilePage() {
       lastName: '',
       isVerified: false,
       isTopExpert: false,
-      primaryCategoryId: newProfile[0].primaryCategoryId || undefined,
-      secondaryCategoryId: newProfile[0].secondaryCategoryId || undefined,
+      primaryCategoryId: undefined,
+      secondaryCategoryId: undefined,
     };
 
     return (
@@ -86,7 +51,7 @@ export default async function ProfilePage() {
         <div className="mb-8 rounded-lg border bg-card p-6 shadow-sm">
           <ProfilePublishToggle initialPublishedStatus={false} />
         </div>
-        <ExpertForm initialData={transformedProfile as ExpertFormValues} />
+        <ExpertForm initialData={emptyProfile as unknown as ExpertFormValues} />
       </div>
     );
   }

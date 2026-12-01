@@ -15,10 +15,11 @@ const checkExpertSetupStatusMock = jest.fn(() =>
     success: true,
     setupStatus: {
       profile: true,
-      areas: true,
-      expertise: true,
-      schedule: true,
-      pricing: true,
+      availability: true,
+      events: true,
+      identity: true,
+      payment: true,
+      google_account: true,
     },
   }),
 );
@@ -118,10 +119,11 @@ describe('toggleProfilePublication', () => {
       success: true,
       setupStatus: {
         profile: true,
-        areas: true,
-        expertise: true,
-        schedule: true,
-        pricing: true,
+        availability: true,
+        events: true,
+        identity: true,
+        payment: true,
+        google_account: true,
       },
     });
   });
@@ -269,10 +271,10 @@ describe('toggleProfilePublication', () => {
       success: true,
       setupStatus: {
         profile: true,
-        areas: false, // Not complete
-        expertise: true,
-        schedule: true,
-        pricing: false, // Not complete
+        availability: false, // Not complete
+        events: true,
+        identity: true,
+        // payment and google_account missing: count as incomplete
       },
     });
 
@@ -284,10 +286,19 @@ describe('toggleProfilePublication', () => {
       success: false,
       message: 'Cannot publish profile until all setup steps are complete',
       isPublished: false,
-      incompleteSteps: ['areas', 'pricing'],
+      incompleteSteps: ['availability', 'payment', 'google_account'],
     });
 
     // Verify no update operations
+    expect(updateSetMock).not.toHaveBeenCalled();
+  });
+
+  it('blocks publishing when the setup check fails', async () => {
+    checkExpertSetupStatusMock.mockResolvedValue({ success: false } as never);
+
+    const result = await toggleProfilePublication();
+
+    expect(result).toMatchObject({ success: false, isPublished: false });
     expect(updateSetMock).not.toHaveBeenCalled();
   });
 

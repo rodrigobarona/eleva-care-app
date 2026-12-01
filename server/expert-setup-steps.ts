@@ -31,17 +31,22 @@ export function hasExpertRole(user: { publicMetadata?: Record<string, unknown> }
  * @param setupStatus The current setup status object
  * @returns true if all steps are completed, false otherwise
  */
-export function areAllStepsCompleted(setupStatus: Record<string, boolean>): boolean {
-  const requiredSteps: ExpertSetupStep[] = [
-    'profile',
-    'availability',
-    'events',
-    'identity',
-    'payment',
-    'google_account',
-  ];
+export const REQUIRED_SETUP_STEPS: readonly ExpertSetupStep[] = [
+  'profile',
+  'availability',
+  'events',
+  'identity',
+  'payment',
+  'google_account',
+];
 
-  return requiredSteps.every((step) => setupStatus[step] === true);
+/** Required steps not marked complete; a missing entry counts as incomplete. */
+export function getIncompleteSetupSteps(setupStatus: Record<string, boolean>): ExpertSetupStep[] {
+  return REQUIRED_SETUP_STEPS.filter((step) => setupStatus[step] !== true);
+}
+
+export function areAllStepsCompleted(setupStatus: Record<string, boolean>): boolean {
+  return getIncompleteSetupSteps(setupStatus).length === 0;
 }
 
 /**

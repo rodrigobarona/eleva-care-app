@@ -8,6 +8,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import React from 'react';
 
@@ -15,12 +16,44 @@ import React from 'react';
 const SEGMENT_LABELS: Record<string, string> = {
   appointments: 'Bookings',
   patients: 'Clients',
+  expert: 'Profile',
+  schedule: 'Calendar',
+};
+
+/**
+ * Parent paths that have a page of their own. Others (`/booking`, `/admin`,
+ * an event slug, a pack id) are shown as plain text: linking them would 404.
+ */
+const LINKABLE_PATHS = new Set([
+  '/account',
+  '/account/identity',
+  '/admin/payments',
+  '/appointments',
+  '/appointments/patients',
+  '/booking/events',
+  '/booking/packs',
+  '/booking/schedule',
+  '/dashboard',
+]);
+
+/** Pages addressed by an opaque id: name them, don't show the id. */
+const ID_LABELS: Record<string, string> = {
+  patients: 'Client',
+  packs: 'Pack',
+  payments: 'Transfer',
 };
 
 function segmentLabel(paths: string[], index: number) {
   const path = paths[index];
-  // A client's page is addressed by an opaque id: name it, don't show the id.
-  if (paths[index - 1] === 'patients') return 'Client';
+  const parent = paths[index - 1];
+  if (
+    parent &&
+    ID_LABELS[parent] &&
+    !SEGMENT_LABELS[path] &&
+    path !== 'new' &&
+    path !== 'purchases'
+  )
+    return ID_LABELS[parent];
   return (
     SEGMENT_LABELS[path] ??
     path
@@ -43,12 +76,16 @@ export function AppBreadcrumbContent() {
           const label = segmentLabel(paths, index);
 
           return (
-            <React.Fragment key={path}>
+            <React.Fragment key={href}>
               <BreadcrumbItem>
                 {isLast ? (
                   <BreadcrumbPage>{label}</BreadcrumbPage>
+                ) : LINKABLE_PATHS.has(href) ? (
+                  <BreadcrumbLink asChild>
+                    <Link href={href}>{label}</Link>
+                  </BreadcrumbLink>
                 ) : (
-                  <BreadcrumbLink href={href}>{label}</BreadcrumbLink>
+                  <span>{label}</span>
                 )}
               </BreadcrumbItem>
               {!isLast && <BreadcrumbSeparator />}

@@ -40,13 +40,16 @@ describe('ProfilePublishToggle', () => {
     });
 
     (mockCheckExpertSetupStatus as any).mockResolvedValue({
+      success: true,
       setupStatus: {
         profile: true,
         events: true,
         availability: true,
         identity: true,
         payment: true,
+        google_account: true,
       },
+      incompleteSteps: [],
     });
   });
 
@@ -93,13 +96,16 @@ describe('ProfilePublishToggle', () => {
   it('should show incomplete steps dialog when setup is not complete', async () => {
     // Mock incomplete setup
     (mockCheckExpertSetupStatus as any).mockResolvedValue({
+      success: true,
       setupStatus: {
         profile: true,
         events: false,
         availability: false,
         identity: true,
         payment: false,
+        google_account: true,
       },
+      incompleteSteps: ['availability', 'events', 'payment'],
     });
 
     render(<ProfilePublishToggle {...mockProps} />);

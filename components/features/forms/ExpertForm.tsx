@@ -30,6 +30,7 @@ import { useUser } from '@clerk/nextjs';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { InfoCircledIcon } from '@radix-ui/react-icons';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -57,6 +58,7 @@ interface ExpertFormProps {
 
 export function ExpertForm({ initialData }: ExpertFormProps) {
   const { user, isLoaded: isUserLoaded } = useUser();
+  const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -226,18 +228,7 @@ export function ExpertForm({ initialData }: ExpertFormProps) {
         }
 
         profilePictureUrl = data.url;
-        setIsUploading(false);
-
-        // Delete old profile picture if it exists in blob storage
-        if (initialData?.profilePicture?.includes('public.blob.vercel-storage.com')) {
-          try {
-            await fetch(`/api/upload?url=${encodeURIComponent(initialData.profilePicture)}`, {
-              method: 'DELETE',
-            });
-          } catch (error) {
-            console.error('Failed to delete old profile picture:', error);
-          }
-        }
+        // The server deletes the replaced picture once the profile is saved.
       }
 
       // Ensure we never save a temporary blob URL to the database
@@ -263,10 +254,14 @@ export function ExpertForm({ initialData }: ExpertFormProps) {
       toast.success('Profile updated successfully');
 
       setSelectedFile(null);
+      // The saved picture is the new baseline (no stale blob/initial URL).
+      form.reset({ ...form.getValues(), profilePicture: profilePictureUrl });
+      router.refresh();
     } catch (error) {
       console.error(error);
       toast.error(error instanceof Error ? error.message : 'Something went wrong');
     } finally {
+      setIsUploading(false);
       setIsLoading(false);
     }
   }

@@ -8,6 +8,7 @@ import { HOME_EXPERTS_CACHE_TAG } from '@/lib/constants/cache-tags';
 import { logAuditEvent } from '@/lib/utils/server/audit';
 import { getRequestMetadata } from '@/lib/utils/server/server-utils';
 import { checkExpertSetupStatus } from '@/server/actions/expert-setup';
+import { getIncompleteSetupSteps } from '@/server/expert-setup-steps';
 import {
   PRACTITIONER_AGREEMENT_ACCEPTED,
   PROFILE_PUBLISHED,
@@ -50,19 +51,20 @@ export async function toggleProfilePublication() {
 
     // If trying to publish (not unpublish), check if all steps are complete
     if (targetPublishedStatus === true) {
-      // Check if all expert setup steps are complete
+      // Fail closed: a failed lookup or a missing step blocks publishing.
       const setupStatus = await checkExpertSetupStatus();
+      if (!setupStatus.success) {
+        return {
+          success: false,
+          message: 'Could not check your setup steps. Please try again.',
+          isPublished: false,
+        };
+      }
 
-      // Handle different response structures
-      const setupSteps = setupStatus.setupStatus || {};
-      const allStepsComplete = Object.values(setupSteps).every(Boolean);
-
-      if (!allStepsComplete) {
-        // Create list of incomplete steps
-        const incompleteSteps = Object.entries(setupSteps)
-          .filter(([_, complete]) => !complete)
-          .map(([step]) => step);
-
+      const incompleteSteps = getIncompleteSetupSteps(
+        (setupStatus.setupStatus ?? {}) as Record<string, boolean>,
+      );
+      if (incompleteSteps.length > 0) {
         return {
           success: false,
           message: 'Cannot publish profile until all setup steps are complete',
