@@ -19,7 +19,6 @@ import {
 import { cn } from '@/lib/utils';
 import {
   Calendar,
-  CheckSquare,
   ChevronLeft,
   Home,
   type LucideIcon,
@@ -87,14 +86,6 @@ export function NavMainContent({ items }: { items: SidebarNavItem[] }) {
               icon={Home}
               isActive={matches(pathname, '/dashboard')}
             />
-            <RequireRole roles={[...EXPERT_ROLES]}>
-              <NavLink
-                href="/setup"
-                label={t('items.setup')}
-                icon={CheckSquare}
-                isActive={matches(pathname, '/setup')}
-              />
-            </RequireRole>
           </SidebarMenu>
         </SidebarGroup>
         {/* Expert section */}

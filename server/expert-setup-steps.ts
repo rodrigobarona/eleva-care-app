@@ -1,9 +1,6 @@
 import { isExpertRole } from '@/lib/auth/roles';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
 import { invalidateUserCache } from '@/lib/cache/clerk-cache-utils';
-import { clerkClient } from '@clerk/nextjs/server';
-import { revalidatePath } from 'next/cache';
-
 /**
  * Expert setup steps for a given user, for webhooks and cron jobs.
  *
@@ -12,23 +9,11 @@ import { revalidatePath } from 'next/cache';
  * signed-in versions are the actions in `server/actions/expert-setup.ts`.
  */
 
-export type ExpertSetupStep =
-  | 'profile'
-  | 'availability'
-  | 'events'
-  | 'identity'
-  | 'payment'
-  | 'google_account';
+import { EXPERT_SETUP_STEPS, type ExpertSetupStep } from '@/lib/expert-setup-steps';
+import { clerkClient } from '@clerk/nextjs/server';
+import { revalidatePath } from 'next/cache';
 
-/** Every setup step, in the order the setup page shows them. */
-export const EXPERT_SETUP_STEPS: readonly ExpertSetupStep[] = [
-  'profile',
-  'availability',
-  'events',
-  'google_account',
-  'identity',
-  'payment',
-];
+export { EXPERT_SETUP_STEPS, type ExpertSetupStep };
 
 /** Server actions take the step from the client: accept only known steps. */
 export function isExpertSetupStep(value: unknown): value is ExpertSetupStep {

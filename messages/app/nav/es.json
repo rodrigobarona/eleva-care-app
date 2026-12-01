@@ -63,5 +63,6 @@
     "transfer": "Transferencia",
     "verifying": "Verificando",
     "verified": "Verificada"
-  }
+  },
+  "setupProgress": "{done} de {total} pasos completados"
 }

@@ -16,8 +16,17 @@ import type { SidebarNavItem, SidebarUser } from '@/components/layout/sidebar/ty
 import { ElevaMark, ElevaWordmark } from '@/components/shared/brand/ElevaLogo';
 import { useIsExpert } from '@/components/shared/providers/AuthorizationProvider';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { countCompletedSetupSteps, EXPERT_SETUP_STEPS } from '@/lib/expert-setup-steps';
 import { useUser } from '@clerk/nextjs';
-import { Calendar, ExternalLink, LifeBuoy, Link as LinkIcon, Package, User } from 'lucide-react';
+import {
+  Calendar,
+  CheckSquare,
+  ExternalLink,
+  LifeBuoy,
+  Link as LinkIcon,
+  Package,
+  User,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 
@@ -68,12 +77,32 @@ export function AppSidebar({ initialUser }: { initialUser?: SidebarUser }) {
     },
   ];
 
+  // Setup sits with the secondary links; while unfinished it shows progress.
+  const setupTotal = EXPERT_SETUP_STEPS.length;
+  const setupDone = isLoaded ? countCompletedSetupSteps(user?.unsafeMetadata?.expertSetup) : null;
+  const setupInProgress = setupDone !== null && setupDone < setupTotal;
+
   const secondaryItems: SidebarNavItem[] = [
+    ...(isExpert
+      ? [
+          {
+            title: t('items.setup'),
+            url: '/setup',
+            icon: CheckSquare,
+            ...(setupInProgress
+              ? {
+                  badge: `${setupDone}/${setupTotal}`,
+                  badgeLabel: t('setupProgress', { done: setupDone, total: setupTotal }),
+                }
+              : {}),
+          },
+        ]
+      : []),
     // The public profile link needs the expert role and a username.
     ...(isExpert && username
       ? [{ title: t('items.publicProfile'), url: `/${username}`, icon: ExternalLink }]
       : []),
-    { title: t('items.help'), url: 'mailto:patimota@gmail.com', icon: LifeBuoy },
+    { title: t('items.help'), url: 'mailto:support@eleva.care', icon: LifeBuoy },
   ];
 
   return (
