@@ -143,3 +143,34 @@ export function planDailyPayout({
 
   return best;
 }
+
+/**
+ * How much the available balance is missing, per currency, to cover the money
+ * it should hold: every ready session plus what unpaid sessions keep in it.
+ * Above zero, the missing money left the balance some other way (paid out
+ * early, a refund whose transfer wasn't reversed), so the sessions can never
+ * be paid until it's topped up or recovered: waiting alone won't fix it.
+ */
+export function balanceShortfall({
+  available,
+  rows,
+  now,
+}: {
+  available: Array<{ currency: string; amount: number }>;
+  rows: PayoutRow[];
+  now: number;
+}): Array<{ currency: string; amount: number }> {
+  const needed = new Map<string, number>();
+  for (const row of rows) {
+    const currency = row.currency.toLowerCase();
+    const amount = isReadyForPayout(row, now) ? row.amount : heldBy(row);
+    needed.set(currency, (needed.get(currency) ?? 0) + amount);
+  }
+  return [...needed.entries()]
+    .map(([currency, amount]) => {
+      const inBalance =
+        available.find((balance) => balance.currency.toLowerCase() === currency)?.amount ?? 0;
+      return { currency, amount: amount - inBalance };
+    })
+    .filter((shortfall) => shortfall.amount > 0);
+}

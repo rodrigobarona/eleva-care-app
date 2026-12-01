@@ -15,7 +15,9 @@ import { alertAdmin } from '@/lib/monitoring/admin-alert';
 import { reportCronRun } from '@/lib/monitoring/cron-job';
 import { createPayoutCompletedNotification } from '@/lib/notifications/payment';
 import {
+  balanceShortfall,
   type DailyPayoutPlan,
+  isReadyForPayout,
   type PayoutRow,
   planDailyPayout,
   sessionWindowEndsAt,
@@ -253,25 +255,40 @@ async function payOutExpert(
       minimumExtra: MINIMUM_EXTRA_PAYOUT,
     });
 
-    if (plan?.waitingRowIds.length) {
-      const stuck = rows.filter(
-        (row) =>
-          plan.waitingRowIds.includes(row.id) &&
-          now.getTime() - row.windowEndsAt > WAITING_ALERT_MS,
-      );
+    // Ready sessions this run doesn't pay: their money isn't (fully) in the
+    // balance. Also when nothing at all is payable (no plan), which used to
+    // be silent.
+    const paidNow = new Set(plan?.rowIds ?? []);
+    const waiting = rows.filter(
+      (row) => isReadyForPayout(row, now.getTime()) && !paidNow.has(row.id),
+    );
+    if (waiting.length > 0) {
       console.warn(
-        `⏳ ${connectAccountId}: sessions ${plan.waitingRowIds.join(', ')} are ready but their money isn't fully in the balance; they wait for the next run`,
+        `⏳ ${connectAccountId}: sessions ${waiting.map((row) => row.id).join(', ')} are ready but their money isn't fully in the balance; they wait for the next run`,
       );
+      const stuck = waiting.filter((row) => now.getTime() - row.windowEndsAt > WAITING_ALERT_MS);
       if (stuck.length > 0) {
+        const shortfall = balanceShortfall({
+          available: balance.available.map(({ currency, amount }) => ({ currency, amount })),
+          rows,
+          now: now.getTime(),
+        });
         await alertAdmin({
           key: `payout-waiting:${connectAccountId}`,
           title: `Sessions waiting over 3 days for their money in the expert's Stripe balance`,
           action:
-            "Check the expert's Connect balance in Stripe: the money for these sessions is missing from it.",
+            shortfall.length > 0
+              ? "The expert's balance is short of what it should hold (money paid out early, or a refund whose transfer wasn't reversed). Waiting won't fix it: top up the balance from Eleva's Stripe balance with a transfer, or recover the money."
+              : "Check the expert's Connect balance in Stripe: the money for these sessions is missing from it.",
           details: {
             connectAccountId,
             expert: expert.clerkUserId,
             paymentTransferIds: stuck.map((row) => row.id).join(', '),
+            ...(shortfall.length > 0 && {
+              shortBy: shortfall
+                .map(({ currency, amount }) => `${(amount / 100).toFixed(2)} ${currency}`)
+                .join(', '),
+            }),
           },
         });
       }

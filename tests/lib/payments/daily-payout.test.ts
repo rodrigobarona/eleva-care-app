@@ -1,4 +1,9 @@
-import { type PayoutRow, planDailyPayout, sessionWindowEndsAt } from '@/lib/payments/daily-payout';
+import {
+  balanceShortfall,
+  type PayoutRow,
+  planDailyPayout,
+  sessionWindowEndsAt,
+} from '@/lib/payments/daily-payout';
 
 const NOW = Date.UTC(2026, 11, 10, 6, 0); // payout run
 const HOUR = 60 * 60 * 1000;
@@ -92,6 +97,35 @@ describe('planDailyPayout', () => {
       minimumExtra: 1000,
     });
     expect(result).toMatchObject({ currency: 'eur', rowIds: [1], total: 6800 });
+  });
+});
+
+describe('balanceShortfall', () => {
+  const shortfall = (available: number, rows: PayoutRow[]) =>
+    balanceShortfall({ available: [{ currency: 'eur', amount: available }], rows, now: NOW });
+
+  it('is empty when the balance covers ready and held sessions', () => {
+    expect(shortfall(13600, [row({ id: 1 }), row({ id: 2, status: 'PENDING' })])).toEqual([]);
+  });
+
+  it('reports what is missing when money left the balance early', () => {
+    // Two sessions of 68.00 but only 58.50 available: nothing can ever be paid.
+    expect(
+      shortfall(5850, [
+        row({ id: 1, status: 'PENDING', windowEndsAt: NOW + HOUR }),
+        row({ id: 2, status: 'PENDING', windowEndsAt: NOW + HOUR }),
+      ]),
+    ).toEqual([{ currency: 'eur', amount: 7750 }]);
+  });
+
+  it('counts a refunded session whose money is still expected to be recovered', () => {
+    expect(
+      shortfall(6800, [row({ id: 1 }), row({ id: 2, status: 'REFUNDED', heldAmount: 5950 })]),
+    ).toEqual([{ currency: 'eur', amount: 5950 }]);
+  });
+
+  it('ignores sessions whose money is not in the available balance yet', () => {
+    expect(shortfall(0, [row({ id: 1, fundsAvailable: false })])).toEqual([]);
   });
 });
 
