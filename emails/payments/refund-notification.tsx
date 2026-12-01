@@ -233,7 +233,7 @@ export const RefundNotificationEmail = ({
             textAlign: 'center' as const,
           }}
         >
-          ⚠️ {t.title}
+          {t.title}
         </Heading>
         <Text
           style={{
@@ -275,11 +275,9 @@ export const RefundNotificationEmail = ({
           style={{
             ...ELEVA_TEXT_STYLES.heading3,
             margin: '0 0 24px 0',
-            borderBottom: `2px solid ${ELEVA_COLORS.primary}`,
-            paddingBottom: '12px',
           }}
         >
-          💰 {t.refundDetails}
+          {t.refundDetails}
         </Heading>
 
         <table
@@ -339,7 +337,6 @@ export const RefundNotificationEmail = ({
       {/* Appointment Details */}
       <Section style={{ ...ELEVA_CARD_STYLES.default, marginTop: '24px' }}>
         <Heading style={{ ...ELEVA_TEXT_STYLES.heading3, margin: '0 0 16px 0' }}>
-          📅{' '}
           {locale === 'pt'
             ? 'Detalhes da Consulta'
             : locale === 'es'

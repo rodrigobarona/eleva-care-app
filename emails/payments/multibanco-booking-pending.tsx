@@ -2,7 +2,6 @@ import * as React from 'react';
 import { EmailButton, EmailLayout } from '@/components/emails';
 import {
   createTableCellStyle,
-  ELEVA_BUTTON_STYLES,
   ELEVA_CARD_STYLES,
   ELEVA_COLORS,
   ELEVA_TEXT_STYLES,
@@ -114,6 +113,9 @@ export default function MultibancoBookingPendingTemplate({
       support: `If you have any questions or need assistance, please don't hesitate to contact our support team.`,
       minutes: 'minutes',
       paymentUrgent: 'Payment required to secure your appointment',
+      importantLabel: 'Important:',
+      expiryNotice:
+        'Payment must be completed before the expiration date to secure your appointment.',
     },
     pt: {
       subject: `Consulta com ${expertLabel} - Pagamento Pendente via Multibanco`,
@@ -140,6 +142,9 @@ export default function MultibancoBookingPendingTemplate({
         'Se tiver alguma dúvida ou precisar de ajuda, não hesite em contactar a nossa equipa de apoio.',
       minutes: 'minutos',
       paymentUrgent: 'Pagamento necessário para garantir a sua consulta',
+      importantLabel: 'Importante:',
+      expiryNotice:
+        'O pagamento tem de ser feito antes da data de expiração para garantir a sua consulta.',
     },
   };
 
@@ -164,10 +169,9 @@ export default function MultibancoBookingPendingTemplate({
             ...ELEVA_TEXT_STYLES.heading2,
             margin: '0 0 8px 0',
             textAlign: 'center' as const,
-            color: ELEVA_COLORS.warning,
           }}
         >
-          💳 {t.title}
+          {t.title}
         </Heading>
         <Text
           style={{
@@ -199,12 +203,10 @@ export default function MultibancoBookingPendingTemplate({
         <Heading
           style={{
             ...ELEVA_TEXT_STYLES.heading3,
-            margin: '0 0 24px 0',
-            borderBottom: `2px solid ${ELEVA_COLORS.primary}`,
-            paddingBottom: '12px',
+            margin: '0 0 16px 0',
           }}
         >
-          📅 {t.appointmentDetails}
+          {t.appointmentDetails}
         </Heading>
 
         <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
@@ -257,45 +259,26 @@ export default function MultibancoBookingPendingTemplate({
       </Section>
 
       {/* Premium Multibanco Payment Details */}
-      <Section
-        style={{
-          backgroundColor: ELEVA_COLORS.errorLight,
-          border: `2px solid ${ELEVA_COLORS.error}`,
-          padding: '28px',
-          borderRadius: '12px',
-          margin: '24px 0',
-        }}
-      >
+      <Section style={ELEVA_CARD_STYLES.warning}>
         <Heading
           style={{
             ...ELEVA_TEXT_STYLES.heading3,
-            margin: '0 0 24px 0',
-            color: ELEVA_COLORS.error,
-            borderBottom: `2px solid ${ELEVA_COLORS.error}`,
-            paddingBottom: '12px',
+            margin: '0 0 16px 0',
           }}
         >
-          💳 {t.paymentDetails}
+          {t.paymentDetails}
         </Heading>
 
         <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
           {multibancoEntity && (
             <tr>
-              <td
-                style={{
-                  ...createTableCellStyle(true),
-                  color: ELEVA_COLORS.error,
-                  fontWeight: ELEVA_TYPOGRAPHY.weights.medium,
-                }}
-              >
-                {t.entity}:
-              </td>
+              <td style={createTableCellStyle(true)}>{t.entity}:</td>
               <td
                 style={{
                   ...createTableCellStyle(false, 'right'),
-                  fontFamily: 'monospace',
-                  fontSize: '18px',
-                  fontWeight: ELEVA_TYPOGRAPHY.weights.bold,
+                  fontFamily: 'Menlo, Consolas, monospace',
+                  fontSize: '16px',
+                  fontWeight: ELEVA_TYPOGRAPHY.weights.semibold,
                 }}
               >
                 {multibancoEntity}
@@ -304,21 +287,13 @@ export default function MultibancoBookingPendingTemplate({
           )}
           {multibancoReference && (
             <tr>
-              <td
-                style={{
-                  ...createTableCellStyle(true),
-                  color: ELEVA_COLORS.error,
-                  fontWeight: ELEVA_TYPOGRAPHY.weights.medium,
-                }}
-              >
-                {t.reference}:
-              </td>
+              <td style={createTableCellStyle(true)}>{t.reference}:</td>
               <td
                 style={{
                   ...createTableCellStyle(false, 'right'),
-                  fontFamily: 'monospace',
-                  fontSize: '18px',
-                  fontWeight: ELEVA_TYPOGRAPHY.weights.bold,
+                  fontFamily: 'Menlo, Consolas, monospace',
+                  fontSize: '16px',
+                  fontWeight: ELEVA_TYPOGRAPHY.weights.semibold,
                 }}
               >
                 {multibancoReference}
@@ -327,21 +302,12 @@ export default function MultibancoBookingPendingTemplate({
           )}
           {multibancoAmount && multibancoAmount !== '0.00' && (
             <tr>
-              <td
-                style={{
-                  ...createTableCellStyle(true),
-                  color: ELEVA_COLORS.error,
-                  fontWeight: ELEVA_TYPOGRAPHY.weights.medium,
-                }}
-              >
-                {t.amount}:
-              </td>
+              <td style={createTableCellStyle(true)}>{t.amount}:</td>
               <td
                 style={{
                   ...createTableCellStyle(false, 'right'),
-                  fontSize: '20px',
-                  fontWeight: ELEVA_TYPOGRAPHY.weights.bold,
-                  color: ELEVA_COLORS.success,
+                  fontSize: '16px',
+                  fontWeight: ELEVA_TYPOGRAPHY.weights.semibold,
                 }}
               >
                 €{multibancoAmount}
@@ -350,20 +316,12 @@ export default function MultibancoBookingPendingTemplate({
           )}
           {voucherExpiresAt && (
             <tr>
-              <td
-                style={{
-                  ...createTableCellStyle(true),
-                  color: ELEVA_COLORS.error,
-                  fontWeight: ELEVA_TYPOGRAPHY.weights.medium,
-                }}
-              >
-                {t.expires}:
-              </td>
+              <td style={createTableCellStyle(true)}>{t.expires}:</td>
               <td
                 style={{
                   ...createTableCellStyle(false, 'right'),
-                  fontWeight: ELEVA_TYPOGRAPHY.weights.bold,
-                  color: ELEVA_COLORS.error,
+                  fontWeight: ELEVA_TYPOGRAPHY.weights.semibold,
+                  color: ELEVA_COLORS.warning,
                 }}
               >
                 {voucherExpiresAt}
@@ -375,17 +333,15 @@ export default function MultibancoBookingPendingTemplate({
         <Text
           style={{
             ...ELEVA_TEXT_STYLES.bodySmall,
-            color: ELEVA_COLORS.error,
+            color: ELEVA_COLORS.warning,
+            fontWeight: ELEVA_TYPOGRAPHY.weights.medium,
             margin: '20px 0 0 0',
-            fontStyle: 'italic',
-            padding: '16px',
-            backgroundColor: ELEVA_COLORS.surface,
-            borderRadius: '8px',
-            border: `1px solid ${ELEVA_COLORS.neutral.border}`,
+            padding: '12px',
+            backgroundColor: ELEVA_COLORS.warningLight,
+            borderRadius: '6px',
           }}
         >
-          ⏰ <strong style={{ color: ELEVA_COLORS.error }}>Important:</strong> Payment must be
-          completed before the expiration date to secure your appointment.
+          <strong>{t.importantLabel}</strong> {t.expiryNotice}
         </Text>
       </Section>
 
@@ -397,22 +353,11 @@ export default function MultibancoBookingPendingTemplate({
       {/* Premium Action Button — only render when we have a real voucher URL. */}
       {hostedVoucherUrl && (
         <Section style={{ textAlign: 'center' as const, margin: '32px 0' }}>
-          <EmailButton
-            href={hostedVoucherUrl}
-            style={{
-              ...ELEVA_BUTTON_STYLES.primary,
-              backgroundColor: ELEVA_COLORS.warning,
-              borderColor: ELEVA_COLORS.warning,
-              fontSize: '18px',
-              padding: '20px 40px',
-            }}
-          >
-            {t.viewVoucher}
-          </EmailButton>
+          <EmailButton href={hostedVoucherUrl}>{t.viewVoucher}</EmailButton>
         </Section>
       )}
 
-      <Hr style={{ margin: '40px 0', borderColor: ELEVA_COLORS.neutral.border }} />
+      <Hr style={ELEVA_TEXT_STYLES.divider} />
 
       {/* Premium Support Information */}
       <Section

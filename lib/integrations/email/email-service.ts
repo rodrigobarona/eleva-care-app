@@ -561,6 +561,7 @@ const propAdapters: Record<string, Record<string, Record<string, PropAdapter>>> 
       expert: (data) => ({
         expertName: data.expertName,
         clientName: data.customerName ?? data.clientName,
+        clientEmail: data.customerEmail ?? data.clientEmail,
         clientPhone: data.clientPhone,
         appointmentDate: data.appointmentDate,
         appointmentTime: data.appointmentTime,
@@ -618,6 +619,7 @@ const propAdapters: Record<string, Record<string, Record<string, PropAdapter>>> 
       expert: (data) => ({
         expertName: data.expertName,
         clientName: data.customerName ?? data.clientName,
+        clientEmail: data.customerEmail ?? data.clientEmail,
         clientPhone: data.clientPhone,
         appointmentDate: data.appointmentDate,
         appointmentTime: data.appointmentTime,
@@ -645,6 +647,7 @@ const propAdapters: Record<string, Record<string, Record<string, PropAdapter>>> 
       expert: (data) => ({
         expertName: data.expertName,
         clientName: data.customerName ?? data.clientName,
+        clientEmail: data.customerEmail ?? data.clientEmail,
         clientPhone: data.clientPhone,
         appointmentDate: data.appointmentDate,
         appointmentTime: data.appointmentTime,
@@ -842,6 +845,7 @@ const propAdapters: Record<string, Record<string, Record<string, PropAdapter>>> 
       expert: (data) => ({
         expertName: data.expertName,
         clientName: data.clientName,
+        clientEmail: data.clientEmail,
         clientPhone: data.clientPhone,
         appointmentDate: data.appointmentDate,
         appointmentTime: data.appointmentTime,
@@ -1161,6 +1165,8 @@ export class ElevaEmailService {
    * @param data - The appointment data to render
    * @param data.expertName - Name of the expert receiving the notification
    * @param data.clientName - Name of the patient who booked the appointment
+   * @param data.clientEmail - Optional patient email, shown as a contact row
+   * @param data.clientPhone - Optional patient phone, shown as a contact row
    * @param data.appointmentDate - Formatted appointment date (e.g., "Wednesday, January 21, 2026")
    * @param data.appointmentTime - Formatted appointment time (e.g., "12:30 PM")
    * @param data.timezone - Timezone for the appointment (e.g., "Europe/Lisbon")
@@ -1191,6 +1197,7 @@ export class ElevaEmailService {
   async renderExpertNewAppointment(data: {
     expertName: string;
     clientName: string;
+    clientEmail?: string;
     clientPhone?: string;
     appointmentDate: string;
     appointmentTime: string;
@@ -1217,6 +1224,7 @@ export class ElevaEmailService {
     const template = React.createElement(ExpertNewAppointmentTemplate, {
       expertName: data.expertName,
       clientName: data.clientName,
+      clientEmail: data.clientEmail,
       clientPhone: data.clientPhone,
       appointmentDate: data.appointmentDate,
       appointmentTime: data.appointmentTime,

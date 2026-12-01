@@ -201,7 +201,7 @@ export const ReservationExpiredEmail = ({
             color: ELEVA_COLORS.warning,
           }}
         >
-          ⏰ {title}
+          {title}
         </Heading>
       </Section>
 
@@ -228,11 +228,9 @@ export const ReservationExpiredEmail = ({
           style={{
             ...ELEVA_TEXT_STYLES.heading3,
             margin: '0 0 24px 0',
-            borderBottom: `2px solid ${ELEVA_COLORS.neutral.light}`,
-            paddingBottom: '12px',
           }}
         >
-          📅 {t.appointmentDetails}
+          {t.appointmentDetails}
         </Heading>
 
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -275,7 +273,7 @@ export const ReservationExpiredEmail = ({
             color: ELEVA_COLORS.primary,
           }}
         >
-          📋 {t.whatNext}
+          {t.whatNext}
         </Heading>
         <Text style={{ ...ELEVA_TEXT_STYLES.bodyRegular, margin: '0 0 24px 0' }}>{nextSteps}</Text>
 

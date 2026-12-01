@@ -69,7 +69,7 @@ export const ExpertPayoutNotificationEmail = ({
   supportUrl = 'https://eleva.care/support',
   _locale = 'en',
 }: ExpertPayoutNotificationProps) => {
-  const subject = `💰 Payout sent: ${currency} ${payoutAmount} for your appointment with ${clientName}`;
+  const subject = `Payout sent: ${currency} ${payoutAmount} for your appointment with ${clientName}`;
   // Build the preview conditionally so empty appointmentDate /
   // expectedArrivalDate don't render as "...on  have been sent...
   // Expected arrival: ." in the inbox preview.
@@ -106,7 +106,7 @@ export const ExpertPayoutNotificationEmail = ({
             color: ELEVA_COLORS.primary,
           }}
         >
-          💰 Payout Sent Successfully!
+          Payout Sent Successfully!
         </Heading>
         <Text
           style={{
@@ -131,7 +131,7 @@ export const ExpertPayoutNotificationEmail = ({
             color: ELEVA_COLORS.neutral.dark,
           }}
         >
-          Hello {expertName}! 👋
+          Hello {expertName}!
         </Heading>
         <Text
           style={{
@@ -168,7 +168,7 @@ export const ExpertPayoutNotificationEmail = ({
             paddingBottom: '12px',
           }}
         >
-          💰 Payout Details
+          Payout Details
         </Heading>
 
         <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
@@ -324,7 +324,7 @@ export const ExpertPayoutNotificationEmail = ({
             paddingBottom: '12px',
           }}
         >
-          🏦 Bank Transfer Information
+          Bank Transfer Information
         </Heading>
 
         <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
@@ -423,8 +423,8 @@ export const ExpertPayoutNotificationEmail = ({
             border: `1px solid ${ELEVA_COLORS.border}`,
           }}
         >
-          💡 <strong style={{ color: ELEVA_COLORS.primary }}>Note:</strong> Bank processing times
-          may vary. Most transfers arrive within 1-2 business days.
+          <strong style={{ color: ELEVA_COLORS.primary }}>Note:</strong> Bank processing times may
+          vary. Most transfers arrive within 1-2 business days.
         </Text>
       </Section>
 
@@ -449,7 +449,7 @@ export const ExpertPayoutNotificationEmail = ({
             transition: 'all 0.2s ease-in-out',
           }}
         >
-          📊 View Earnings Dashboard
+          View Earnings Dashboard
         </EmailButton>
 
         <EmailButton
@@ -468,7 +468,7 @@ export const ExpertPayoutNotificationEmail = ({
             border: `2px solid ${ELEVA_COLORS.primary}`,
           }}
         >
-          💬 Contact Support
+          Contact Support
         </EmailButton>
       </Section>
 
@@ -482,7 +482,7 @@ export const ExpertPayoutNotificationEmail = ({
             color: ELEVA_COLORS.primary,
           }}
         >
-          🎯 What&apos;s Next?
+          What&apos;s Next?
         </Heading>
 
         {[
@@ -537,7 +537,7 @@ export const ExpertPayoutNotificationEmail = ({
             fontWeight: '700',
           }}
         >
-          🙏 Thank you for providing excellent care through Eleva!
+          Thank you for providing excellent care through Eleva!
         </Text>
         <Text
           style={{

@@ -1,15 +1,13 @@
 import * as React from 'react';
-import { EmailButton, EmailLayout } from '@/components/emails';
+import { EmailDetails, EmailLayout, EmailList, EmailMeetingLink } from '@/components/emails';
+import { ELEVA_COLORS, ELEVA_TEXT_STYLES } from '@/emails/utils/brand-constants';
 import {
-  createTableCellStyle,
-  ELEVA_BUTTON_STYLES,
-  ELEVA_CARD_STYLES,
-  ELEVA_COLORS,
-  ELEVA_TEXT_STYLES,
-  ELEVA_TYPOGRAPHY,
-} from '@/emails/utils/brand-constants';
-import type { SupportedLocale } from '@/emails/utils/i18n';
-import { Heading, Hr, Section, Text } from '@react-email/components';
+  cleanEmailName,
+  formatEmailAmount,
+  normalizeLocale,
+  type SupportedLocale,
+} from '@/emails/utils/i18n';
+import { Heading, Link, Section, Text } from '@react-email/components';
 
 interface PaymentConfirmationEmailProps {
   customerName?: string;
@@ -21,41 +19,195 @@ interface PaymentConfirmationEmailProps {
   currency?: string;
   paymentMethod?: string;
   transactionId?: string;
+  /** The Google Meet link of the booked session. */
   appointmentUrl?: string;
   receiptUrl?: string;
+  /** en | pt | es | br — regional tags like `pt-BR` are normalized. */
   locale?: string;
+}
+
+interface SubjectInput {
+  amount?: string;
+  currency?: string;
+  serviceName?: string;
+  locale?: string;
+}
+
+const COPY = {
+  en: {
+    heading: 'Payment confirmed',
+    expertFallback: 'your expert',
+    greeting: (name: string) => (name ? `Hi ${name},` : 'Hi,'),
+    intro: (amount: string, expert: string) =>
+      amount
+        ? `We received your payment of ${amount} for your session with ${expert}. Your booking is confirmed.`
+        : `We received your payment for your session with ${expert}. Your booking is confirmed.`,
+    panelTitle: 'Payment summary',
+    service: 'Service',
+    expert: 'Expert',
+    date: 'Date',
+    time: 'Time',
+    amount: 'Amount paid',
+    method: 'Payment method',
+    reference: 'Payment reference',
+    receipt: 'View your receipt',
+    joinCall: 'Join the video call',
+    copyLink: 'Or copy this link:',
+    nextTitle: 'What happens next',
+    nextReceipt: 'Stripe, our payment provider, sends a separate receipt to your email.',
+    nextConfirmation:
+      'Your booking confirmation, with the meeting link and calendar invite, comes in a separate email.',
+    nextChange: 'If you need to change or cancel, write to us at support@eleva.care.',
+    subject: (amount: string, service: string) =>
+      ['Payment confirmed', amount, service].filter(Boolean).join(' · '),
+    preview: (amount: string, expert: string) =>
+      amount
+        ? `We received your payment of ${amount}. Your session with ${expert} is confirmed.`
+        : `We received your payment. Your session with ${expert} is confirmed.`,
+    methods: { Card: 'Card', 'SEPA Debit': 'SEPA Direct Debit' } as Record<string, string>,
+  },
+  pt: {
+    heading: 'Pagamento confirmado',
+    expertFallback: 'o seu especialista',
+    greeting: (name: string) => (name ? `Olá, ${name},` : 'Olá,'),
+    intro: (amount: string, expert: string) =>
+      amount
+        ? `Recebemos o seu pagamento de ${amount} pela sessão com ${expert}. A sua marcação está confirmada.`
+        : `Recebemos o seu pagamento pela sessão com ${expert}. A sua marcação está confirmada.`,
+    panelTitle: 'Resumo do pagamento',
+    service: 'Serviço',
+    expert: 'Especialista',
+    date: 'Data',
+    time: 'Hora',
+    amount: 'Valor pago',
+    method: 'Método de pagamento',
+    reference: 'Referência do pagamento',
+    receipt: 'Ver o recibo',
+    joinCall: 'Entrar na videochamada',
+    copyLink: 'Ou copie este link:',
+    nextTitle: 'Próximos passos',
+    nextReceipt: 'A Stripe, o nosso fornecedor de pagamentos, envia-lhe um recibo em separado.',
+    nextConfirmation:
+      'A confirmação da marcação, com o link da sessão e o convite de calendário, chega noutro email.',
+    nextChange: 'Se precisar de alterar ou cancelar, fale connosco em support@eleva.care.',
+    subject: (amount: string, service: string) =>
+      ['Pagamento confirmado', amount, service].filter(Boolean).join(' · '),
+    preview: (amount: string, expert: string) =>
+      amount
+        ? `Recebemos o seu pagamento de ${amount}. A sua sessão com ${expert} está confirmada.`
+        : `Recebemos o seu pagamento. A sua sessão com ${expert} está confirmada.`,
+    methods: { Card: 'Cartão', 'SEPA Debit': 'Débito Direto SEPA' } as Record<string, string>,
+  },
+  br: {
+    heading: 'Pagamento confirmado',
+    expertFallback: 'seu especialista',
+    greeting: (name: string) => (name ? `Olá, ${name},` : 'Olá,'),
+    intro: (amount: string, expert: string) =>
+      amount
+        ? `Recebemos seu pagamento de ${amount} pela sessão com ${expert}. Seu agendamento está confirmado.`
+        : `Recebemos seu pagamento pela sessão com ${expert}. Seu agendamento está confirmado.`,
+    panelTitle: 'Resumo do pagamento',
+    service: 'Serviço',
+    expert: 'Especialista',
+    date: 'Data',
+    time: 'Horário',
+    amount: 'Valor pago',
+    method: 'Forma de pagamento',
+    reference: 'Referência do pagamento',
+    receipt: 'Ver o recibo',
+    joinCall: 'Entrar na videochamada',
+    copyLink: 'Ou copie este link:',
+    nextTitle: 'Próximos passos',
+    nextReceipt: 'A Stripe, nossa processadora de pagamentos, envia um recibo separado para você.',
+    nextConfirmation:
+      'A confirmação do agendamento, com o link da sessão e o convite da agenda, chega em outro e-mail.',
+    nextChange: 'Se precisar alterar ou cancelar, fale com a gente em support@eleva.care.',
+    subject: (amount: string, service: string) =>
+      ['Pagamento confirmado', amount, service].filter(Boolean).join(' · '),
+    preview: (amount: string, expert: string) =>
+      amount
+        ? `Recebemos seu pagamento de ${amount}. Sua sessão com ${expert} está confirmada.`
+        : `Recebemos seu pagamento. Sua sessão com ${expert} está confirmada.`,
+    methods: { Card: 'Cartão', 'SEPA Debit': 'Débito Direto SEPA' } as Record<string, string>,
+  },
+  es: {
+    heading: 'Pago confirmado',
+    expertFallback: 'tu especialista',
+    greeting: (name: string) => (name ? `Hola, ${name}:` : 'Hola:'),
+    intro: (amount: string, expert: string) =>
+      amount
+        ? `Hemos recibido tu pago de ${amount} por la sesión con ${expert}. Tu reserva está confirmada.`
+        : `Hemos recibido tu pago por la sesión con ${expert}. Tu reserva está confirmada.`,
+    panelTitle: 'Resumen del pago',
+    service: 'Servicio',
+    expert: 'Especialista',
+    date: 'Fecha',
+    time: 'Hora',
+    amount: 'Importe pagado',
+    method: 'Método de pago',
+    reference: 'Referencia del pago',
+    receipt: 'Ver el recibo',
+    joinCall: 'Unirse a la videollamada',
+    copyLink: 'O copia este enlace:',
+    nextTitle: 'Próximos pasos',
+    nextReceipt: 'Stripe, nuestro proveedor de pagos, te envía un recibo aparte.',
+    nextConfirmation:
+      'La confirmación de la reserva, con el enlace de la sesión y la invitación de calendario, llega en otro correo.',
+    nextChange: 'Si necesitas cambiar o cancelar, escríbenos a support@eleva.care.',
+    subject: (amount: string, service: string) =>
+      ['Pago confirmado', amount, service].filter(Boolean).join(' · '),
+    preview: (amount: string, expert: string) =>
+      amount
+        ? `Hemos recibido tu pago de ${amount}. Tu sesión con ${expert} está confirmada.`
+        : `Hemos recibido tu pago. Tu sesión con ${expert} está confirmada.`,
+    methods: { Card: 'Tarjeta', 'SEPA Debit': 'Adeudo directo SEPA' } as Record<string, string>,
+  },
+} satisfies Record<SupportedLocale, unknown>;
+
+/**
+ * Subject line for the payment confirmation, in the reader's language
+ * (e.g. "Pagamento confirmado · 70,00 € · Fisioterapia pélvica"). Used by
+ * the template's <title> and by the `payment-universal` workflow.
+ */
+export function paymentConfirmationSubject({
+  amount,
+  currency,
+  serviceName,
+  locale,
+}: SubjectInput): string {
+  const lang = normalizeLocale(locale);
+  return COPY[lang].subject(formatEmailAmount(amount, currency, lang), (serviceName ?? '').trim());
 }
 
 /**
  * Payment confirmation email sent to the customer after a successful charge.
- * Renders payment details (amount, method, transaction id) plus the linked
- * appointment summary and optional CTA buttons.
+ * One details panel (service, expert, date, time, amount, payment method),
+ * the meeting link as a button and as plain text when known, and a short
+ * "what happens next" list — in en / pt / es / br.
  *
- * Realistic sample values live only in `PreviewProps` so React Email's dev
- * preview is rich while production rendering can never inherit them.
+ * Rows with empty values are hidden. Realistic sample values live only in
+ * `PreviewProps`.
  *
  * @example
  * ```tsx
  * <PaymentConfirmationEmail
  *   customerName="Matilde Henriques"
  *   expertName="Patricia Mota"
- *   serviceName="Physiotherapy session"
- *   appointmentDate="Tuesday, April 22, 2026"
- *   appointmentTime="2:00 PM"
+ *   serviceName="Fisioterapia pélvica"
+ *   appointmentDate="terça-feira, 22 de abril de 2026"
+ *   appointmentTime="14:00 – 14:45 (Europe/Lisbon)"
  *   amount="70.00"
  *   currency="EUR"
  *   paymentMethod="MB WAY"
- *   transactionId="pi_3TMxiDK5Ap4Um3Sp0c35isNt"
  *   appointmentUrl="https://meet.google.com/abc-defg-hij"
- *   receiptUrl="https://eleva.care/receipts/pi_..."
- *   locale="en"
+ *   locale="pt"
  * />
  * ```
  */
 export const PaymentConfirmationEmail = ({
-  customerName = 'Customer',
-  expertName = 'Your Expert',
-  serviceName = 'Your appointment',
+  customerName = '',
+  expertName = '',
+  serviceName = '',
   appointmentDate = '',
   appointmentTime = '',
   amount = '0.00',
@@ -66,226 +218,75 @@ export const PaymentConfirmationEmail = ({
   receiptUrl,
   locale = 'en',
 }: PaymentConfirmationEmailProps) => {
-  const subject = `Payment Confirmed - ${serviceName} with ${expertName}`;
-  const previewText = `Your payment of ${currency} ${amount} has been successfully processed. Your appointment is confirmed.`;
+  const lang = normalizeLocale(locale);
+  const t = COPY[lang];
+
+  const expertDisplay = cleanEmailName(expertName);
+  const expert = expertDisplay || t.expertFallback;
+  const formattedAmount = formatEmailAmount(amount, currency, lang);
+  const method = paymentMethod ? (t.methods[paymentMethod] ?? paymentMethod) : '';
+
+  const subject = paymentConfirmationSubject({ amount, currency, serviceName, locale: lang });
+  const previewText = t.preview(formattedAmount, expert);
 
   return (
-    <EmailLayout
-      subject={subject}
-      previewText={previewText}
-      headerVariant="branded"
-      footerVariant="default"
-      locale={locale as SupportedLocale}
-    >
-      {/* Premium Success Banner - Eleva Branded */}
-      <Section style={ELEVA_CARD_STYLES.success}>
-        <Heading
-          style={{
-            ...ELEVA_TEXT_STYLES.heading2,
-            margin: '0 0 8px 0',
-            textAlign: 'center' as const,
-          }}
-        >
-          ✅ Payment Confirmed!
+    <EmailLayout subject={subject} previewText={previewText} locale={lang}>
+      <Section>
+        <Heading style={{ ...ELEVA_TEXT_STYLES.heading1, margin: '0 0 20px 0' }}>
+          {t.heading}
         </Heading>
-        <Text
-          style={{
-            ...ELEVA_TEXT_STYLES.bodyRegular,
-            margin: '0',
-            textAlign: 'center' as const,
-            fontWeight: ELEVA_TYPOGRAPHY.weights.medium,
-          }}
-        >
-          Your appointment is secured and confirmed
+        <Text style={{ ...ELEVA_TEXT_STYLES.bodyRegular, margin: '0 0 8px 0' }}>
+          {t.greeting(cleanEmailName(customerName))}
+        </Text>
+        <Text style={{ ...ELEVA_TEXT_STYLES.bodyRegular, margin: '0' }}>
+          {t.intro(formattedAmount, expert)}
         </Text>
       </Section>
 
-      {/* Premium Personal Greeting */}
-      <Section style={{ margin: '32px 0' }}>
-        <Text style={{ ...ELEVA_TEXT_STYLES.bodyLarge, margin: '0 0 16px 0' }}>
-          Hello {customerName},
-        </Text>
-
-        <Text style={ELEVA_TEXT_STYLES.bodyRegular}>
-          Great news! Your payment has been successfully processed and your appointment with{' '}
-          <strong style={{ color: ELEVA_COLORS.primary }}>{expertName}</strong> is now confirmed.
-        </Text>
-      </Section>
-
-      {/* Premium Payment Details - Eleva Branded */}
-      <Section style={ELEVA_CARD_STYLES.branded}>
-        <Heading
-          style={{
-            ...ELEVA_TEXT_STYLES.heading3,
-            margin: '0 0 24px 0',
-            borderBottom: `2px solid ${ELEVA_COLORS.primary}`,
-            paddingBottom: '12px',
-          }}
-        >
-          💳 Payment Details
-        </Heading>
-
-        <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
-          <tr>
-            <td style={createTableCellStyle(true)}>Service:</td>
-            <td style={{ ...createTableCellStyle(false, 'right'), color: ELEVA_COLORS.primary }}>
-              {serviceName}
-            </td>
-          </tr>
-          {amount && amount !== '0.00' && (
-            <tr>
-              <td style={createTableCellStyle(true)}>Amount:</td>
-              <td
-                style={{
-                  ...createTableCellStyle(false, 'right'),
-                  fontSize: '20px',
-                  fontWeight: ELEVA_TYPOGRAPHY.weights.bold,
-                  color: ELEVA_COLORS.success,
-                }}
-              >
-                {currency} {amount}
-              </td>
-            </tr>
-          )}
-          {paymentMethod && (
-            <tr>
-              <td style={createTableCellStyle(true)}>Payment Method:</td>
-              <td style={createTableCellStyle(false, 'right')}>{paymentMethod}</td>
-            </tr>
-          )}
-          {transactionId && (
-            <tr>
-              <td style={createTableCellStyle(true)}>Transaction ID:</td>
-              <td
-                style={{
-                  ...createTableCellStyle(false, 'right'),
-                  fontFamily: 'monospace',
-                  fontSize: '14px',
-                }}
-              >
-                {transactionId}
-              </td>
-            </tr>
-          )}
-          <tr>
-            <td style={createTableCellStyle(true)}>Expert:</td>
-            <td style={{ ...createTableCellStyle(false, 'right'), color: ELEVA_COLORS.primary }}>
-              {expertName}
-            </td>
-          </tr>
-          {appointmentDate && (
-            <tr>
-              <td style={createTableCellStyle(true)}>Date:</td>
-              <td style={createTableCellStyle(false, 'right')}>{appointmentDate}</td>
-            </tr>
-          )}
-          {appointmentTime && (
-            <tr>
-              <td style={createTableCellStyle(true)}>Time:</td>
-              <td style={createTableCellStyle(false, 'right')}>{appointmentTime}</td>
-            </tr>
-          )}
-        </table>
-      </Section>
-
-      {/* Premium Action Buttons — render only the buttons whose URL we have,
-          and tailor the prompt text so it doesn't claim "join your appointment"
-          when only the receipt link is available. Wrapped in <Section> rather
-          than <div> for better email-client compatibility. */}
-      {(appointmentUrl || receiptUrl) && (
-        <Section style={{ textAlign: 'center' as const, margin: '32px 0' }}>
-          {appointmentUrl ? (
-            <Text style={{ ...ELEVA_TEXT_STYLES.bodyRegular, marginBottom: '24px' }}>
-              Ready to join your appointment?
-            </Text>
-          ) : (
-            <Text style={{ ...ELEVA_TEXT_STYLES.bodyRegular, marginBottom: '24px' }}>
-              Your payment receipt is ready.
-            </Text>
-          )}
-
-          <Section style={{ margin: '16px 0' }}>
-            {appointmentUrl && (
-              <EmailButton
-                href={appointmentUrl}
-                style={{
-                  ...ELEVA_BUTTON_STYLES.primary,
-                  backgroundColor: ELEVA_COLORS.primary,
-                  borderColor: ELEVA_COLORS.primary,
-                  marginRight: '12px',
-                }}
-              >
-                🎥 Join Appointment
-              </EmailButton>
-            )}
-
-            {receiptUrl && (
-              <EmailButton href={receiptUrl} style={ELEVA_BUTTON_STYLES.secondary}>
-                📄 Download Receipt
-              </EmailButton>
-            )}
-          </Section>
-        </Section>
-      )}
-
-      <Hr style={{ margin: '40px 0', borderColor: ELEVA_COLORS.neutral.border }} />
-
-      {/* Premium Support Information */}
-      <Section
-        style={{
-          ...ELEVA_CARD_STYLES.default,
-          textAlign: 'center' as const,
-        }}
+      <EmailDetails
+        title={t.panelTitle}
+        items={[
+          { label: t.service, value: serviceName },
+          { label: t.expert, value: expertDisplay },
+          { label: t.date, value: appointmentDate },
+          { label: t.time, value: appointmentTime },
+          { label: t.amount, value: formattedAmount },
+          { label: t.method, value: method },
+          { label: t.reference, value: transactionId },
+        ]}
       >
-        <Text
-          style={{
-            ...ELEVA_TEXT_STYLES.bodySmall,
-            margin: '0',
-          }}
-        >
-          <strong style={{ color: ELEVA_COLORS.primary }}>Need assistance?</strong>
-          <br />
-          If you have any questions about your payment or appointment, please contact our support
-          team.
-        </Text>
-      </Section>
+        {appointmentUrl && (
+          <EmailMeetingLink href={appointmentUrl} buttonLabel={t.joinCall} copyLabel={t.copyLink} />
+        )}
+        {receiptUrl && (
+          <Text style={{ ...ELEVA_TEXT_STYLES.bodySmall, margin: '16px 0 0 0' }}>
+            <Link href={receiptUrl} style={{ color: ELEVA_COLORS.primary }}>
+              {t.receipt}
+            </Link>
+          </Text>
+        )}
+      </EmailDetails>
 
-      {/* Premium Thank You Message */}
-      <Section
-        style={{
-          ...ELEVA_CARD_STYLES.branded,
-          textAlign: 'center' as const,
-          marginTop: '32px',
-        }}
-      >
-        <Text
-          style={{
-            ...ELEVA_TEXT_STYLES.bodyLarge,
-            color: ELEVA_COLORS.primary,
-            fontWeight: ELEVA_TYPOGRAPHY.weights.semibold,
-            margin: '0',
-          }}
-        >
-          🙏 Thank you for choosing Eleva Care!
-        </Text>
-      </Section>
+      <EmailList
+        title={t.nextTitle}
+        items={[receiptUrl ? '' : t.nextReceipt, t.nextConfirmation, t.nextChange]}
+      />
     </EmailLayout>
   );
 };
 
 export default PaymentConfirmationEmail;
 
-// Sample data for React Email preview
+// Sample data for React Email preview only — never used in production rendering.
 PaymentConfirmationEmail.PreviewProps = {
-  customerName: 'João Silva',
-  expertName: 'Dr. Maria Santos',
-  serviceName: 'Consulta de Cardiologia',
-  appointmentDate: 'Monday, February 19, 2024',
-  appointmentTime: '2:30 PM - 3:30 PM',
-  amount: '75.00',
+  customerName: 'Matilde Henriques',
+  expertName: 'Patricia Mota',
+  serviceName: 'Fisioterapia pélvica',
+  appointmentDate: 'terça-feira, 22 de abril de 2026',
+  appointmentTime: '14:00 – 14:45 (Europe/Lisbon)',
+  amount: '70.00',
   currency: 'EUR',
-  paymentMethod: 'Credit Card (•••• 4242)',
-  transactionId: 'TXN_123456789',
-  appointmentUrl: 'https://eleva.care/appointments/123',
-  receiptUrl: 'https://eleva.care/receipts/123',
+  paymentMethod: 'MB WAY',
+  appointmentUrl: 'https://meet.google.com/abc-defg-hij',
+  locale: 'pt',
 } as PaymentConfirmationEmailProps;

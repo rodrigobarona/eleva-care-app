@@ -1,6 +1,7 @@
 import * as React from 'react';
+import { ELEVA_COLORS, ELEVA_TYPOGRAPHY } from '@/emails/utils/brand-constants';
 import type { EmailContext, SupportedLocale } from '@/emails/utils/i18n';
-import { Body, Container, Head, Html, Preview } from '@react-email/components';
+import { Body, Container, Head, Html, Preview, Section } from '@react-email/components';
 
 import { EmailFooter } from './EmailFooter';
 import { EmailHeader } from './EmailHeader';
@@ -20,8 +21,13 @@ export interface EmailLayoutProps {
 }
 
 /**
- * Base Email Layout Component for Eleva Care
- * Provides consistent structure for all email templates with header/footer
+ * Base Email Layout Component for Eleva Care.
+ *
+ * A very light neutral page with one white card (thin light border, no
+ * shadow): logo header, content, compact footer. Matches the website: serif
+ * teal headings (Lora → Georgia), DM Sans body text with system fallbacks.
+ * The web fonts load only in clients that support <link> stylesheets; the
+ * fallbacks keep the same feel everywhere else.
  */
 export function EmailLayout({
   children,
@@ -36,21 +42,29 @@ export function EmailLayout({
 }: EmailLayoutProps) {
   const isDark = theme === 'dark';
 
-  // Use theme colors from emailContext if available, otherwise fallback to defaults
+  // Use theme colors from emailContext if available, otherwise the calm defaults
   const themeColors = emailContext?.theme?.colors || {
-    background: isDark ? '#1F2937' : '#F9FAFB',
-    surface: isDark ? '#374151' : '#FFFFFF',
+    background: isDark ? '#1F2937' : ELEVA_COLORS.background,
+    surface: isDark ? '#374151' : ELEVA_COLORS.surface,
+    border: isDark ? '#4B5563' : '#E3E5E5',
   };
 
   return (
-    <Html lang={locale} dir="ltr">
+    <Html lang={locale === 'br' ? 'pt-BR' : locale} dir="ltr">
       <Head>
         <title>{subject}</title>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <meta name="x-apple-disable-message-reformatting" />
         <meta name="color-scheme" content={isDark ? 'dark' : 'light'} />
+        <meta name="supported-color-schemes" content={isDark ? 'dark' : 'light'} />
         <meta name="format-detection" content="telephone=no,date=no,address=no,email=no" />
+        {/* An email, not a Next.js page: the web fonts must be linked here. */}
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+        <link
+          href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Lora:wght@400;500&display=swap"
+          rel="stylesheet"
+        />
       </Head>
 
       {previewText && <Preview>{previewText}</Preview>}
@@ -58,9 +72,10 @@ export function EmailLayout({
       <Body
         style={{
           backgroundColor: themeColors.background,
-          fontFamily: 'system-ui, -apple-system, sans-serif',
+          fontFamily: ELEVA_TYPOGRAPHY.fontFamily,
+          color: ELEVA_COLORS.neutral.dark,
           margin: 0,
-          padding: '20px 0',
+          padding: '24px 12px',
         }}
       >
         <Container
@@ -68,12 +83,10 @@ export function EmailLayout({
             maxWidth: '600px',
             margin: '0 auto',
             backgroundColor: themeColors.surface,
+            border: `1px solid ${themeColors.border}`,
             borderRadius: '12px',
-            overflow: 'hidden',
-            boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
           }}
         >
-          {/* Email Header */}
           <EmailHeader
             variant={headerVariant}
             theme={theme}
@@ -82,17 +95,16 @@ export function EmailLayout({
           />
 
           {/* Main Content */}
-          <Container
-            style={{
-              padding: '32px 24px',
-              backgroundColor: themeColors.surface,
-            }}
-          >
+          <Section className="eleva-content" style={{ padding: '24px 32px 16px 32px' }}>
             {children}
-          </Container>
+          </Section>
 
-          {/* Email Footer */}
-          <EmailFooter variant={footerVariant} theme={theme} emailContext={emailContext} />
+          <EmailFooter
+            variant={footerVariant}
+            theme={theme}
+            emailContext={emailContext}
+            locale={locale}
+          />
         </Container>
 
         {/* Global styles for email clients */}
@@ -117,10 +129,7 @@ export function EmailLayout({
             text-decoration: none;
           }
           
-          /* Outlook specific fixes */
-          .outlook-font-fix {
-            font-family: Arial, sans-serif !important;
-          }
+          a { color: #006D77; }
           
           /* Mobile responsive */
           @media screen and (max-width: 600px) {
@@ -135,6 +144,10 @@ export function EmailLayout({
             
             .mobile-text-center {
               text-align: center !important;
+            }
+
+            .eleva-content {
+              padding: 16px 20px 8px 20px !important;
             }
           }
         `}</style>

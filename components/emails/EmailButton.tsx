@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { ELEVA_COLORS, ELEVA_TYPOGRAPHY } from '@/emails/utils/brand-constants';
 import { Button } from '@react-email/components';
 
 export interface EmailButtonProps {
@@ -11,8 +12,11 @@ export interface EmailButtonProps {
 }
 
 /**
- * Shared Email Button Component for Eleva Care
- * Provides consistent styling and variants across all email templates
+ * Shared Email Button Component for Eleva Care.
+ *
+ * One teal primary button (like the website's primary action). `secondary`
+ * and `outline` are the quiet white-with-border style for a lesser action;
+ * `danger` is reserved for destructive actions.
  */
 export function EmailButton({
   href,
@@ -22,61 +26,45 @@ export function EmailButton({
   fullWidth = false,
   style = {},
 }: EmailButtonProps) {
-  // Size configurations
   const sizeStyles = {
-    sm: {
-      fontSize: '14px',
-      padding: '8px 16px',
-      borderRadius: '6px',
-    },
-    md: {
-      fontSize: '16px',
-      padding: '12px 24px',
-      borderRadius: '8px',
-    },
-    lg: {
-      fontSize: '18px',
-      padding: '16px 32px',
-      borderRadius: '10px',
-    },
+    sm: { fontSize: '14px', padding: '9px 16px' },
+    md: { fontSize: '15px', padding: '12px 22px' },
+    lg: { fontSize: '16px', padding: '14px 26px' },
   };
 
-  // Variant configurations
+  const quiet = {
+    backgroundColor: ELEVA_COLORS.surface,
+    color: ELEVA_COLORS.primary,
+    border: `1px solid ${ELEVA_COLORS.neutral.border}`,
+  };
+
   const variantStyles = {
     primary: {
-      backgroundColor: '#006D77',
+      backgroundColor: ELEVA_COLORS.primary,
       color: '#FFFFFF',
-      border: '2px solid #006D77',
+      border: `1px solid ${ELEVA_COLORS.primary}`,
     },
-    secondary: {
-      backgroundColor: '#F0FDFF',
-      color: '#006D77',
-      border: '2px solid #006D77',
-    },
-    outline: {
-      backgroundColor: 'transparent',
-      color: '#006D77',
-      border: '2px solid #006D77',
-    },
+    secondary: quiet,
+    outline: quiet,
     danger: {
-      backgroundColor: '#EF4444',
+      backgroundColor: ELEVA_COLORS.error,
       color: '#FFFFFF',
-      border: '2px solid #EF4444',
+      border: `1px solid ${ELEVA_COLORS.error}`,
     },
   };
 
-  const buttonStyles = {
+  const buttonStyles: React.CSSProperties = {
     ...sizeStyles[size],
     ...variantStyles[variant],
-    fontFamily: 'system-ui, -apple-system, sans-serif',
-    fontWeight: '600',
+    borderRadius: '8px',
+    fontFamily: ELEVA_TYPOGRAPHY.fontFamily,
+    fontWeight: '500',
+    lineHeight: '1.2',
     textDecoration: 'none',
     display: 'inline-block',
-    textAlign: 'center' as const,
-    lineHeight: '1.2',
-    cursor: 'pointer',
-    transition: 'all 0.2s ease',
+    textAlign: 'center',
     width: fullWidth ? '100%' : 'auto',
+    boxSizing: 'border-box',
     ...style,
   };
 

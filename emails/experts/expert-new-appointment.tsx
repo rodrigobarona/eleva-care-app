@@ -1,18 +1,24 @@
-import { EmailButton, EmailLayout } from '@/components/emails';
 import {
-  createTableCellStyle,
-  ELEVA_CARD_STYLES,
-  ELEVA_COLORS,
-  ELEVA_TEXT_STYLES,
-  ELEVA_TYPOGRAPHY,
-} from '@/emails/utils/brand-constants';
-import type { SupportedLocale } from '@/emails/utils/i18n';
-import { Heading, Hr, Section, Text } from '@react-email/components';
+  EmailButton,
+  EmailDetails,
+  EmailLayout,
+  EmailList,
+  EmailMeetingLink,
+} from '@/components/emails';
+import { ELEVA_COLORS, ELEVA_TEXT_STYLES } from '@/emails/utils/brand-constants';
+import {
+  cleanEmailName,
+  formatEmailDuration,
+  normalizeLocale,
+  type SupportedLocale,
+} from '@/emails/utils/i18n';
+import { Heading, Link, Section, Text } from '@react-email/components';
 import React from 'react';
 
 interface ExpertNewAppointmentProps {
   expertName?: string;
   clientName?: string;
+  clientEmail?: string;
   clientPhone?: string;
   appointmentDate?: string;
   appointmentTime?: string;
@@ -21,327 +27,281 @@ interface ExpertNewAppointmentProps {
   eventTitle?: string;
   meetLink?: string;
   notes?: string;
-  locale?: SupportedLocale;
+  /** en | pt | es | br — regional tags like `pt-BR` are normalized. */
+  locale?: SupportedLocale | string;
+}
+
+interface SubjectInput {
+  clientName?: string;
+  eventTitle?: string;
+  locale?: string;
+}
+
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://eleva.care';
+const APPOINTMENTS_URL = `${APP_URL}/appointments`;
+
+const COPY = {
+  en: {
+    heading: 'New booking',
+    clientFallback: 'A new client',
+    greeting: (name: string) => (name ? `Hi ${name},` : 'Hi,'),
+    intro: (client: string) =>
+      `${client} booked a session with you. It has been added to your calendar.`,
+    sessionFallback: 'New session',
+    online: 'Online video call (Google Meet)',
+    client: 'Client',
+    email: 'Email',
+    phone: 'Phone',
+    date: 'Date',
+    time: 'Time',
+    duration: 'Duration',
+    notes: 'Client notes',
+    joinCall: 'Join the video call',
+    copyLink: 'Or copy this link:',
+    viewAppointments: 'View your appointments',
+    nextTitle: 'Before the session',
+    nextNotes: "Read the client's notes above.",
+    nextJoin: 'Open the link a few minutes early to check your camera and microphone.',
+    nextReminder: "We'll send you a reminder before the session.",
+    subject: (service: string, client: string) =>
+      service ? `New booking: ${service} with ${client}` : `New booking with ${client}`,
+    preview: (client: string, when: string) =>
+      when ? `${client} booked a session with you: ${when}` : `${client} booked a session with you`,
+  },
+  pt: {
+    heading: 'Nova marcação',
+    clientFallback: 'Um novo cliente',
+    greeting: (name: string) => (name ? `Olá, ${name},` : 'Olá,'),
+    intro: (client: string) =>
+      `${client} marcou uma sessão consigo. Já foi adicionada ao seu calendário.`,
+    sessionFallback: 'Nova sessão',
+    online: 'Videochamada online (Google Meet)',
+    client: 'Cliente',
+    email: 'Email',
+    phone: 'Telefone',
+    date: 'Data',
+    time: 'Hora',
+    duration: 'Duração',
+    notes: 'Notas do cliente',
+    joinCall: 'Entrar na videochamada',
+    copyLink: 'Ou copie este link:',
+    viewAppointments: 'Ver as suas marcações',
+    nextTitle: 'Antes da sessão',
+    nextNotes: 'Leia as notas do cliente acima.',
+    nextJoin: 'Abra o link uns minutos antes para testar a câmara e o microfone.',
+    nextReminder: 'Vamos enviar-lhe um lembrete antes da sessão.',
+    subject: (service: string, client: string) =>
+      service ? `Nova marcação: ${service} com ${client}` : `Nova marcação com ${client}`,
+    preview: (client: string, when: string) =>
+      when ? `${client} marcou uma sessão consigo: ${when}` : `${client} marcou uma sessão consigo`,
+  },
+  br: {
+    heading: 'Novo agendamento',
+    clientFallback: 'Um novo cliente',
+    greeting: (name: string) => (name ? `Olá, ${name},` : 'Olá,'),
+    intro: (client: string) =>
+      `${client} agendou uma sessão com você. Ela já foi adicionada à sua agenda.`,
+    sessionFallback: 'Nova sessão',
+    online: 'Videochamada online (Google Meet)',
+    client: 'Cliente',
+    email: 'E-mail',
+    phone: 'Telefone',
+    date: 'Data',
+    time: 'Horário',
+    duration: 'Duração',
+    notes: 'Observações do cliente',
+    joinCall: 'Entrar na videochamada',
+    copyLink: 'Ou copie este link:',
+    viewAppointments: 'Ver seus agendamentos',
+    nextTitle: 'Antes da sessão',
+    nextNotes: 'Leia as observações do cliente acima.',
+    nextJoin: 'Abra o link alguns minutos antes para testar a câmera e o microfone.',
+    nextReminder: 'Vamos enviar um lembrete antes da sessão.',
+    subject: (service: string, client: string) =>
+      service ? `Novo agendamento: ${service} com ${client}` : `Novo agendamento com ${client}`,
+    preview: (client: string, when: string) =>
+      when
+        ? `${client} agendou uma sessão com você: ${when}`
+        : `${client} agendou uma sessão com você`,
+  },
+  es: {
+    heading: 'Nueva reserva',
+    clientFallback: 'Un nuevo cliente',
+    greeting: (name: string) => (name ? `Hola, ${name}:` : 'Hola:'),
+    intro: (client: string) =>
+      `${client} ha reservado una sesión contigo. Ya está añadida a tu calendario.`,
+    sessionFallback: 'Nueva sesión',
+    online: 'Videollamada en línea (Google Meet)',
+    client: 'Cliente',
+    email: 'Correo electrónico',
+    phone: 'Teléfono',
+    date: 'Fecha',
+    time: 'Hora',
+    duration: 'Duración',
+    notes: 'Notas del cliente',
+    joinCall: 'Unirse a la videollamada',
+    copyLink: 'O copia este enlace:',
+    viewAppointments: 'Ver tus citas',
+    nextTitle: 'Antes de la sesión',
+    nextNotes: 'Lee las notas del cliente más arriba.',
+    nextJoin: 'Abre el enlace unos minutos antes para probar la cámara y el micrófono.',
+    nextReminder: 'Te enviaremos un recordatorio antes de la sesión.',
+    subject: (service: string, client: string) =>
+      service ? `Nueva reserva: ${service} con ${client}` : `Nueva reserva con ${client}`,
+    preview: (client: string, when: string) =>
+      when
+        ? `${client} ha reservado una sesión contigo: ${when}`
+        : `${client} ha reservado una sesión contigo`,
+  },
+} satisfies Record<SupportedLocale, unknown>;
+
+/**
+ * Subject line for the expert's "new booking" email, in the expert's
+ * language. Used by the template's <title> and by the `appointment-confirmation`
+ * and `appointment-universal` (expert) workflows.
+ */
+export function expertNewAppointmentSubject({
+  clientName,
+  eventTitle,
+  locale,
+}: SubjectInput): string {
+  const t = COPY[normalizeLocale(locale)];
+  const client = cleanEmailName(clientName) || t.clientFallback.toLowerCase();
+  return t.subject((eventTitle ?? '').trim(), client);
+}
+
+/** Time with its timezone, unless the caller already put the zone in the string. */
+function timeWithZone(time: string, timezone: string): string {
+  if (!time) return '';
+  if (!timezone || time.includes(timezone)) return time;
+  return `${time} (${timezone})`;
 }
 
 /**
- * Email template sent to EXPERTS when they receive a new appointment booking
- * This is different from appointment-confirmation.tsx which is sent to PATIENTS
+ * Email sent to an EXPERT when a client books a session with them (the
+ * patient gets appointment-confirmation.tsx). One details panel with the
+ * client's name, contact (email / phone when given), date, time + timezone,
+ * duration and notes; the meeting link as a button and as plain text; a link
+ * to the appointments page; and a short "before the session" list — in
+ * en / pt / es / br.
+ *
+ * Rows with empty values are hidden. Realistic sample values live only in
+ * `PreviewProps` (see plan: fix_fake_email_content_bug).
  *
  * @example
  * ```tsx
- * import ExpertNewAppointmentTemplate from '@/emails/experts/expert-new-appointment';
- *
- * // Render the template with props
- * const emailHtml = render(
- *   <ExpertNewAppointmentTemplate
- *     expertName="Patricia Mota"
- *     clientName="Marta Carvalho"
- *     appointmentDate="Wednesday, January 21, 2026"
- *     appointmentTime="12:30 PM"
- *     timezone="Europe/Lisbon"
- *     appointmentDuration="45 minutes"
- *     eventTitle="Physical Therapy Appointment"
- *     meetLink="https://meet.google.com/abc-defg-hij"
- *     locale="en"
- *   />
- * );
+ * <ExpertNewAppointmentTemplate
+ *   expertName="Patricia Mota"
+ *   clientName="Marta Carvalho"
+ *   clientEmail="marta@example.com"
+ *   clientPhone="+351 912 345 678"
+ *   appointmentDate="quarta-feira, 21 de janeiro de 2026"
+ *   appointmentTime="12:30"
+ *   timezone="Europe/Lisbon"
+ *   appointmentDuration="45 minutes"
+ *   eventTitle="Fisioterapia pélvica"
+ *   meetLink="https://meet.google.com/abc-defg-hij"
+ *   locale="pt"
+ * />
  * ```
  */
-// Neutral fallbacks — realistic samples live only in PreviewProps below.
-// See plan: fix_fake_email_content_bug.
 export default function ExpertNewAppointmentTemplate({
-  expertName = 'Expert',
-  clientName = 'New patient',
+  expertName = '',
+  clientName = '',
+  clientEmail,
   clientPhone,
   appointmentDate = '',
   appointmentTime = '',
   timezone = '',
   appointmentDuration = '',
-  eventTitle = 'New appointment',
+  eventTitle = '',
   meetLink,
   notes,
   locale = 'en',
 }: ExpertNewAppointmentProps) {
-  const subject = `New Booking: ${eventTitle} with ${clientName}`;
-  // Build preview text dynamically so missing date/time don't produce
-  // awkward "on  at " fragments.
-  const previewText = [
-    `You have a new appointment with ${clientName}`,
-    appointmentDate ? `on ${appointmentDate}` : null,
-    appointmentTime ? `at ${appointmentTime}` : null,
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const lang = normalizeLocale(locale);
+  const t = COPY[lang];
+
+  const clientDisplay = cleanEmailName(clientName);
+  const client = clientDisplay || t.clientFallback;
+  const service = eventTitle.trim();
+  const when = [appointmentDate, appointmentTime].filter(Boolean).join(', ');
+
+  const subject = expertNewAppointmentSubject({ clientName, eventTitle, locale: lang });
+  const previewText = t.preview(client, when);
+
+  const linkStyle = { color: ELEVA_COLORS.primary, textDecoration: 'none' };
 
   return (
-    <EmailLayout
-      subject={subject}
-      previewText={previewText}
-      headerVariant="branded"
-      footerVariant="default"
-      locale={locale}
-    >
-      {/* Success Banner */}
-      <Section style={ELEVA_CARD_STYLES.success}>
-        <Heading
-          style={{
-            ...ELEVA_TEXT_STYLES.heading2,
-            margin: '0 0 8px 0',
-            textAlign: 'center' as const,
-          }}
-        >
-          📅 New Appointment Booked!
+    <EmailLayout subject={subject} previewText={previewText} locale={lang}>
+      <Section>
+        <Heading style={{ ...ELEVA_TEXT_STYLES.heading1, margin: '0 0 20px 0' }}>
+          {t.heading}
         </Heading>
-        <Text
-          style={{
-            ...ELEVA_TEXT_STYLES.bodyRegular,
-            margin: '0',
-            textAlign: 'center' as const,
-            fontWeight: ELEVA_TYPOGRAPHY.weights.medium,
-          }}
-        >
-          A patient has booked a consultation with you
+        <Text style={{ ...ELEVA_TEXT_STYLES.bodyRegular, margin: '0 0 8px 0' }}>
+          {t.greeting(cleanEmailName(expertName))}
         </Text>
+        <Text style={{ ...ELEVA_TEXT_STYLES.bodyRegular, margin: '0' }}>{t.intro(client)}</Text>
       </Section>
 
-      {/* Personal Greeting to Expert */}
-      <Section style={{ margin: '32px 0' }}>
-        <Heading style={ELEVA_TEXT_STYLES.heading1}>New Appointment Confirmed</Heading>
-
-        <Text style={{ ...ELEVA_TEXT_STYLES.bodyLarge, margin: '0 0 16px 0' }}>
-          Hello {expertName},
-        </Text>
-
-        <Text style={ELEVA_TEXT_STYLES.bodyRegular}>
-          Great news! <strong style={{ color: ELEVA_COLORS.primary }}>{clientName}</strong> has
-          booked an appointment with you. The booking has been confirmed and added to your calendar.
-        </Text>
-      </Section>
-
-      {/* Appointment Details */}
-      <Section style={ELEVA_CARD_STYLES.branded}>
-        <Heading
-          style={{
-            ...ELEVA_TEXT_STYLES.heading3,
-            margin: '0 0 24px 0',
-            borderBottom: `2px solid ${ELEVA_COLORS.primary}`,
-            paddingBottom: '12px',
-          }}
-        >
-          📋 Appointment Details
-        </Heading>
-
-        <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
-          <tbody>
-            <tr>
-              <td style={createTableCellStyle(true)}>Service:</td>
-              <td style={{ ...createTableCellStyle(false, 'right'), color: ELEVA_COLORS.primary }}>
-                {eventTitle}
-              </td>
-            </tr>
-            <tr>
-              <td style={createTableCellStyle(true)}>Patient:</td>
-              <td style={{ ...createTableCellStyle(false, 'right'), color: ELEVA_COLORS.primary }}>
-                {clientName}
-              </td>
-            </tr>
-            {clientPhone && (
-              <tr>
-                <td style={createTableCellStyle(true)}>Phone:</td>
-                <td style={createTableCellStyle(false, 'right')}>
-                  <a
-                    href={`tel:${clientPhone}`}
-                    style={{ color: ELEVA_COLORS.primary, textDecoration: 'none' }}
-                  >
-                    {clientPhone}
-                  </a>
-                </td>
-              </tr>
-            )}
-            {/* Date / time are coupled — a time without a date would be
-                confusing to an expert reading this notification. Render any
-                of the three permutations cleanly. */}
-            {appointmentDate && appointmentTime && (
-              <tr>
-                <td style={createTableCellStyle(true)}>Date &amp; Time:</td>
-                <td style={createTableCellStyle(false, 'right')}>
-                  {appointmentDate} at {appointmentTime}
-                  {timezone && ` (${timezone})`}
-                </td>
-              </tr>
-            )}
-            {appointmentDate && !appointmentTime && (
-              <tr>
-                <td style={createTableCellStyle(true)}>Date:</td>
-                <td style={createTableCellStyle(false, 'right')}>{appointmentDate}</td>
-              </tr>
-            )}
-            {!appointmentDate && appointmentTime && (
-              <tr>
-                <td style={createTableCellStyle(true)}>Time:</td>
-                <td style={createTableCellStyle(false, 'right')}>
-                  {appointmentTime}
-                  {timezone && ` (${timezone})`}
-                </td>
-              </tr>
-            )}
-            {appointmentDuration && (
-              <tr>
-                <td style={createTableCellStyle(true)}>Duration:</td>
-                <td style={createTableCellStyle(false, 'right')}>{appointmentDuration}</td>
-              </tr>
-            )}
-            {notes && (
-              <tr>
-                <td style={createTableCellStyle(true)}>Patient Notes:</td>
-                <td style={createTableCellStyle(false, 'right')}>{notes}</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </Section>
-
-      {/* Video Call Section */}
-      {meetLink && (
-        <Section style={ELEVA_CARD_STYLES.warning}>
-          <Heading
-            style={{
-              ...ELEVA_TEXT_STYLES.heading3,
-              color: ELEVA_COLORS.warning,
-              margin: '0 0 16px 0',
-            }}
-          >
-            🔗 Virtual Consultation Link
-          </Heading>
-
-          <Text style={{ ...ELEVA_TEXT_STYLES.bodyRegular, color: ELEVA_COLORS.warning }}>
-            Use this link to join the video consultation at the scheduled time:
-          </Text>
-
-          <Section style={{ textAlign: 'center' as const, margin: '20px 0' }}>
-            <EmailButton href={meetLink} variant="primary" size="lg">
-              🎥 Join Video Call
-            </EmailButton>
-          </Section>
-
-          <Text
-            style={{
-              ...ELEVA_TEXT_STYLES.caption,
-              color: ELEVA_COLORS.warning,
-              padding: '16px',
-              backgroundColor: ELEVA_COLORS.background,
-              borderRadius: '8px',
-              border: `1px solid ${ELEVA_COLORS.neutral.light}`,
-              fontStyle: 'italic',
-            }}
-          >
-            💡 <strong style={{ color: ELEVA_COLORS.warning }}>Reminder:</strong> Please join 2-3
-            minutes early to ensure everything is set up.
-          </Text>
-        </Section>
-      )}
-
-      {/* Preparation Tips */}
-      <Section style={ELEVA_CARD_STYLES.default}>
-        <Heading
-          style={{
-            ...ELEVA_TEXT_STYLES.heading3,
-            margin: '0 0 20px 0',
-          }}
-        >
-          📝 Before the Appointment
-        </Heading>
-
-        <Text
-          style={{
-            ...ELEVA_TEXT_STYLES.bodyRegular,
-            margin: '0 0 12px 0',
-            paddingLeft: '8px',
-            borderLeft: `3px solid ${ELEVA_COLORS.secondary}`,
-          }}
-        >
-          • <strong style={{ color: ELEVA_COLORS.primary }}>Review:</strong> Check the patient notes
-          above for context
-        </Text>
-        <Text
-          style={{
-            ...ELEVA_TEXT_STYLES.bodyRegular,
-            margin: '0 0 12px 0',
-            paddingLeft: '8px',
-            borderLeft: `3px solid ${ELEVA_COLORS.secondary}`,
-          }}
-        >
-          • <strong style={{ color: ELEVA_COLORS.primary }}>Prepare:</strong> Have any relevant
-          resources ready
-        </Text>
-        <Text
-          style={{
-            ...ELEVA_TEXT_STYLES.bodyRegular,
-            margin: '0 0 12px 0',
-            paddingLeft: '8px',
-            borderLeft: `3px solid ${ELEVA_COLORS.secondary}`,
-          }}
-        >
-          • <strong style={{ color: ELEVA_COLORS.primary }}>Test:</strong> Ensure your camera and
-          microphone work
-        </Text>
-      </Section>
-
-      <Hr style={{ border: 'none', borderTop: '1px solid #E2E8F0', margin: '40px 0' }} />
-
-      {/* Dashboard Link */}
-      <Section style={{ margin: '32px 0' }}>
-        <Text style={ELEVA_TEXT_STYLES.bodyRegular}>
-          <strong style={{ color: ELEVA_COLORS.primary }}>Manage your appointments</strong>
-          <br />
-          View and manage all your appointments in your dashboard.
-        </Text>
-
-        <Section style={{ textAlign: 'center' as const, margin: '20px 0' }}>
-          <EmailButton href="https://eleva.care/dashboard/appointments" variant="primary" size="lg">
-            View Dashboard
-          </EmailButton>
-        </Section>
-      </Section>
-
-      {/* Thank You */}
-      <Section
-        style={{
-          ...ELEVA_CARD_STYLES.branded,
-          textAlign: 'center' as const,
-          marginTop: '32px',
-        }}
+      <EmailDetails
+        title={service || t.sessionFallback}
+        subtitle={meetLink ? t.online : undefined}
+        items={[
+          { label: t.client, value: clientDisplay },
+          {
+            label: t.email,
+            value: clientEmail?.trim() ? (
+              <Link href={`mailto:${clientEmail.trim()}`} style={linkStyle}>
+                {clientEmail.trim()}
+              </Link>
+            ) : undefined,
+          },
+          {
+            label: t.phone,
+            value: clientPhone?.trim() ? (
+              <Link href={`tel:${clientPhone.replace(/\s+/g, '')}`} style={linkStyle}>
+                {clientPhone.trim()}
+              </Link>
+            ) : undefined,
+          },
+          { label: t.date, value: appointmentDate },
+          { label: t.time, value: timeWithZone(appointmentTime, timezone) },
+          { label: t.duration, value: formatEmailDuration(appointmentDuration, lang) },
+          { label: t.notes, value: notes },
+        ]}
       >
-        <Text
-          style={{
-            ...ELEVA_TEXT_STYLES.bodyLarge,
-            fontWeight: ELEVA_TYPOGRAPHY.weights.semibold,
-            color: ELEVA_COLORS.primary,
-            margin: '0',
-          }}
-        >
-          🙏 Thank you for being part of Eleva Care!
-        </Text>
-        <Text style={{ ...ELEVA_TEXT_STYLES.bodyRegular, margin: '8px 0 0 0' }}>
-          Together, we&apos;re providing exceptional healthcare to women.
-        </Text>
+        {meetLink && (
+          <EmailMeetingLink href={meetLink} buttonLabel={t.joinCall} copyLabel={t.copyLink} />
+        )}
+      </EmailDetails>
+
+      <Section style={{ margin: '0 0 8px 0' }}>
+        <EmailButton href={APPOINTMENTS_URL} variant={meetLink ? 'secondary' : 'primary'}>
+          {t.viewAppointments}
+        </EmailButton>
       </Section>
+
+      <EmailList
+        title={t.nextTitle}
+        items={[notes?.trim() ? t.nextNotes : '', meetLink ? t.nextJoin : '', t.nextReminder]}
+      />
     </EmailLayout>
   );
 }
 
-// Preview props for React Email
+// Sample data for React Email preview only — never used in production rendering.
 ExpertNewAppointmentTemplate.PreviewProps = {
   expertName: 'Patricia Mota',
   clientName: 'Marta Carvalho',
+  clientEmail: 'marta.carvalho@example.com',
   clientPhone: '+351 912 345 678',
-  appointmentDate: 'Wednesday, January 21, 2026',
-  appointmentTime: '12:30 PM',
+  appointmentDate: 'quarta-feira, 21 de janeiro de 2026',
+  appointmentTime: '12:30',
   timezone: 'Europe/Lisbon',
   appointmentDuration: '45 minutes',
-  eventTitle: 'Physical Therapy Appointment',
+  eventTitle: 'Fisioterapia pélvica',
   meetLink: 'https://meet.google.com/qse-fcws-idk',
-  notes: 'First consultation - health check',
-  locale: 'en',
+  notes: 'Dor lombar desde o segundo trimestre.',
+  locale: 'pt',
 } as ExpertNewAppointmentProps;

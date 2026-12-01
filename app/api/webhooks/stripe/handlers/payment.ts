@@ -49,7 +49,7 @@ import { redisManager } from '@/lib/redis/manager';
 import { findBlockedDateConflict } from '@/lib/utils/blocked-dates';
 import { extractLocaleFromPaymentIntent } from '@/lib/utils/locale';
 import { logAuditEvent } from '@/lib/utils/server/audit';
-import { format, toZonedTime } from 'date-fns-tz';
+import { format } from 'date-fns-tz';
 import { and, eq, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import Stripe from 'stripe';
 
@@ -385,6 +385,7 @@ async function createDeferredCalendarEvent(
         meetingId: meeting.id,
         clerkUserId: meeting.clerkUserId,
         guestName: meeting.guestName,
+        guestEmail: meeting.guestEmail,
         guestPhone: meeting.guestPhone,
         guestNotes: meeting.guestNotes,
         guestTimezone: meeting.timezone,
@@ -1749,21 +1750,17 @@ export async function handlePaymentSucceeded(
           const meetingTimezone = meetingDetails.timezone || 'UTC'; // Default to UTC if not set
           const durationMinutes = meetingDetails.event.durationInMinutes;
 
-          // Format date and time for the email
-          const zonedStartTime = toZonedTime(meetingStartTime, meetingTimezone);
-          const appointmentDate = format(zonedStartTime, 'EEEE, MMMM d, yyyy', {
-            timeZone: meetingTimezone,
-          });
-          const startTimeFormatted = format(zonedStartTime, 'h:mm a', {
-            timeZone: meetingTimezone,
-          });
-
-          const endTime = new Date(meetingStartTime.getTime() + durationMinutes * 60000);
-          const zonedEndTime = toZonedTime(endTime, meetingTimezone);
-          const endTimeFormatted = format(zonedEndTime, 'h:mm a', { timeZone: meetingTimezone });
-
-          const appointmentTime = `${startTimeFormatted} - ${endTimeFormatted} (${meetingTimezone})`;
-          const appointmentDuration = `${durationMinutes} minutes`;
+          // In the client's language and timezone (was always English).
+          const emailLocale = extractLocaleFromPaymentIntent(paymentIntent);
+          const startParts = emailDateParts(meetingStartTime, meetingTimezone, emailLocale);
+          const endParts = emailDateParts(
+            new Date(meetingStartTime.getTime() + durationMinutes * 60000),
+            meetingTimezone,
+            emailLocale,
+          );
+          const appointmentDate = startParts.date;
+          const appointmentTime = `${startParts.time} – ${endParts.time} (${meetingTimezone})`;
+          const appointmentDuration = `${durationMinutes} min`;
 
           try {
             console.log(`Attempting to trigger payment receipt via Novu workflow to ${guestEmail}`);
@@ -1993,16 +1990,17 @@ export async function handlePaymentFailed(paymentIntent: Stripe.PaymentIntent) {
         const meetingTimezone = meetingDetails.timezone || 'UTC';
         const durationMinutes = eventInfo.durationInMinutes;
 
-        const zonedStartTime = toZonedTime(meetingStartTime, meetingTimezone);
-        const appointmentDate = format(zonedStartTime, 'EEEE, MMMM d, yyyy', {
-          timeZone: meetingTimezone,
-        });
-        const startTimeFormatted = format(zonedStartTime, 'h:mm a', { timeZone: meetingTimezone });
-        const endTime = new Date(meetingStartTime.getTime() + durationMinutes * 60000);
-        const zonedEndTime = toZonedTime(endTime, meetingTimezone);
-        const endTimeFormatted = format(zonedEndTime, 'h:mm a', { timeZone: meetingTimezone });
-        const appointmentTime = `${startTimeFormatted} - ${endTimeFormatted} (${meetingTimezone})`;
-        const appointmentDuration = `${durationMinutes} minutes`;
+        // In the client's language and timezone (was always English).
+        const emailLocale = extractLocaleFromPaymentIntent(paymentIntent);
+        const startParts = emailDateParts(meetingStartTime, meetingTimezone, emailLocale);
+        const endParts = emailDateParts(
+          new Date(meetingStartTime.getTime() + durationMinutes * 60000),
+          meetingTimezone,
+          emailLocale,
+        );
+        const appointmentDate = startParts.date;
+        const appointmentTime = `${startParts.time} – ${endParts.time} (${meetingTimezone})`;
+        const appointmentDuration = `${durationMinutes} min`;
 
         try {
           console.log(

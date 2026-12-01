@@ -2,7 +2,6 @@ import * as React from 'react';
 import { EmailButton, EmailLayout } from '@/components/emails';
 import {
   createTableCellStyle,
-  ELEVA_BUTTON_STYLES,
   ELEVA_CARD_STYLES,
   ELEVA_COLORS,
   ELEVA_TEXT_STYLES,
@@ -112,7 +111,7 @@ export default function MultibancoPaymentReminderTemplate({
       title: `Payment Reminder - ${serviceLabel}`,
       greeting: 'Hello',
       reminderMessage: `This is a ${reminderType} reminder that your payment for the appointment with <strong>${expertLabel}</strong> is still pending and will expire soon.`,
-      urgentWarning: `⚠️ Don't lose your appointment! Payment expires in ${daysRemaining} day${daysRemaining !== 1 ? 's' : ''}.`,
+      urgentWarning: `Don't lose your appointment! Payment expires in ${daysRemaining} day${daysRemaining !== 1 ? 's' : ''}.`,
       appointmentDetails: 'Appointment Details',
       paymentDetails: 'Multibanco Payment Details',
       service: 'Service',
@@ -127,7 +126,7 @@ export default function MultibancoPaymentReminderTemplate({
       expires: 'Expires',
       actionRequired:
         "<strong>Action Required:</strong> Complete your payment now to secure your healthcare appointment. We're here to help if you need any assistance.",
-      payNowUrgent: '🚨 PAY NOW - EXPIRES SOON!',
+      payNowUrgent: 'PAY NOW - EXPIRES SOON!',
       completePayment: 'Complete Payment',
       warningTitle: "What happens if I don't pay in time?",
       warningText:
@@ -135,6 +134,10 @@ export default function MultibancoPaymentReminderTemplate({
       support: "Need help with payment? Contact our support team and we'll be happy to assist you.",
       minutes: 'minutes',
       paymentExpiring: 'Payment expiring soon - Secure your appointment now',
+      urgentLabel: 'Urgent:',
+      importantLabel: 'Important:',
+      expiryNotice:
+        'Payment must be completed before the expiration date to secure your appointment.',
     },
     pt: {
       urgent: 'URGENTE',
@@ -145,7 +148,7 @@ export default function MultibancoPaymentReminderTemplate({
       title: `Lembrete de Pagamento - ${serviceLabel}`,
       greeting: 'Olá',
       reminderMessage: `Este é um lembrete ${reminderType === 'urgent' ? 'urgente' : 'gentil'} de que o seu pagamento para a consulta com <strong>${expertLabel}</strong> ainda está pendente e expirará em breve.`,
-      urgentWarning: `⚠️ Não perca a sua consulta! O pagamento expira em ${daysRemaining} dia${daysRemaining !== 1 ? 's' : ''}.`,
+      urgentWarning: `Não perca a sua consulta! O pagamento expira em ${daysRemaining} dia${daysRemaining !== 1 ? 's' : ''}.`,
       appointmentDetails: 'Detalhes da Consulta',
       paymentDetails: 'Detalhes do Pagamento Multibanco',
       service: 'Serviço',
@@ -160,7 +163,7 @@ export default function MultibancoPaymentReminderTemplate({
       expires: 'Expira',
       actionRequired:
         '<strong>Ação Necessária:</strong> Complete o seu pagamento agora para garantir a sua consulta. Estamos aqui para ajudar se precisar de assistência.',
-      payNowUrgent: '🚨 PAGAR AGORA - EXPIRA EM BREVE!',
+      payNowUrgent: 'PAGAR AGORA - EXPIRA EM BREVE!',
       completePayment: 'Completar Pagamento',
       warningTitle: 'O que acontece se não pagar a tempo?',
       warningText:
@@ -169,6 +172,10 @@ export default function MultibancoPaymentReminderTemplate({
         'Precisa de ajuda com o pagamento? Contacte a nossa equipa de apoio e ficaremos felizes em ajudá-lo.',
       minutes: 'minutos',
       paymentExpiring: 'Pagamento a expirar em breve - Garanta a sua consulta agora',
+      urgentLabel: 'Urgente:',
+      importantLabel: 'Importante:',
+      expiryNotice:
+        'O pagamento tem de ser feito antes da data de expiração para garantir a sua consulta.',
     },
   };
 
@@ -191,9 +198,8 @@ export default function MultibancoPaymentReminderTemplate({
         <Section
           style={{
             backgroundColor: ELEVA_COLORS.errorLight,
-            border: `3px solid ${ELEVA_COLORS.error}`,
-            padding: '24px',
-            borderRadius: '12px',
+            padding: '16px 20px',
+            borderRadius: '8px',
             margin: '0 0 24px 0',
             textAlign: 'center' as const,
           }}
@@ -221,7 +227,7 @@ export default function MultibancoPaymentReminderTemplate({
             color: ELEVA_COLORS.warning,
           }}
         >
-          💳 {t.title}
+          {t.title}
         </Heading>
         <Text
           style={{
@@ -254,11 +260,9 @@ export default function MultibancoPaymentReminderTemplate({
           style={{
             ...ELEVA_TEXT_STYLES.heading3,
             margin: '0 0 24px 0',
-            borderBottom: `2px solid ${ELEVA_COLORS.primary}`,
-            paddingBottom: '12px',
           }}
         >
-          📅 {t.appointmentDetails}
+          {t.appointmentDetails}
         </Heading>
 
         <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
@@ -328,11 +332,9 @@ export default function MultibancoPaymentReminderTemplate({
             ...ELEVA_TEXT_STYLES.heading3,
             margin: '0 0 24px 0',
             color: isUrgent ? ELEVA_COLORS.error : ELEVA_COLORS.warning,
-            borderBottom: `2px solid ${isUrgent ? ELEVA_COLORS.error : ELEVA_COLORS.warning}`,
-            paddingBottom: '12px',
           }}
         >
-          💳 {t.paymentDetails}
+          {t.paymentDetails}
         </Heading>
 
         <table style={{ width: '100%', borderCollapse: 'collapse' as const }}>
@@ -434,19 +436,14 @@ export default function MultibancoPaymentReminderTemplate({
           style={{
             ...ELEVA_TEXT_STYLES.bodySmall,
             color: isUrgent ? ELEVA_COLORS.error : ELEVA_COLORS.warning,
+            fontWeight: ELEVA_TYPOGRAPHY.weights.medium,
             margin: '20px 0 0 0',
-            fontStyle: 'italic',
-            padding: '16px',
-            backgroundColor: ELEVA_COLORS.surface,
-            borderRadius: '8px',
-            border: `1px solid ${ELEVA_COLORS.neutral.border}`,
+            padding: '12px',
+            backgroundColor: isUrgent ? ELEVA_COLORS.errorLight : ELEVA_COLORS.warningLight,
+            borderRadius: '6px',
           }}
         >
-          ⏰{' '}
-          <strong style={{ color: isUrgent ? ELEVA_COLORS.error : ELEVA_COLORS.warning }}>
-            {isUrgent ? 'URGENT:' : 'Important:'}
-          </strong>{' '}
-          Payment must be completed before the expiration date to secure your appointment.
+          <strong>{isUrgent ? t.urgentLabel : t.importantLabel}</strong> {t.expiryNotice}
         </Text>
       </Section>
 
@@ -462,17 +459,7 @@ export default function MultibancoPaymentReminderTemplate({
           An empty href would otherwise reload the email view in some clients. */}
       {hostedVoucherUrl && (
         <Section style={{ textAlign: 'center' as const, margin: '32px 0' }}>
-          <EmailButton
-            href={hostedVoucherUrl}
-            style={{
-              ...ELEVA_BUTTON_STYLES.primary,
-              backgroundColor: isUrgent ? ELEVA_COLORS.error : ELEVA_COLORS.warning,
-              borderColor: isUrgent ? ELEVA_COLORS.error : ELEVA_COLORS.warning,
-              fontSize: isUrgent ? '20px' : '18px',
-              padding: isUrgent ? '24px 48px' : '20px 40px',
-              animation: isUrgent ? 'pulse 2s infinite' : 'none',
-            }}
-          >
+          <EmailButton href={hostedVoucherUrl}>
             {isUrgent ? t.payNowUrgent : t.completePayment}
           </EmailButton>
         </Section>

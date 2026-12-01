@@ -1,6 +1,7 @@
 import * as React from 'react';
+import { ELEVA_COLORS, ELEVA_TYPOGRAPHY } from '@/emails/utils/brand-constants';
 import type { EmailContext } from '@/emails/utils/i18n';
-import { Column, Container, Img, Link, Row, Section } from '@react-email/components';
+import { Column, Img, Link, Row, Section } from '@react-email/components';
 
 export interface EmailHeaderProps {
   variant?: 'default' | 'minimal' | 'branded';
@@ -16,8 +17,11 @@ export interface EmailHeaderProps {
 const DEFAULT_BASE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://eleva.care';
 
 /**
- * Shared Email Header Component for Eleva Care
- * Used across all email templates for consistent branding
+ * Shared Email Header Component for Eleva Care.
+ *
+ * The colour logo on white, like the website header. Every variant renders
+ * the same calm header — `branded` no longer paints a teal bar; it is kept
+ * as a prop value so existing templates keep compiling.
  */
 export function EmailHeader({
   variant = 'default',
@@ -27,126 +31,67 @@ export function EmailHeader({
   emailContext,
   userContext,
 }: EmailHeaderProps) {
-  // For branded variant, force dark theme for white logo visibility
-  const effectiveTheme = variant === 'branded' ? 'dark' : theme;
-  const isDark = effectiveTheme === 'dark';
-
-  // Get logo based on effective theme - white logo for branded (green) backgrounds
+  const isDark = theme === 'dark';
   const logoSrc = isDark
     ? `${DEFAULT_BASE_URL}/eleva-logo-white.png`
     : `${DEFAULT_BASE_URL}/eleva-logo-color.png`;
 
-  // Use theme colors from emailContext if available
   const themeColors = emailContext?.theme?.colors;
+  const textColor = themeColors?.text.secondary || ELEVA_COLORS.neutral.light;
 
-  // Variant-specific styles with theme support
-  const variantStyles = {
-    default: {
-      backgroundColor: themeColors?.background || '#FFFFFF',
-      borderBottom: `1px solid ${themeColors?.border || '#F3F4F6'}`,
-      padding: '24px 0',
-    },
-    minimal: {
-      backgroundColor: 'transparent',
-      borderBottom: 'none',
-      padding: '16px 0',
-    },
-    branded: {
-      backgroundColor: themeColors?.primary || '#006D77',
-      borderBottom: 'none',
-      padding: '24px 0',
-    },
+  const sectionStyle: React.CSSProperties = {
+    padding: variant === 'minimal' ? '24px 32px 0 32px' : '32px 32px 0 32px',
   };
 
-  const styles = variantStyles[variant];
-  const textColor =
-    variant === 'branded'
-      ? 'rgba(255, 255, 255, 0.9)'
-      : themeColors?.text.primary || (isDark ? '#E5E7EB' : '#374151');
-
-  // Navigation labels (could be internationalized)
-  const navLabels = {
-    dashboard: 'Dashboard',
-    support: 'Support',
+  const linkStyle: React.CSSProperties = {
+    color: textColor,
+    textDecoration: 'none',
+    fontFamily: ELEVA_TYPOGRAPHY.fontFamily,
+    fontSize: '14px',
   };
 
   return (
-    <Section style={styles}>
-      <Container
-        style={{
-          maxWidth: '600px',
-          margin: '0 auto',
-          padding: '0 24px',
-        }}
-      >
-        <Row>
-          <Column style={{ textAlign: 'left', verticalAlign: 'middle' }}>
-            {showLogo && (
-              <Link
-                href={DEFAULT_BASE_URL}
-                style={{ display: 'inline-block', textDecoration: 'none' }}
-              >
-                <Img
-                  src={logoSrc}
-                  alt="Eleva Care"
-                  width="180"
-                  height="50"
-                  style={{
-                    display: 'block',
-                    outline: 'none',
-                    border: 'none',
-                    maxWidth: '180px',
-                    height: 'auto',
-                  }}
-                />
-              </Link>
-            )}
-          </Column>
+    <Section style={sectionStyle}>
+      <Row>
+        <Column style={{ textAlign: 'left', verticalAlign: 'middle' }}>
+          {showLogo && (
+            <Link
+              href={DEFAULT_BASE_URL}
+              style={{ display: 'inline-block', textDecoration: 'none' }}
+            >
+              {/* Source image is 1801×357; 120px wide keeps the ratio. */}
+              <Img
+                src={logoSrc}
+                alt="Eleva Care"
+                width="120"
+                height="24"
+                style={{ display: 'block', outline: 'none', border: 'none', height: 'auto' }}
+              />
+            </Link>
+          )}
+        </Column>
 
+        {(userContext?.displayName || showNavigation) && (
           <Column style={{ textAlign: 'right', verticalAlign: 'middle' }}>
             {userContext?.displayName && (
-              <div
-                style={{
-                  fontSize: '14px',
-                  color: textColor,
-                  fontFamily: 'system-ui, -apple-system, sans-serif',
-                  fontWeight: '500',
-                }}
-              >
-                {userContext.displayName}
-              </div>
+              <span style={{ ...linkStyle, fontWeight: '500' }}>{userContext.displayName}</span>
             )}
-
             {showNavigation && (
-              <div style={{ fontSize: '14px', marginTop: '8px' }}>
+              <span style={{ display: 'block', marginTop: '4px' }}>
                 <Link
                   href={`${DEFAULT_BASE_URL}/dashboard`}
-                  style={{
-                    color: textColor,
-                    textDecoration: 'none',
-                    marginRight: '16px',
-                    fontFamily: 'system-ui, -apple-system, sans-serif',
-                    fontWeight: '500',
-                  }}
+                  style={{ ...linkStyle, marginRight: '16px' }}
                 >
-                  {navLabels.dashboard}
+                  Dashboard
                 </Link>
-                <Link
-                  href={`${DEFAULT_BASE_URL}/support`}
-                  style={{
-                    color: textColor,
-                    textDecoration: 'none',
-                    fontFamily: 'system-ui, -apple-system, sans-serif',
-                    fontWeight: '500',
-                  }}
-                >
-                  {navLabels.support}
+                <Link href={`${DEFAULT_BASE_URL}/support`} style={linkStyle}>
+                  Support
                 </Link>
-              </div>
+              </span>
             )}
           </Column>
-        </Row>
-      </Container>
+        )}
+      </Row>
     </Section>
   );
 }

@@ -1,4 +1,8 @@
+import { appointmentConfirmationSubject } from '@/emails/appointments/appointment-confirmation';
+import { expertNewAppointmentSubject } from '@/emails/experts/expert-new-appointment';
 import { ExpertPayoutNotificationTemplate } from '@/emails/payments';
+import { paymentConfirmationSubject } from '@/emails/payments/payment-confirmation';
+import { normalizeLocale } from '@/emails/utils/i18n';
 import { elevaEmailService } from '@/lib/integrations/email/email-service';
 import { workflow } from '@/lib/integrations/email/workflow';
 import { render } from '@react-email/render';
@@ -232,13 +236,13 @@ export const paymentWorkflow = workflow(
           userSegment: payload.userSegment || 'patient',
           templateVariant: payload.templateVariant || 'default',
         });
-        const locale = (payload.locale || 'en').toLowerCase().split('-')[0];
-        subject =
-          locale === 'pt'
-            ? `✅ Pagamento confirmado - ${payload.currency || 'EUR'} ${payload.amount}`
-            : locale === 'es'
-              ? `✅ Pago confirmado - ${payload.currency || 'EUR'} ${payload.amount}`
-              : `✅ Payment Confirmed - ${payload.currency || 'EUR'} ${payload.amount}`;
+        // Same subject builder as the template's <title>: en / pt / es / br.
+        subject = paymentConfirmationSubject({
+          amount: payload.amount,
+          currency: payload.currency || 'EUR',
+          serviceName: payload.appointmentDetails?.service,
+          locale: payload.locale,
+        });
       } else if (payload.eventType === 'multibanco-reminder') {
         // Use Multibanco payment reminder template. Forward the
         // hostedVoucherUrl + timezone + customerNotes + daysRemaining now
@@ -590,31 +594,29 @@ export const appointmentWorkflow = workflow(
           : `Reminder: Your appointment with ${payload.expertName}`;
       } else if (payload.eventType === 'confirmed') {
         if (isExpert) {
-          // Normalize payload.locale to base language (e.g., 'pt-BR' -> 'pt')
-          // and validate against allowed set {'en', 'pt', 'es'}
-          const rawLocale = payload.locale || 'en';
-          const baseLanguage = rawLocale.split('-')[0].toLowerCase();
-          const allowedLocales = ['en', 'pt', 'es'] as const;
-          const normalizedLocale: 'en' | 'pt' | 'es' = allowedLocales.includes(
-            baseLanguage as 'en' | 'pt' | 'es',
-          )
-            ? (baseLanguage as 'en' | 'pt' | 'es')
-            : 'en';
+          // en / pt / es / br — `normalizeLocale` maps 'pt-BR' to 'br'.
+          const normalizedLocale = normalizeLocale(payload.locale);
 
           // Use expert-specific appointment confirmation template
           emailBody = await elevaEmailService.renderExpertNewAppointment({
             expertName: payload.expertName,
             clientName: payload.customerName,
+            clientEmail: payload.customerEmail,
+            clientPhone: payload.clientPhone,
             appointmentDate: payload.appointmentDate,
             appointmentTime: payload.appointmentTime,
             timezone: payload.timezone || 'UTC',
             appointmentDuration: payload.appointmentDuration || '60 minutes',
-            eventTitle: payload.serviceName || 'Consultation',
+            eventTitle: payload.serviceName || '',
             meetLink: payload.meetingUrl,
             notes: payload.notes,
             locale: normalizedLocale,
           });
-          subject = `New appointment: ${payload.customerName} - ${payload.serviceName || 'Consultation'}`;
+          subject = expertNewAppointmentSubject({
+            clientName: payload.customerName,
+            eventTitle: payload.serviceName,
+            locale: normalizedLocale,
+          });
         } else {
           // Use patient appointment confirmation template
           emailBody = await elevaEmailService.renderAppointmentConfirmation({
@@ -624,14 +626,18 @@ export const appointmentWorkflow = workflow(
             appointmentTime: payload.appointmentTime,
             timezone: payload.timezone || 'UTC',
             appointmentDuration: payload.appointmentDuration || '60 minutes',
-            eventTitle: payload.serviceName || 'Consultation',
+            eventTitle: payload.serviceName || '',
             meetLink: payload.meetingUrl,
             notes: payload.notes,
             locale: payload.locale || 'en',
             userSegment: payload.userSegment || 'patient',
             templateVariant: payload.templateVariant || 'default',
           });
-          subject = `Your appointment with ${payload.expertName} is confirmed`;
+          subject = appointmentConfirmationSubject({
+            expertName: payload.expertName,
+            eventTitle: payload.serviceName,
+            locale: payload.locale,
+          });
         }
       } else {
         // Use generic email renderer for other appointment events
@@ -666,6 +672,9 @@ export const appointmentWorkflow = workflow(
     payloadSchema: z.object({
       eventType: z.enum(['confirmed', 'reminder', 'cancelled', 'rescheduled', 'updated']),
       customerName: z.string(),
+      // Contact rows for the expert-side "new booking" email (optional).
+      customerEmail: z.string().optional(),
+      clientPhone: z.string().optional(),
       expertName: z.string(),
       serviceName: z.string().optional(),
       appointmentDate: z.string(),
@@ -885,6 +894,7 @@ export const appointmentConfirmationWorkflow = workflow(
       const emailBody = await elevaEmailService.renderExpertNewAppointment({
         expertName: payload.expertName,
         clientName: payload.clientName,
+        clientEmail: payload.clientEmail,
         clientPhone: payload.clientPhone,
         appointmentDate: payload.appointmentDate,
         appointmentTime: payload.appointmentTime,
@@ -897,7 +907,11 @@ export const appointmentConfirmationWorkflow = workflow(
       });
 
       return {
-        subject: `📅 New Booking: ${payload.eventTitle} with ${payload.clientName}`,
+        subject: expertNewAppointmentSubject({
+          clientName: payload.clientName,
+          eventTitle: payload.eventTitle,
+          locale: payload.locale,
+        }),
         body: emailBody,
       };
     });
@@ -908,6 +922,7 @@ export const appointmentConfirmationWorkflow = workflow(
     payloadSchema: z.object({
       expertName: z.string(),
       clientName: z.string(),
+      clientEmail: z.string().optional(),
       clientPhone: z.string().optional(),
       appointmentDate: z.string(),
       appointmentTime: z.string(),
@@ -965,8 +980,15 @@ export const multibancoBookingPendingWorkflow = workflow(
         locale: payload.locale || 'en',
       });
 
+      const subjectPrefix = {
+        en: 'Complete your Multibanco payment',
+        pt: 'Conclua o pagamento Multibanco',
+        br: 'Conclua o pagamento Multibanco',
+        es: 'Completa tu pago Multibanco',
+      }[normalizeLocale(payload.locale)];
+
       return {
-        subject: `💳 Payment Required - ${payload.serviceName} Booking`,
+        subject: payload.serviceName ? `${subjectPrefix} · ${payload.serviceName}` : subjectPrefix,
         body: emailBody,
       };
     });

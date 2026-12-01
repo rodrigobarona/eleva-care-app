@@ -33,6 +33,79 @@ export function normalizeLocale(input: string | null | undefined): SupportedLoca
     : 'en';
 }
 
+/** BCP-47 tag used with `Intl` for each supported email locale. */
+export const EMAIL_INTL_LOCALE: Record<SupportedLocale, string> = {
+  en: 'en-GB',
+  pt: 'pt-PT',
+  br: 'pt-BR',
+  es: 'es-ES',
+};
+
+/**
+ * Localize a duration that callers pass either as minutes (`45`) or as an
+ * English string (`'45 minutes'`, `'60 min'`). Anything else is returned
+ * unchanged so a caller-formatted value is never mangled. Empty in → empty out.
+ */
+export function formatEmailDuration(
+  value: string | number | null | undefined,
+  locale: SupportedLocale,
+): string {
+  if (value === null || value === undefined) return '';
+  const raw = String(value).trim();
+  if (raw.length === 0) return '';
+  const match = raw.match(/^(\d+)\s*(min|mins|minute|minutes|minuto|minutos)?\.?$/i);
+  if (!match) return raw;
+  const minutes = Number(match[1]);
+  if (!Number.isFinite(minutes) || minutes <= 0) return '';
+  if (locale === 'en') return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+  return `${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}`;
+}
+
+/**
+ * Format an amount string (`'70.00'`, major units) with its currency in the
+ * reader's convention: `70,00 €` (pt/es), `€ 70,00` (br), `€70.00` (en).
+ * Returns '' when the amount is missing or zero so the row can be hidden.
+ */
+export function formatEmailAmount(
+  amount: string | null | undefined,
+  currency: string | null | undefined,
+  locale: SupportedLocale,
+): string {
+  if (!amount) return '';
+  const value = Number(String(amount).replace(',', '.'));
+  if (!Number.isFinite(value) || value === 0) return '';
+  const code = (currency || 'EUR').toUpperCase();
+  try {
+    return new Intl.NumberFormat(EMAIL_INTL_LOCALE[locale], {
+      style: 'currency',
+      currency: code,
+    }).format(value);
+  } catch {
+    return `${code} ${amount}`;
+  }
+}
+
+/**
+ * Neutral stand-ins that callers (or old template defaults) send when the
+ * real name is unknown. Templates treat them as "no name" so the copy can
+ * say "Hi," instead of "Hi Customer," — and stay in the reader's language.
+ */
+const PLACEHOLDER_NAMES = new Set([
+  'customer',
+  'guest',
+  'expert',
+  'your expert',
+  'our expert',
+  'new patient',
+  'new client',
+]);
+
+/** Trimmed real name, or '' when missing or a neutral placeholder. */
+export function cleanEmailName(name: string | null | undefined): string {
+  const trimmed = (name ?? '').trim();
+  return PLACEHOLDER_NAMES.has(trimmed.toLowerCase()) ? '' : trimmed;
+}
+
 export interface EmailTheme {
   mode: 'light' | 'dark';
   colors: {
@@ -57,18 +130,18 @@ export const emailThemes: Record<'light' | 'dark', EmailTheme> = {
     mode: 'light',
     colors: {
       primary: '#006D77',
-      secondary: '#F0FDFF',
-      background: '#FFFFFF',
-      surface: '#F8F9FA',
+      secondary: '#F7F9F9',
+      background: '#F7F9F9',
+      surface: '#FFFFFF',
       text: {
-        primary: '#2D3748',
-        secondary: '#4A5568',
-        muted: '#718096',
+        primary: '#333333',
+        secondary: '#5C5C5C',
+        muted: '#707070',
       },
-      border: '#E2E8F0',
-      success: '#22C55E',
-      warning: '#F59E0B',
-      error: '#EF4444',
+      border: '#E3E5E5',
+      success: '#1F7A54',
+      warning: '#A65E00',
+      error: '#C42347',
     },
   },
   dark: {

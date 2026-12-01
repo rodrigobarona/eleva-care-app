@@ -2,6 +2,7 @@ import { db } from '@/drizzle/db';
 import { MeetingTable } from '@/drizzle/schema';
 import { DEFAULT_BOOKING_WINDOW_DAYS, DEFAULT_MINIMUM_NOTICE } from '@/lib/constants/scheduling';
 import { triggerWorkflow } from '@/lib/integrations/email';
+import { emailDateParts } from '@/lib/integrations/email/dates';
 import { findBlockedDateConflict } from '@/lib/utils/blocked-dates';
 import { logAuditEvent } from '@/lib/utils/server/audit';
 import { hasTimedCalendarConflict } from '@/lib/utils/server/calendar-conflicts';
@@ -10,7 +11,6 @@ import { getValidTimesFromSchedule } from '@/lib/utils/server/scheduling';
 import { meetingActionSchema } from '@/schema/meetings';
 import GoogleCalendarService, { createCalendarEvent } from '@/server/googleCalendar';
 import { addDays, addMinutes } from 'date-fns';
-import { formatInTimeZone } from 'date-fns-tz';
 import { headers } from 'next/headers';
 import 'server-only';
 import type { z } from 'zod';
@@ -599,6 +599,7 @@ export async function createMeetingRecord(
           meetingId: meeting.id,
           clerkUserId: data.clerkUserId,
           guestName: data.guestName,
+          guestEmail: data.guestEmail,
           guestPhone: data.guestPhone,
           guestNotes: data.guestNotes,
           guestTimezone: data.timezone,
@@ -685,6 +686,7 @@ export async function triggerExpertAppointmentConfirmation(params: {
   meetingId: string;
   clerkUserId: string;
   guestName: string;
+  guestEmail?: string;
   guestPhone?: string | null;
   guestNotes?: string | null;
   guestTimezone?: string;
@@ -709,13 +711,11 @@ export async function triggerExpertAppointmentConfirmation(params: {
     const expertTimezone = expertSchedule?.timezone || 'UTC';
     const guestTimezone = params.guestTimezone || 'UTC';
 
-    const appointmentDateForExpert = formatInTimeZone(
-      params.startTime,
-      expertTimezone,
-      'EEEE, MMMM d, yyyy',
-    );
-    const appointmentTimeForExpert = formatInTimeZone(params.startTime, expertTimezone, 'h:mm a');
-    const appointmentDuration = `${params.event.durationInMinutes} minutes`;
+    // In the expert's timezone, in the booking's language (was always English).
+    const expertDate = emailDateParts(params.startTime, expertTimezone, params.locale);
+    const appointmentDateForExpert = expertDate.date;
+    const appointmentTimeForExpert = expertDate.time;
+    const appointmentDuration = `${params.event.durationInMinutes} min`;
 
     const transactionId = `expert-appointment-${params.meetingId}`;
 
@@ -732,6 +732,7 @@ export async function triggerExpertAppointmentConfirmation(params: {
           `${params.event.user?.firstName || ''} ${params.event.user?.lastName || ''}`.trim() ||
           'Expert',
         clientName: params.guestName,
+        clientEmail: params.guestEmail || undefined,
         clientPhone: params.guestPhone || undefined,
         appointmentDate: appointmentDateForExpert,
         appointmentTime: appointmentTimeForExpert,

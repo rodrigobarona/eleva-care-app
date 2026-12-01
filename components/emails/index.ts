@@ -5,9 +5,16 @@ export { EmailLayout } from './EmailLayout';
 export { EmailHeader } from './EmailHeader';
 export { EmailFooter } from './EmailFooter';
 export { EmailButton } from './EmailButton';
+export { EmailDetails, EmailList, EmailMeetingLink } from './EmailBlocks';
 
 // Type exports for component props
 export type { EmailLayoutProps } from './EmailLayout';
 export type { EmailHeaderProps } from './EmailHeader';
 export type { EmailFooterProps } from './EmailFooter';
 export type { EmailButtonProps } from './EmailButton';
+export type {
+  EmailDetailItem,
+  EmailDetailsProps,
+  EmailListProps,
+  EmailMeetingLinkProps,
+} from './EmailBlocks';

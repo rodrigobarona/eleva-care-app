@@ -151,7 +151,8 @@ export const AppointmentReminderEmail = ({
       prepareItem3: 'Garanta uma conexão de internet estável para a videochamada',
       prepareItem4: 'Entre na reunião 5 minutos antes',
       needAssistance: 'Precisa de ajuda?',
-      supportText: 'Se tiver alguma dúvida ou precisar de suporte, entre em contato com nossa equipe.',
+      supportText:
+        'Se tiver alguma dúvida ou precisar de suporte, entre em contato com nossa equipe.',
       footerText:
         'Se tiver alguma dúvida ou precisar alterar sua consulta, entre em contato com nossa equipe de suporte.',
     },
@@ -201,7 +202,7 @@ export const AppointmentReminderEmail = ({
             textAlign: 'center' as const,
           }}
         >
-          📅 {t.title}
+          {t.title}
         </Heading>
         <Text
           style={{
@@ -226,8 +227,6 @@ export const AppointmentReminderEmail = ({
           style={{
             ...ELEVA_TEXT_STYLES.heading3,
             margin: '0 0 24px 0',
-            borderBottom: `2px solid ${ELEVA_COLORS.primary}`,
-            paddingBottom: '12px',
           }}
         >
           {safeAppointmentType}
@@ -281,7 +280,7 @@ export const AppointmentReminderEmail = ({
         {meetingLink && (
           <Section style={{ textAlign: 'center', marginTop: '24px' }}>
             <EmailButton href={meetingLink} variant="primary" size="lg">
-              🎥 {t.joinVideoCall}
+              {t.joinVideoCall}
             </EmailButton>
           </Section>
         )}
@@ -296,7 +295,7 @@ export const AppointmentReminderEmail = ({
             color: ELEVA_COLORS.primary,
           }}
         >
-          📋 {t.howToPrepare}
+          {t.howToPrepare}
         </Heading>
         <Text style={ELEVA_TEXT_STYLES.listItem}>
           • <strong style={{ color: ELEVA_COLORS.primary }}>{t.prepareItem1}</strong>
