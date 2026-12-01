@@ -1,38 +1,38 @@
 {
-  "title": "Pacotes de sessões",
+  "title": "Packs de sessões",
   "description": "Venda várias sessões do mesmo evento em conjunto, a um preço mais baixo. Cada compra dá ao cliente um código promocional para marcar.",
-  "newPack": "Novo pacote",
+  "newPack": "Novo pack",
   "tabs": {
-    "label": "Secções dos pacotes de sessões",
-    "packs": "Pacotes",
+    "label": "Secções dos packs de sessões",
+    "packs": "Packs",
     "purchases": "Compras"
   },
   "list": {
-    "emptyTitle": "Ainda não tem pacotes de sessões",
-    "emptyDescription": "Crie um pacote para oferecer várias sessões do mesmo evento a um preço mais baixo.",
+    "emptyTitle": "Ainda não tem packs de sessões",
+    "emptyDescription": "Crie um pack para oferecer várias sessões do mesmo evento a um preço mais baixo.",
     "sessions": "{count, plural, one {# sessão} other {# sessões}}",
     "validity": "Válido durante {days, plural, one {# dia} other {# dias}}",
     "inactive": "Inativo",
     "activeLabel": "Disponível para compra: {name}",
     "editLabel": "Editar {name}",
     "deleteLabel": "Eliminar {name}",
-    "editTooltip": "Editar pacote",
-    "deleteTooltip": "Eliminar pacote",
-    "activated": "Pacote ativado",
-    "deactivated": "Pacote desativado",
-    "updateFailed": "Não foi possível atualizar o pacote. Tente novamente."
+    "editTooltip": "Editar pack",
+    "deleteTooltip": "Eliminar pack",
+    "activated": "Pack ativado",
+    "deactivated": "Pack desativado",
+    "updateFailed": "Não foi possível atualizar o pack. Tente novamente."
   },
   "delete": {
-    "title": "Eliminar este pacote?",
-    "description": "“{name}” vai ser removido. Esta ação não pode ser anulada. Os pacotes já comprados pelos clientes, e os respetivos códigos promocionais, continuam a funcionar.",
-    "confirm": "Eliminar pacote",
-    "deleted": "Pacote eliminado",
-    "failed": "Não foi possível eliminar o pacote. Tente novamente.",
-    "deactivated": "Pacote desativado. Já há clientes que o compraram, por isso é mantido."
+    "title": "Eliminar este pack?",
+    "description": "«{name}» vai ser removido. Esta ação não pode ser anulada. Os packs já comprados pelos clientes, e os respetivos códigos promocionais, continuam a funcionar.",
+    "confirm": "Eliminar pack",
+    "deleted": "Pack eliminado",
+    "failed": "Não foi possível eliminar o pack. Tente novamente.",
+    "deactivated": "Pack desativado. Já há clientes que o compraram, por isso é mantido."
   },
   "purchases": {
     "emptyTitle": "Ainda não há compras",
-    "emptyDescription": "Quando um cliente comprar um dos seus pacotes, vai ver aqui quanto pagou e quantas sessões já usou.",
+    "emptyDescription": "Quando um cliente comprar um dos seus packs, vai ver aqui quanto pagou e quantas sessões já usou.",
     "status": {
       "active": "Ativo",
       "fully_redeemed": "Todas usadas",
@@ -50,35 +50,35 @@
     "code": "Código"
   },
   "new": {
-    "title": "Novo pacote de sessões",
+    "title": "Novo pack de sessões",
     "description": "Junte várias sessões do mesmo evento a um preço mais baixo.",
     "noEventsTitle": "Crie primeiro um evento pago",
-    "noEventsDescription": "Um pacote é feito de sessões de um evento pago e ativo. Os eventos gratuitos não podem ser incluídos em pacotes.",
+    "noEventsDescription": "Um pack é feito de sessões de um evento pago e ativo. Os eventos gratuitos não podem ser incluídos em packs.",
     "createEvent": "Criar um evento"
   },
   "edit": {
-    "title": "Editar pacote de sessões",
-    "description": "Altere os detalhes, o preço ou a disponibilidade deste pacote."
+    "title": "Editar pack de sessões",
+    "description": "Altere os detalhes, o preço ou a disponibilidade deste pack."
   },
   "form": {
-    "detailsTitle": "Detalhes do pacote",
-    "detailsDescription": "O evento a que o pacote se aplica e como os clientes o veem.",
+    "detailsTitle": "Detalhes do pack",
+    "detailsDescription": "O evento a que o pack se aplica e como os clientes o veem.",
     "event": "Evento",
     "eventPlaceholder": "Selecione um evento",
-    "eventHint": "Os clientes usam o código promocional do pacote ao marcar este evento.",
+    "eventHint": "Os clientes usam o código promocional do pack ao marcar este evento.",
     "eventOption": "{name} ({price})",
     "name": "Nome",
-    "namePlaceholder": "ex.: Pacote bem-estar de 5 sessões",
+    "namePlaceholder": "ex.: Pack bem-estar de 5 sessões",
     "descriptionLabel": "Descrição (opcional)",
-    "descriptionPlaceholder": "O que está incluído neste pacote…",
+    "descriptionPlaceholder": "O que está incluído neste pack…",
     "pricingTitle": "Preço",
-    "pricingDescription": "Quantas sessões inclui e quanto custa o pacote completo.",
+    "pricingDescription": "Quantas sessões inclui e quanto custa o pack completo.",
     "sessionsCount": "Número de sessões",
     "sessionsCountHint": "Entre 2 e 50.",
-    "price": "Preço do pacote (EUR)",
-    "priceHint": "Preço total do pacote completo.",
+    "price": "Preço do pack (EUR)",
+    "priceHint": "Preço total do pack completo.",
     "individualTotal": "Marcadas uma a uma",
-    "packPrice": "Preço do pacote",
+    "packPrice": "Preço do pack",
     "savings": "O cliente poupa",
     "savingsValue": "{amount} ({percent}%)",
     "availabilityTitle": "Disponibilidade",
@@ -86,14 +86,14 @@
     "expirationDays": "Válido durante (dias)",
     "expirationDaysHint": "Dias que o cliente tem para usar todas as sessões após a compra. Entre 30 e 365.",
     "active": "Disponível para compra",
-    "activeHint": "Mostrar este pacote no seu perfil público.",
-    "create": "Criar pacote",
+    "activeHint": "Mostrar este pack no seu perfil público.",
+    "create": "Criar pack",
     "creating": "A criar…",
-    "created": "Pacote criado",
-    "updated": "Pacote guardado",
+    "created": "Pack criado",
+    "updated": "Pack guardado",
     "unexpectedError": "Algo correu mal. Tente novamente.",
-    "dangerTitle": "Eliminar pacote",
-    "dangerDescription": "Retire este pacote de venda de forma definitiva. Os pacotes já comprados pelos clientes, e os respetivos códigos promocionais, continuam a funcionar."
+    "dangerTitle": "Eliminar pack",
+    "dangerDescription": "Retire este pack de venda de forma definitiva. Os packs já comprados pelos clientes, e os respetivos códigos promocionais, continuam a funcionar."
   },
   "validation": {
     "eventRequired": "Selecione um evento.",
@@ -101,8 +101,8 @@
     "nameTooLong": "Use no máximo 100 caracteres.",
     "descriptionTooLong": "Use no máximo 500 caracteres.",
     "sessionsInvalid": "Introduza um número inteiro.",
-    "sessionsMin": "Um pacote precisa de pelo menos 2 sessões.",
-    "sessionsMax": "Um pacote pode ter até 50 sessões.",
+    "sessionsMin": "Um pack precisa de pelo menos 2 sessões.",
+    "sessionsMax": "Um pack pode ter até 50 sessões.",
     "priceRequired": "Introduza um preço superior a 0.",
     "expirationInvalid": "Introduza um número inteiro de dias.",
     "expirationMin": "Use pelo menos 30 dias.",
@@ -111,10 +111,10 @@
   "errors": {
     "invalidData": "Alguns campos não são válidos. Verifique o formulário e tente novamente.",
     "eventNotFound": "Esse evento não foi encontrado.",
-    "notFound": "Este pacote não foi encontrado.",
-    "unauthorized": "Não tem acesso a este pacote.",
-    "createFailed": "Não foi possível criar o pacote. Tente novamente.",
-    "updateFailed": "Não foi possível guardar o pacote. Tente novamente.",
-    "deleteFailed": "Não foi possível eliminar o pacote. Tente novamente."
+    "notFound": "Este pack não foi encontrado.",
+    "unauthorized": "Não tem acesso a este pack.",
+    "createFailed": "Não foi possível criar o pack. Tente novamente.",
+    "updateFailed": "Não foi possível guardar o pack. Tente novamente.",
+    "deleteFailed": "Não foi possível eliminar o pack. Tente novamente."
   }
 }

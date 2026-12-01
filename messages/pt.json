@@ -1,6 +1,6 @@
 {
   "common": {
-    "loading": "Carregando conteúdo..."
+    "loading": "A carregar conteúdo..."
   },
   "language": "Português (PT)",
   "Header": {
@@ -15,10 +15,10 @@
   },
   "metadata": {
     "title": "Cuidados especializados para Gravidez, Pós-parto e Saúde Sexual | Eleva Care",
-    "description": "Eleva Care: Capacitando o crescimento, abraçando o cuidado. Cuidados especializados para gravidez, pós-parto, menopausa e saúde sexual.",
+    "description": "Eleva Care: encontre e marque especialistas de confiança em saúde da mulher para gravidez, pós-parto, menopausa e saúde sexual. Uma plataforma de confiança que a liga a especialistas independentes.",
     "og": {
       "title": "Cuidados especializados para Gravidez, Pós-parto e Saúde Sexual | Eleva Care",
-      "description": "Eleva Care: Capacitando o crescimento, abraçando o cuidado. Cuidados especializados para gravidez, pós-parto, menopausa e saúde sexual.",
+      "description": "Eleva Care: encontre e marque especialistas de confiança em saúde da mulher para gravidez, pós-parto, menopausa e saúde sexual. Uma plataforma de confiança que a liga a especialistas independentes.",
       "siteName": "Eleva Care"
     },
     "about": {
@@ -49,11 +49,11 @@
           }
         },
         "dpa": {
-          "title": "Acordo de Processamento de Dados | Eleva Care",
-          "description": "Reveja o acordo de processamento de dados da Eleva Care que descreve como tratamos e protegemos os seus dados de saúde.",
+          "title": "Acordo de Tratamento de Dados | Eleva Care",
+          "description": "Consulte o acordo de tratamento de dados da Eleva Care, que descreve como tratamos e protegemos os seus dados de saúde.",
           "og": {
-            "title": "Acordo de Processamento de Dados | Eleva Care",
-            "description": "Reveja o acordo de processamento de dados da Eleva Care que descreve como tratamos e protegemos os seus dados de saúde.",
+            "title": "Acordo de Tratamento de Dados | Eleva Care",
+            "description": "Consulte o acordo de tratamento de dados da Eleva Care, que descreve como tratamos e protegemos os seus dados de saúde.",
             "siteName": "Eleva Care"
           }
         }
@@ -79,10 +79,10 @@
         },
         "privacy": {
           "title": "Política de Privacidade | Eleva Care",
-          "description": "Saiba como a Eleva Care protege as suas informações de saúde pessoais e direitos de privacidade de acordo com as regulamentações de saúde.",
+          "description": "Saiba como a Eleva Care protege os seus dados pessoais de saúde e os seus direitos de privacidade, de acordo com a regulamentação aplicável à saúde.",
           "og": {
             "title": "Política de Privacidade | Eleva Care",
-            "description": "Saiba como a Eleva Care protege as suas informações de saúde pessoais e direitos de privacidade de acordo com as regulamentações de saúde.",
+            "description": "Saiba como a Eleva Care protege os seus dados pessoais de saúde e os seus direitos de privacidade, de acordo com a regulamentação aplicável à saúde.",
             "siteName": "Eleva Care"
           }
         },
@@ -106,66 +106,66 @@
         },
         "expert-agreement": {
           "title": "Acordo de Especialistas | Eleva Care",
-          "description": "Reveja o acordo de especialistas da Eleva Care que descreve os termos e condições para especialistas independentes que utilizam a nossa plataforma.",
+          "description": "Consulte o acordo de especialistas da Eleva Care, que descreve os termos e condições para os especialistas independentes que utilizam a nossa plataforma.",
           "og": {
             "title": "Acordo de Especialistas | Eleva Care",
-            "description": "Reveja o acordo de especialistas da Eleva Care que descreve os termos e condições para especialistas independientes que utilizam a nossa plataforma.",
+            "description": "Consulte o acordo de especialistas da Eleva Care, que descreve os termos e condições para os especialistas independentes que utilizam a nossa plataforma.",
             "siteName": "Eleva Care"
           }
         }
       }
     },
     "history": {
-      "title": "A Nossa História | A Jornada por Trás da Eleva Care",
-      "description": "Descubra a paixão e o propósito que impulsionam a missão da Eleva Care de transformar os cuidados de saúde das mulheres. Uma carta do nosso fundador sobre por que começámos esta jornada.",
+      "title": "A Nossa História | O Percurso por Trás da Eleva Care",
+      "description": "Descubra a paixão e o propósito que movem a missão da Eleva Care de transformar os cuidados de saúde das mulheres. Uma carta do nosso fundador sobre a razão pela qual iniciámos este percurso.",
       "og": {
-        "title": "A Nossa História | A Jornada por Trás da Eleva Care",
-        "description": "Descubra a paixão e o propósito que impulsionam a missão da Eleva Care de transformar os cuidados de saúde das mulheres. Uma carta do nosso fundador sobre por que começámos esta jornada.",
+        "title": "A Nossa História | O Percurso por Trás da Eleva Care",
+        "description": "Descubra a paixão e o propósito que movem a missão da Eleva Care de transformar os cuidados de saúde das mulheres. Uma carta do nosso fundador sobre a razão pela qual iniciámos este percurso.",
         "siteName": "Eleva Care"
       }
     }
   },
   "NotFound": {
     "title": "Página não encontrada",
-    "description": "A página que estás a procura não existe. Por favor, verifica a URL ou tenta com uma página diferente.",
-    "goHome": "Voltar para a página inicial"
+    "description": "A página que procura não existe. Verifique o endereço (URL) ou experimente outra página.",
+    "goHome": "Voltar à página inicial"
   },
   "Error": {
     "title": "Ocorreu um erro",
-    "description": "A página que estás a procura não existe. Por favor, verifica a URL ou tenta com uma página diferente.",
+    "description": "A página que procura não existe. Verifique o endereço (URL) ou experimente outra página.",
     "retry": "Tentar novamente"
   },
   "hero": {
-    "title": "Especialistas em Saúde Feminina , *quando precisar.*",
-    "subtitle": "Marque uma consulta com Especialistas em Saúde da Mulher - À Sua Conveniência.",
-    "disclaimer": "Conectamos com especialistas de saúde independentes e licenciados.",
+    "title": "Especialistas em Saúde Feminina, *quando precisar.*",
+    "subtitle": "Marque uma consulta com especialistas de referência em saúde da mulher, ao seu ritmo.",
+    "disclaimer": "Ligamo-la a especialistas de saúde independentes e licenciados.",
     "disclaimerLink": "Saiba mais",
-    "cta1": "Como a podemos ajudar? Faça o quiz",
+    "cta1": "Como a podemos ajudar? Faça o questionário",
     "cta2": "Encontrar um Especialista",
     "cta2Help": "Marque a sua consulta",
     "cta2Help2": "em menos de 3 minutos."
   },
   "podcast": {
-    "title": "Elevando a Saúde Feminina com Patrícia Mota, PT, PhD",
+    "title": "Elevar a Saúde Feminina com Patrícia Mota, PT, PhD",
     "subtitle": "O podcast",
-    "description": "Acompanhe \"Elevando a Saúde Feminina\" da Eleva Care e aumente o seu conhecimento em saúde. Os nossos especialistas discutem investigações de ponta em saúde feminina e traduzem estudos complexos em dicas práticas, todas as semanas. Do bem-estar reprodutivo à saúde mental, cobrimos tudo.",
+    "description": "Acompanhe o \"Elevar a Saúde Feminina\" da Eleva Care e aprofunde o seu conhecimento em saúde. Todas as semanas, os nossos especialistas analisam a investigação mais recente em saúde feminina e transformam estudos complexos em conselhos práticos. Da saúde reprodutiva à saúde mental, abordamos tudo.",
     "cta": "Ouvir agora"
   },
   "services": {
     "title": "Como a apoiamos",
-    "subtitle": "Cuidado liderado por especialistas, feito para si",
-    "description": "Aceda a cuidados personalizados com profissionais em saúde feminina. Ligamo-la à experiência de que precisa—de consultas online a recursos locais—adaptada à sua própria jornada.",
+    "subtitle": "Cuidados liderados por especialistas, pensados para si",
+    "description": "Aceda a cuidados personalizados com os melhores profissionais de saúde da mulher. Ligamo-la ao conhecimento especializado de que precisa — de consultas online a recursos locais — pensado para o seu percurso único.",
     "items": [
       {
         "icon": "Baby",
         "title": "Gravidez e Pós-Parto",
         "description": "Acompanhamento próximo e baseado em evidência durante a gravidez e o pós‑parto.",
         "items": [
-          "**Fisioterapia:** Prepare-se para o parto, controle a dor, recupere a força, trate a diástase abdominal e intervenções focadas no pavimento pélvico para prevenir e tratar disfunções.",
-          "**Cuidados Obstétricos e Ginecológicos:** Tratamento especializado durante a gravidez e recuperação pós-parto.",
+          "**Fisioterapia:** Prepare-se para o parto, controle a dor, recupere a força, trate a diástase abdominal e beneficie de intervenções dirigidas ao pavimento pélvico para prevenir e tratar disfunções.",
+          "**Cuidados Obstétricos e Ginecológicos:** Acompanhamento especializado durante a gravidez e a recuperação pós-parto.",
           "**Orientação Nutricional:** Otimize a sua alimentação para uma gravidez e pós-parto saudáveis.",
           "**Apoio em Saúde Mental:** Apoio emocional para os desafios da maternidade.",
-          "**Exercício:** Benefícios do exercício terapêutico para gravidez e pós-parto, adaptado às mudanças do corpo e recuperação saudável."
+          "**Exercício:** Conheça os benefícios do exercício terapêutico na gravidez e no pós-parto, pensado para acompanhar as mudanças do seu corpo e promover uma recuperação saudável."
         ],
         "image": "/img/Pregnant-Woman-Flowers.jpg",
         "cta": "Saber mais"
@@ -173,11 +173,11 @@
       {
         "icon": "Droplets",
         "title": "Saúde Pélvica",
-        "description": "Cuidado especializado do pavimento pélvico em todas as fases da vida.",
+        "description": "Cuidados especializados do pavimento pélvico em todas as fases da vida.",
         "items": [
           "**Fisioterapia Pélvica:** Tratamento especializado para incontinência, prolapso de órgãos pélvicos e dor pélvica, incluindo dor durante o sexo.",
-          "**Cuidados Obstétricos e Ginecológicos Especializados:** Diagnóstico e tratamento para uma gama de problemas de saúde pélvica como prolapso, endometriose e disfunção sexual.",
-          "**Apoio em Saúde Mental:** Consultoria e terapia para enfrentar os aspetos psicológicos de preocupações com a saúde pélvica."
+          "**Cuidados Obstétricos e Ginecológicos Especializados:** Diagnóstico e tratamento de vários problemas de saúde pélvica, como prolapso, endometriose e disfunção sexual.",
+          "**Apoio em Saúde Mental:** Aconselhamento e terapia para lidar com os aspetos psicológicos dos problemas de saúde pélvica."
         ],
         "image": "/img/Woman-Working-Out-Living-Room.jpg",
         "cta": "Saber mais"
@@ -187,8 +187,8 @@
         "title": "Em Todas as Fases",
         "description": "Apoio holístico da adolescência à menopausa—e além.",
         "items": [
-          "**Saúde Adolescente:** Enfrente a puberdade, menstruação e primeiros anos da vida adulta feminina com confiança e apoio.",
-          "**Gestão da Menopausa:** Acompanhe as mudanças hormonais, controle sintomas e priorize o seu bem-estar.",
+          "**Saúde na Adolescência:** Viva a puberdade, a menstruação e os primeiros anos da vida adulta com confiança e apoio.",
+          "**Gestão da Menopausa:** Acompanhe as alterações hormonais, controle os sintomas e dê prioridade ao seu bem-estar.",
           "**Bem-Estar Mental:** Acesso a terapia para gerir o stress, ansiedade, depressão e outras preocupações de saúde mental.",
           "**Exercício e Nutrição:** Descubra planos de exercício e guias nutricionais personalizados.",
           "**Fisioterapia:** Gestão de dor, prevenção de lesões e otimização do desempenho físico, com especialização em saúde do pavimento pélvico para atletas e mulheres ativas."
@@ -198,15 +198,16 @@
       },
       {
         "icon": "Ribbon",
-        "title": "Empoderando a sua Jornada Contra o Cancro",
+        "title": "Ao Seu Lado no Percurso Contra o Cancro",
         "description": "Apoio especializado em cancro da mama e ginecológico—do diagnóstico à sobrevivência.",
         "items": [
-          "**Fisioterapia:** Otimize a sua recuperação com preparação pré-cirúrgica, reabilitação pós-tratamento, gestão do linfedema e programas de exercícios específicos concebidos para cada fase da sua jornada contra o cancro.",
+          "**Fisioterapia:** Otimize a sua recuperação com preparação pré-cirúrgica, reabilitação pós-tratamento, gestão do linfedema e programas de exercício específicos, pensados para cada fase do seu percurso oncológico.",
           "**Gestão da Dor:** Aceda a técnicas baseadas em evidências para gerir a dor relacionada com o tratamento, incluindo terapia manual, exercício terapêutico e gestão do tecido cicatricial.",
-          "**Apoio ao Exercício:** Receba prescrições de exercícios personalizados que se adaptam à sua fase de tratamento, ajudando a manter a força, gerir a fadiga e apoiar o seu processo de recuperação.",
-          "**Cuidados de Saúde Mental:** Navegue pelos desafios emocionais do diagnóstico e tratamento com apoio profissional focado no desenvolvimento de resiliência e gestão da ansiedade.",
+          "**Apoio ao Exercício:** Receba prescrições de exercício personalizadas, adaptadas à fase do seu tratamento, que a ajudam a manter a força, gerir a fadiga e apoiar a sua recuperação.",
+          "**Cuidados de Saúde Mental:** Enfrente os desafios emocionais do diagnóstico e do tratamento com apoio profissional centrado no desenvolvimento da resiliência e na gestão da ansiedade.",
           "**Cuidados do Linfedema:** Beneficie de estratégias especializadas de prevenção e tratamento, incluindo drenagem linfática manual, terapia de compressão e educação para autogestão.",
-          "**Abordagem Colaborativa:** A nossa abordagem colaborativa assegura cuidados coordenados com a sua equipa de oncologia, apoiando o seu bem-estar físico e emocional durante o tratamento e recuperação."
+          "**Abordagem Colaborativa:** A nossa abordagem colaborativa garante cuidados coordenados com a sua equipa de oncologia, apoiando o seu bem-estar físico e emocional durante o tratamento e a recuperação.",
+          "A nossa abordagem colaborativa garante cuidados coordenados com a sua equipa de oncologia, apoiando o seu bem-estar físico e emocional durante o tratamento e a recuperação."
         ],
         "image": "/img/cancer-journey.jpg",
         "cta": "Saber mais"
@@ -216,19 +217,19 @@
   "approach": {
     "title": "Na Eleva Care, acreditamos que:",
     "items": [
-      "Toda mulher merece acesso a **cuidados de saúde de qualidade**.",
+      "Todas as mulheres merecem acesso a **cuidados de saúde de qualidade**.",
       "**O conhecimento é poder** nas decisões sobre a saúde.",
       "**A colaboração** traz melhores resultados de saúde.",
-      "A saúde feminina é uma **jornada em constante evolução**.",
+      "A saúde feminina é um **percurso em constante evolução**.",
       "**A saúde pélvica** é fundamental para o bem-estar geral."
     ],
-    "description": "Na Eleva Care, acreditamos em uma abordagem colaborativa. O nosso time de especialistas trabalha em conjunto para oferecer um apoio abrangente e personalizado, garantindo que todos os aspetos da sua saúde sejam atendidos.",
+    "description": "Na Eleva Care, acreditamos numa abordagem colaborativa. A nossa equipa de especialistas trabalha em conjunto para oferecer um apoio abrangente e personalizado, garantindo que todos os aspetos da sua saúde são acompanhados.",
     "cta": "Saiba mais"
   },
   "mission": {
     "title": "A Nossa Missão",
     "subtitle": "Transformar a saúde feminina através de inovação e compaixão",
-    "description": "Na Eleva Care, estamos dedicados a empoderar mulheres de todas as idades para que assumam o controle da sua saúde e bem-estar. A nossa missão é fornecer uma plataforma de apoio inclusiva que ligue pessoas a recursos liderados por especialistas, informação baseada em evidências e uma comunidade colaborativa de especialistas em cuidado.",
+    "description": "Na Eleva Care, dedicamo-nos a capacitar mulheres de todas as idades para assumirem o controlo da sua saúde e bem-estar. A nossa missão é disponibilizar uma plataforma de apoio inclusiva que ligue as pessoas a recursos liderados por especialistas, a informação baseada em evidência e a uma comunidade colaborativa de especialistas em cuidados de saúde.",
     "vision": {
       "title": "A Nossa Visão",
       "description": "Construir uma ponte entre a investigação científica e a aplicação prática, oferecendo soluções acessíveis e personalizadas para a saúde feminina em todas as fases da vida."
@@ -249,16 +250,16 @@
       },
       {
         "value": "24/7",
-        "label": "Suporte Disponível"
+        "label": "Apoio Disponível"
       }
     ],
     "beliefs": {
       "title": "Na Eleva Care, acreditamos que:",
       "items": [
-        "Toda mulher merece acesso a cuidados de saúde de qualidade.",
+        "Todas as mulheres merecem acesso a cuidados de saúde de qualidade.",
         "O conhecimento é poder nas decisões sobre a saúde.",
         "A colaboração traz melhores resultados de saúde.",
-        "A saúde feminina é uma jornada em constante evolução.",
+        "A saúde feminina é um percurso em constante evolução.",
         "A saúde pélvica é fundamental para o bem-estar geral."
       ]
     }
@@ -270,7 +271,7 @@
     "members": [
       {
         "name": "Patricia Mota, PT, PhD",
-        "role": "Co-Fundadora e CEO",
+        "role": "Cofundadora e CEO",
         "image": "/img/team/team-patricia-mota-2.jpeg",
         "quote": "A nossa missão é elevar os cuidados de saúde feminina, tornando-os mais acessíveis, inovadores e capacitadores para todas as mulheres."
       },
@@ -290,7 +291,7 @@
         "name": "Patricia Driusso, PT, PhD",
         "role": "Consultora Científica (Saúde da Mulher)",
         "image": "/img/team/team-patricia-driusso.jpg",
-        "quote": "A investigação clínica avança os tratamentos de reabilitação enquanto capacita as mulheres através da educação baseada em evidências."
+        "quote": "A investigação clínica faz avançar os tratamentos de reabilitação e, ao mesmo tempo, capacita as mulheres através de educação baseada em evidência."
       },
       {
         "name": "Annelie Gutke, PT, PhD",
@@ -318,18 +319,18 @@
       },
       {
         "name": "Rodrigo Barona",
-        "role": "Co-Fundador",
+        "role": "Cofundador",
         "image": "/img/team/team-rodrigo-barona.jpg",
-        "quote": "Estamos a transformar os cuidados de saúde feminina combinando especialização clínica com tecnologia inovadora."
+        "quote": "Estamos a transformar os cuidados de saúde feminina ao combinar a especialização clínica com tecnologia inovadora."
       }
     ]
   },
   "newsletter": {
     "title": "Femme Focus",
     "subtitle": "Uma Publicação da Eleva Care",
-    "description": "O seu destaque mensal sobre saúde da mulher, conselhos de especialistas e histórias inspiradoras para nutrir cada etapa da sua jornada de bem-estar.",
-    "placeholder": "Insira o seu email",
-    "cta": "Inscreva-se",
+    "description": "O seu encontro mensal com a saúde da mulher: conselhos de especialistas e histórias inspiradoras para acompanhar cada etapa do seu percurso de bem-estar.",
+    "placeholder": "Introduza o seu email",
+    "cta": "Subscrever",
     "privacy": "Respeitamos a sua privacidade. Pode cancelar a subscrição a qualquer momento."
   },
   "social": {
@@ -351,12 +352,12 @@
   "footer": {
     "cta": {
       "title": "Junte-se à Nossa Rede",
-      "heading": "Descubra Sua Jornada de Cuidado Personalizado Hoje",
-      "description": "Faça nossa avaliação rápida de saúde ou agende sua consulta.",
+      "heading": "Descubra Hoje o Seu Percurso de Cuidados Personalizados",
+      "description": "Faça a nossa avaliação rápida de saúde ou marque a sua consulta.",
       "quiz": "Fazer o Questionário",
-      "book": "Agendar uma Sessão"
+      "book": "Marcar uma Sessão"
     },
-    "tagline": "Capacitando a saúde das mulheres através de cuidados especializados e inovação.",
+    "tagline": "Capacitamos a saúde das mulheres através de cuidados especializados e inovação.",
     "nav": {
       "services": {
         "title": "Serviços",
@@ -371,13 +372,13 @@
         "dashboard": "Painel de Especialistas"
       },
       "support": {
-        "title": "Suporte",
+        "title": "Apoio",
         "contact": "Contacto"
       },
       "trust": {
         "title": "Confiança e Segurança",
         "security": "Segurança",
-        "dpa": "Processamento de Dados"
+        "dpa": "Tratamento de Dados"
       },
       "legal": {
         "title": "Legal",
@@ -397,7 +398,7 @@
     },
     "platformDisclaimer": {
       "title": "Somos uma plataforma tecnológica de saúde",
-      "description": "Ajudamos a ligar‑se a profissionais de saúde independentes e licenciados. Nós fornecemos a tecnologia; o(a) profissional que escolhe presta os seus cuidados."
+      "description": "Ajudamo-la a encontrar profissionais de saúde independentes e licenciados. Nós fornecemos a tecnologia; os cuidados são prestados pelo(a) profissional que escolher."
     },
     "compliance": {
       "gdpr": "Conforme com o RGPD",
@@ -439,8 +440,8 @@
     },
     "next": {
       "title": "Próximos passos",
-      "emailSentTo": "Enviámos a confirmação e o convite do calendário para {email}. Não encontra? Veja a pasta de spam.",
-      "emailSent": "Enviámos a confirmação e o convite do calendário para o seu email. Não encontra? Veja a pasta de spam.",
+      "emailSentTo": "Enviámos a confirmação e o convite do calendário para {email}. Não o encontra? Verifique a pasta de spam.",
+      "emailSent": "Enviámos a confirmação e o convite do calendário para o seu email. Não o encontra? Verifique a pasta de spam.",
       "expert": "{expertName} pode entrar em contacto se for preciso alguma coisa antes da sessão.",
       "join": "À hora da sessão, abra o link. Pode entrar uns minutos antes."
     },
@@ -480,11 +481,11 @@
     },
     "failed": {
       "title": "Esta marcação não foi concluída",
-      "subtitle": "O pagamento não foi feito ou foi reembolsado. Se algum valor foi cobrado, é devolvido automaticamente."
+      "subtitle": "O pagamento não foi concluído ou foi reembolsado. Se tiver sido cobrado algum valor, ser-lhe-á devolvido automaticamente."
     },
     "notFound": {
       "title": "Não encontrámos esta marcação",
-      "subtitle": "Se acabou de pagar, veja a confirmação no seu email. Caso contrário, escolha uma hora para marcar."
+      "subtitle": "Se acabou de pagar, procure a confirmação no seu email. Caso contrário, escolha uma hora para marcar."
     },
     "actions": {
       "chooseTime": "Escolher uma hora",
@@ -493,20 +494,20 @@
     },
     "support": {
       "text": "Dúvidas sobre a sua marcação?",
-      "contact": "Contactar o suporte",
+      "contact": "Contactar o apoio",
       "policies": "Política de cancelamento e reembolso"
     }
   },
   "experts": {
     "title": "Especialistas Independentes",
-    "subtitle": "Conecte-se com os Melhores Especialistas",
-    "description": "Encontre e marque especialistas confiáveis em fisioterapia e saúde da mulher. A nossa plataforma conecta-o com especialistas qualificados prontos para apoiar a sua jornada única de saúde e bem-estar.",
+    "subtitle": "Ligue-se aos Melhores Especialistas",
+    "description": "Encontre e marque especialistas de confiança em fisioterapia e saúde da mulher. A nossa plataforma liga-a a especialistas qualificados, prontos para a acompanhar no seu percurso único de saúde e bem-estar.",
     "disclaimerLink": "Saiba mais sobre a nossa plataforma",
-    "topExpertBadge": "Destacado",
-    "topExpertDisclaimer": "Os especialistas na Eleva Care são profissionais independentes que auto-certificam as suas credenciais.",
+    "topExpertBadge": "Em destaque",
+    "topExpertDisclaimer": "Os especialistas na Eleva Care são profissionais independentes que autocertificam as suas credenciais.",
     "sessionLabel": "Sessão",
     "expertImageAlt": "Foto de perfil de {name}",
-    "verifiedBadgeAlt": "Especialista Auto-Certificado",
+    "verifiedBadgeAlt": "Especialista Autocertificado",
     "sessionsIn": "Sessões em {languages}",
     "languageNames": {
       "en": "inglês",
@@ -524,18 +525,18 @@
     },
     "emergency": {
       "title": "⚠️ Não é para emergências médicas",
-      "description": "Se estiver a viver uma emergência médica, por favor não use a Eleva Care. Contacte os serviços de emergência:",
+      "description": "Em caso de emergência médica, não utilize a Eleva Care. Contacte os serviços de emergência:",
       "eu": "UE",
       "usa": "EUA"
     },
     "platform": {
       "title": "Como a Eleva Care funciona",
-      "description": "A Eleva Care é uma plataforma confiável que a liga a especialistas independentes e licenciados. Não prestamos serviços médicos; o(a) especialista que escolhe presta os seus cuidados.",
+      "description": "A Eleva Care é uma plataforma de confiança que a liga a especialistas independentes e licenciados. Não prestamos serviços médicos; os cuidados são prestados pelo(a) especialista que escolher.",
       "weAre": "O que fornecemos",
       "weAreList": {
-        "marketplace": "Uma plataforma confiável",
-        "technology": "Marcação, agendamento e pagamentos",
-        "secure": "Armazenamento encriptado de notas clínicas"
+        "marketplace": "Uma plataforma de confiança",
+        "technology": "Ferramentas de marcação, agenda e pagamentos",
+        "secure": "Armazenamento encriptado das notas clínicas dos especialistas"
       },
       "weAreNot": "O que não fornecemos",
       "weAreNotList": {
@@ -543,34 +544,34 @@
         "employer": "Emprego ou supervisão de especialistas",
         "responsible": "Responsabilidade médica (o(a) seu/sua especialista é responsável pelos cuidados)"
       },
-      "footer": "Os especialistas na Eleva Care são profissionais independentes que auto‑certificam as suas credenciais e são responsáveis pelos cuidados que prestam. Para mais detalhes, leia os nossos",
+      "footer": "Os especialistas na Eleva Care são profissionais independentes que autocertificam as suas credenciais e são os únicos responsáveis pelos cuidados que prestam. Para mais detalhes, leia os nossos",
       "termsLink": "Termos e Condições"
     }
   },
   "cookie": {
     "title": "Preferências de Cookies",
-    "message": "Utilizamos cookies para melhorar sua experiência, analisar o tráfego do site e para fins de marketing. Ao clicar em \"Aceitar\", você consente com o uso de cookies.",
+    "message": "Utilizamos cookies para melhorar a sua experiência, analisar o tráfego do site e para fins de marketing. Ao clicar em \"Aceitar\", consente a utilização de cookies.",
     "buttonText": "Aceitar Todos",
     "declineButtonText": "Recusar Todos",
-    "manageButtonText": "Gerenciar Preferências",
+    "manageButtonText": "Gerir Preferências",
     "privacyPolicyText": "Política de Cookies",
     "manageTitle": "Preferências de Cookies",
-    "manageMessage": "Gerencie suas preferências de cookies abaixo. Cookies essenciais estão sempre ativados, pois são necessários para o funcionamento do site.",
+    "manageMessage": "Gira as suas preferências de cookies abaixo. Os cookies essenciais estão sempre ativos, pois são necessários para o bom funcionamento do site.",
     "manageEssentialTitle": "Essenciais",
     "manageEssentialSubtitle": "Necessários para o funcionamento do site",
-    "manageEssentialStatus": "Status: Sempre ativados",
-    "manageEssentialStatusButtonText": "Sempre Ativados",
+    "manageEssentialStatus": "Estado: Sempre ativos",
+    "manageEssentialStatusButtonText": "Sempre Ativos",
     "manageAnalyticsTitle": "Analíticos",
-    "manageAnalyticsSubtitle": "Nos ajudam a entender como os visitantes interagem com nosso site",
+    "manageAnalyticsSubtitle": "Ajudam-nos a perceber como os visitantes interagem com o nosso site",
     "manageSocialTitle": "Sociais",
-    "manageSocialSubtitle": "Habilitam recursos de mídia social e compartilhamento",
+    "manageSocialSubtitle": "Ativam funcionalidades de redes sociais e de partilha",
     "manageAdvertTitle": "Publicidade",
-    "manageAdvertSubtitle": "Personalizam anúncios e medem seu desempenho",
-    "manageCookiesStatus": "Status: {status} em {date}",
+    "manageAdvertSubtitle": "Personalizam anúncios e medem o seu desempenho",
+    "manageCookiesStatus": "Estado: {status} em {date}",
     "manageCookiesStatusConsented": "Consentido",
     "manageCookiesStatusDeclined": "Recusado",
     "manageCancelButtonText": "Cancelar",
-    "manageSaveButtonText": "Salvar Preferências"
+    "manageSaveButtonText": "Guardar Preferências"
   },
   "Legal": {
     "title": "Documentação Legal",
@@ -581,122 +582,122 @@
   },
   "Payments": {
     "collision": {
-      "title": "Conflito de Marcação - Reembolso Total Processado",
-      "subject": "Marcação de Consulta - Horário Não Disponível",
+      "title": "Conflito de Marcação - Reembolso Total Efetuado",
+      "subject": "Marcação de Consulta - Horário Já Não Disponível",
       "greeting": "Olá {clientName},",
       "conflictMessage": "Lamentamos informar que a sua consulta com {expertName} marcada para {appointmentDateTime} já não está disponível, pois o horário foi reservado por outro cliente.",
       "latePaymentExplanation": "Como este foi um pagamento Multibanco tardio e o horário já não está disponível, processámos um reembolso total de €{refundAmount} (100% do valor original). Acreditamos em tratar os nossos clientes de forma justa, por isso não são cobradas taxas de processamento.",
-      "apologyAndInvitation": "Pedimos desculpa pelo inconveniente e convidamo-lo/a a marcar uma nova consulta à sua conveniência.",
+      "apologyAndInvitation": "Pedimos desculpa pelo incómodo e convidamo-lo/a a marcar uma nova consulta quando lhe for mais conveniente.",
       "signature": "Obrigado,",
-      "minimumNoticeViolation": "O horário da consulta já não cumpre o requisito de aviso mínimo do especialista de {minimumNoticeHours} horas.",
+      "minimumNoticeViolation": "O horário da consulta já não respeita a antecedência mínima de {minimumNoticeHours} horas exigida pelo especialista.",
       "refundDetails": {
         "originalAmount": "Valor original: €{amount}",
         "refundAmount": "Valor reembolsado: €{amount} (100% - Reembolso total)",
-        "processingFee": "Taxa de processamento: €{amount} (Sem taxa cobrada)"
+        "processingFee": "Taxa de processamento: €{amount} (não cobrada)"
       }
     },
     "checkout": {
       "sessionSummary": "**{eventName}** com {expertName} · {duration} min · {date}",
-      "multibancoNotice": "⚠️ **Aviso de Pagamento Multibanco:** Se escolher Multibanco como método de pagamento, o seu horário de consulta será reservado por 24 horas enquanto aguardamos confirmação do pagamento. Após 24 horas, se o pagamento não for recebido, não podemos garantir que a consulta ainda estará disponível. Para confirmação imediata, use um cartão de crédito/débito. [Ver Políticas de Pagamento]({paymentPoliciesUrl})",
+      "multibancoNotice": "⚠️ **Aviso sobre Pagamento Multibanco:** Se escolher Multibanco como método de pagamento, o horário da sua consulta ficará reservado durante 24 horas enquanto aguardamos a confirmação do pagamento. Após 24 horas, se o pagamento não tiver sido recebido, não podemos garantir que a consulta continue disponível. Para uma confirmação imediata, utilize um cartão de crédito/débito. [Ver Políticas de Pagamento]({paymentPoliciesUrl})",
       "termsOfService": "Ao prosseguir com o pagamento, concorda com os nossos [Termos de Serviço]({termsUrl}) e [Políticas de Pagamento]({paymentPoliciesUrl}).",
       "nifLabel": "NIF / Número de Contribuinte (para fatura)"
     }
   },
   "SessionPacks": {
-    "title": "Pacotes de Sessões",
-    "description": "Poupe ao comprar um pacote de sessões. Receberá um código promocional para usar ao agendar.",
-    "buyPack": "Comprar Pacote",
+    "title": "Packs de Sessões",
+    "description": "Poupe ao comprar um pack de sessões. Receberá um código promocional para usar ao fazer a marcação.",
+    "buyPack": "Comprar Pack",
     "sessions": "sessões",
     "validFor": "Válido por {days} dias",
     "save": "Poupe {percent}%",
     "youSave": "Poupa",
     "purchaseTitle": "Comprar {name}",
-    "purchaseDescription": "Insira os seus dados para comprar este pacote de {count} sessões. Receberá um código promocional por email.",
+    "purchaseDescription": "Insira os seus dados para comprar este pack de {count} sessões. Receberá um código promocional por email.",
     "name": "Nome",
     "email": "Email",
     "cancel": "Cancelar",
     "pay": "Pagar €{amount}",
     "processing": "A processar...",
     "success": {
-      "title": "Pacote Comprado com Sucesso!",
-      "description": "O seu pacote de sessões foi comprado. Verifique o seu email para o código promocional.",
-      "emailNotice": "Enviámos o seu código promocional para o seu email. Use-o no checkout ao agendar sessões individuais.",
+      "title": "Pack Comprado com Sucesso!",
+      "description": "O seu pack de sessões foi comprado. Consulte o seu email para obter o código promocional.",
+      "emailNotice": "Enviámos o seu código promocional para o seu email. Utilize-o no pagamento ao marcar sessões individuais.",
       "nextSteps": "O que acontece a seguir?",
-      "step1": "Verifique o seu email para o código promocional",
-      "step2": "Agende uma sessão com o seu especialista",
-      "step3": "Insira o código promocional no checkout para uma sessão gratuita",
+      "step1": "Consulte o seu email para obter o código promocional",
+      "step2": "Marque uma sessão com o seu especialista",
+      "step3": "Introduza o código promocional no pagamento para obter uma sessão gratuita",
       "step4": "Repita até usar todas as sessões!",
-      "viewMyPacks": "Ver Meus Pacotes",
+      "viewMyPacks": "Ver os Meus Packs",
       "browseExperts": "Explorar Especialistas",
       "descriptionPersonalized": "Comprou {packName} — {sessionsCount} sessões com {expertName}.",
-      "emailNoticePersonalized": "Enviámos o seu código promocional por email. Use-o no checkout ao reservar {eventName}.",
+      "emailNoticePersonalized": "Enviámos o seu código promocional por email. Utilize-o no pagamento ao marcar {eventName}.",
       "sessionsIncluded": "{count} sessões incluídas",
       "eventLabel": "Evento",
       "expertLabel": "Especialista",
       "validUntil": "Válido até {date}",
       "promoCodeTitle": "O Seu Código Promocional",
-      "promoCodeDescription": "Use este código no checkout ao reservar as suas sessões:",
-      "step1Personalized": "Verifique o seu email para o código promocional e detalhes da compra",
-      "step2Personalized": "Vá ao perfil de {expertName} e reserve {eventName}",
-      "step3Personalized": "Insira o código promocional no checkout para resgatar uma sessão gratuita",
-      "bookSession": "Reservar {eventName}",
-      "viewExpertProfile": "Ver Perfil de {expertName}",
-      "supportText": "Precisa de ajuda? Contacte a nossa equipa de suporte.",
+      "promoCodeDescription": "Utilize este código no pagamento ao marcar as suas sessões:",
+      "step1Personalized": "Consulte o seu email para obter o código promocional e os detalhes da compra",
+      "step2Personalized": "Vá ao perfil de {expertName} e marque {eventName}",
+      "step3Personalized": "Introduza o código promocional no pagamento para usufruir de uma sessão gratuita",
+      "bookSession": "Marcar {eventName}",
+      "viewExpertProfile": "Ver o Perfil de {expertName}",
+      "supportText": "Precisa de ajuda? Contacte a nossa equipa de apoio.",
       "pendingTitle": "A aguardar o seu pagamento",
-      "pendingDescription": "O seu pack está reservado. Assim que o pagamento for confirmado, enviamos-lhe o código do pack por email. Alguns métodos de pagamento (como Multibanco) podem demorar até um dia útil após o pagamento.",
+      "pendingDescription": "O seu pack está reservado. Assim que o pagamento for confirmado, enviamos-lhe o código do pack por email. Alguns métodos de pagamento (como o Multibanco) podem demorar até um dia útil após o pagamento.",
       "paymentFailedTitle": "Pagamento não concluído",
-      "paymentFailedDescription": "Não recebemos o pagamento deste pack, por isso nenhum código foi emitido. Pode comprar o pack novamente na página do especialista."
+      "paymentFailedDescription": "Não recebemos o pagamento deste pack, por isso não foi emitido nenhum código. Pode voltar a comprar o pack na página do especialista."
     },
     "expert": {
-      "title": "Pacotes de Sessões",
-      "description": "Crie pacotes de sessões que os clientes podem comprar a um preço com desconto.",
-      "newPack": "Novo Pacote",
-      "noPacks": "Sem pacotes de sessões",
-      "noPacksDescription": "Crie o seu primeiro pacote de sessões para oferecer sessões em pacote aos seus clientes.",
-      "deletePack": "Eliminar Pacote",
-      "deleteConfirm": "Tem a certeza que deseja eliminar este pacote? Esta ação não pode ser revertida. Pacotes já comprados continuarão a funcionar.",
+      "title": "Packs de Sessões",
+      "description": "Crie packs de sessões que os clientes podem comprar a um preço com desconto.",
+      "newPack": "Novo Pack",
+      "noPacks": "Ainda não tem packs de sessões",
+      "noPacksDescription": "Crie o seu primeiro pack de sessões para oferecer sessões em pack aos seus clientes.",
+      "deletePack": "Eliminar Pack",
+      "deleteConfirm": "Tem a certeza de que pretende eliminar este pack? Esta ação não pode ser anulada. Os packs já comprados continuarão a funcionar.",
       "inactive": "Inativo",
       "validity": "{days}d de validade"
     },
     "form": {
-      "newTitle": "Novo Pacote de Sessões",
-      "newDescription": "Crie um pacote de sessões que os clientes podem comprar a um preço com desconto.",
-      "editTitle": "Editar Pacote de Sessões",
-      "editDescription": "Atualize os detalhes deste pacote.",
-      "packDetails": "Detalhes do Pacote",
+      "newTitle": "Novo Pack de Sessões",
+      "newDescription": "Crie um pack de sessões que os clientes podem comprar a um preço com desconto.",
+      "editTitle": "Editar Pack de Sessões",
+      "editDescription": "Atualize os detalhes deste pack.",
+      "packDetails": "Detalhes do Pack",
       "event": "Evento",
-      "eventDescription": "O evento a que este pacote se aplica.",
-      "packName": "Nome do Pacote",
-      "packNamePlaceholder": "ex: Pacote de 5 Sessões de Bem-Estar",
+      "eventDescription": "O evento a que este pack se aplica. Os clientes usarão o código promocional ao marcar este evento.",
+      "packName": "Nome do Pack",
+      "packNamePlaceholder": "ex.: Pack de 5 Sessões de Bem-Estar",
       "descriptionLabel": "Descrição (opcional)",
-      "descriptionPlaceholder": "Descreva o que está incluído neste pacote...",
+      "descriptionPlaceholder": "Descreva o que está incluído neste pack...",
       "pricing": "Preço",
       "sessionsCount": "Número de Sessões",
-      "sessionsCountDescription": "Quantas sessões estão incluídas neste pacote (2-50).",
-      "packPrice": "Preço do Pacote (EUR)",
-      "packPriceDescription": "Preço total para o pacote completo em EUR.",
-      "individualTotal": "Preço individual total",
-      "packPriceLabel": "Preço do pacote",
-      "customerSaves": "Cliente poupa",
+      "sessionsCountDescription": "Quantas sessões estão incluídas neste pack (2-50).",
+      "packPrice": "Preço do Pack (EUR)",
+      "packPriceDescription": "Preço total do pack completo, em EUR.",
+      "individualTotal": "Total a preços individuais",
+      "packPriceLabel": "Preço do pack",
+      "customerSaves": "O cliente poupa",
       "settings": "Definições",
       "validityPeriod": "Período de Validade (dias)",
       "validityDescription": "Quantos dias o cliente tem para usar todas as sessões após a compra.",
       "active": "Ativo",
-      "activeDescription": "Disponibilizar este pacote para compra no seu perfil.",
-      "createPack": "Criar Pacote",
-      "updatePack": "Atualizar Pacote",
+      "activeDescription": "Disponibilizar este pack para compra no seu perfil.",
+      "createPack": "Criar Pack",
+      "updatePack": "Atualizar Pack",
       "creating": "A criar...",
       "updating": "A atualizar..."
     },
     "card": {
-      "bundleOf": "Pacote de {count} sessões",
+      "bundleOf": "Pack de {count} sessões",
       "event": "Serviço",
       "duration": "Duração",
       "minutesPerSession": "{minutes} min por sessão",
       "validFor": "Válido por",
       "days": "{days} dias",
       "youSave": "Poupa {amount} ({percent}%)",
-      "pack": "Pacote",
+      "pack": "Pack",
       "perSession": "{amount} por sessão",
       "namePlaceholder": "O seu nome",
       "emailLabel": "Email *",
@@ -708,16 +709,16 @@
   "notifications": {
     "welcome": {
       "subject": "Bem-vindo à Eleva Care, {userName}!",
-      "body": "Olá {userName}! Bem-vindo à Eleva Care. Estamos entusiasmados em ajudá-lo na sua jornada de saúde.",
+      "body": "Olá {userName}! Bem-vindo à Eleva Care. É um prazer acompanhá-lo no seu percurso de saúde.",
       "email": {
         "subject": "Bem-vindo à Eleva Care!",
         "title": "Bem-vindo à Eleva Care!",
         "greeting": "Olá {firstName},",
-        "body": "Obrigado por se juntar à nossa plataforma de saúde. Estamos entusiasmados em ajudá-lo na sua jornada de bem-estar.",
+        "body": "Obrigado por se juntar à nossa plataforma de saúde. É um prazer acompanhá-lo no seu percurso de bem-estar.",
         "nextStepsTitle": "Próximos Passos:",
         "nextSteps": [
           "Complete o seu perfil",
-          "Navegue pelos especialistas disponíveis",
+          "Explore os especialistas disponíveis",
           "Marque a sua primeira consulta"
         ],
         "cta": "Complete o Seu Perfil"
@@ -728,8 +729,8 @@
       "body": "Para tirar o máximo partido da Eleva Care, por favor verifique a sua conta."
     },
     "paymentSuccess": {
-      "subject": "Pagamento bem-sucedido!",
-      "body": "O seu pagamento de {amount} para {planName} foi processado com sucesso."
+      "subject": "Pagamento efetuado com sucesso!",
+      "body": "O seu pagamento de {amount} referente a {planName} foi processado com sucesso."
     },
     "paymentFailed": {
       "subject": "Falha no pagamento",
@@ -741,7 +742,7 @@
     },
     "marketplacePaymentReceived": {
       "subject": "Pagamento Recebido: €{amount}",
-      "body": "Recebeu um pagamento de €{amount} de {clientName} pela sua sessão em {sessionDate}. A transferência será processada de acordo com o seu cronograma de pagamento.",
+      "body": "Recebeu um pagamento de €{amount} de {clientName} pela sua sessão de {sessionDate}. A transferência será processada de acordo com o seu calendário de pagamentos.",
       "email": {
         "subject": "Pagamento Recebido - €{amount}",
         "title": "Pagamento Recebido!",
@@ -751,23 +752,23 @@
         "client": "Cliente: {clientName}",
         "sessionDate": "Data da Sessão: {sessionDate}",
         "transactionId": "ID da Transação: {transactionId}",
-        "footer": "Este pagamento será transferido para a sua conta de acordo com o seu cronograma de pagamento.",
+        "footer": "Este pagamento será transferido para a sua conta de acordo com o seu calendário de pagamentos.",
         "cta": "Ver Detalhes do Pagamento"
       }
     },
     "marketplacePayoutProcessed": {
-      "subject": "Pagamento Processado: €{amount}",
-      "body": "O seu pagamento de €{amount} foi processado e enviado para a sua conta bancária. Chegada esperada: {expectedArrival}.",
+      "subject": "Transferência Processada: €{amount}",
+      "body": "A sua transferência de €{amount} foi processada e enviada para a sua conta bancária. Data prevista de chegada: {expectedArrival}.",
       "email": {
-        "subject": "Pagamento Processado - €{amount}",
-        "title": "Pagamento Processado",
+        "subject": "Transferência Processada - €{amount}",
+        "title": "Transferência Processada",
         "body": "Os seus ganhos foram transferidos para a sua conta bancária.",
-        "detailsTitle": "Detalhes do Pagamento:",
+        "detailsTitle": "Detalhes da Transferência:",
         "amount": "Valor: €{amount}",
-        "payoutId": "ID do Pagamento: {payoutId}",
-        "expectedArrival": "Chegada Esperada: {expectedArrival}",
+        "payoutId": "ID da Transferência: {payoutId}",
+        "expectedArrival": "Data Prevista de Chegada: {expectedArrival}",
         "bankAccount": "Conta Bancária: {bankAccount}",
-        "cta": "Ver Histórico de Pagamentos"
+        "cta": "Ver Histórico de Transferências"
       }
     },
     "appointmentReminder": {
@@ -777,9 +778,9 @@
         "subject": "Lembrete: A sua consulta da Eleva Care é {timeUntilAppointment}",
         "title": "Lembrete de Consulta",
         "greeting": "Olá {userName},",
-        "body": "Este é um lembrete amigável de que a sua {appointmentType} com {expertName} é {timeUntilAppointment}, no dia {appointmentDate} às {appointmentTime}.",
-        "cta": "Aceda à sua consulta",
-        "footer": "Por favor, certifique-se de que está num local sossegado com uma ligação estável à internet."
+        "body": "Lembramos que a sua {appointmentType} com {expertName} é {timeUntilAppointment}, no dia {appointmentDate} às {appointmentTime}.",
+        "cta": "Entrar na consulta",
+        "footer": "Certifique-se de que está num local sossegado e com uma ligação estável à internet."
       }
     },
     "appointmentCancelled": {
@@ -790,21 +791,21 @@
         "title": "Consulta Cancelada",
         "greeting": "Olá {userName},",
         "body": "A sua {appointmentType} com {expertName} marcada para {appointmentDate} às {appointmentTime} foi cancelada.",
-        "apology": "Pedimos desculpa por qualquer inconveniente. Pode marcar uma nova consulta a qualquer momento.",
+        "apology": "Pedimos desculpa pelo incómodo. Pode marcar uma nova consulta a qualquer momento.",
         "cta": "Marcar Nova Consulta"
       }
     },
     "expertPayoutSetup": {
-      "subject": "Complete a configuração do seu pagamento",
-      "body": "Olá {expertName}, por favor complete a configuração do Stripe Connect para começar a receber pagamentos dos clientes.",
+      "subject": "Conclua a configuração dos seus pagamentos",
+      "body": "Olá {expertName}, conclua a configuração do Stripe Connect para começar a receber pagamentos dos clientes.",
       "email": {
-        "subject": "Complete a Configuração da Sua Conta de Pagamento da Eleva Care",
-        "title": "Complete a Configuração do Seu Pagamento",
+        "subject": "Conclua a Configuração da Sua Conta de Pagamentos da Eleva Care",
+        "title": "Conclua a Configuração dos Seus Pagamentos",
         "greeting": "Olá {expertName},",
-        "body": "Para começar a receber pagamentos dos seus clientes, precisa de completar a configuração da sua conta de pagamento.",
+        "body": "Para começar a receber pagamentos dos seus clientes, precisa de concluir a configuração da sua conta de pagamentos.",
         "requirement": "Isto é necessário para receber pagamentos pelas suas sessões.",
-        "cta": "Completar Configuração de Pagamento",
-        "support": "Precisa de ajuda? Contacte o Suporte"
+        "cta": "Concluir Configuração de Pagamentos",
+        "support": "Precisa de ajuda? Contacte o Apoio"
       }
     },
     "newBookingExpert": {
@@ -824,8 +825,8 @@
       }
     },
     "recentLogin": {
-      "subject": "Novo login detectado",
-      "body": "Detectámos um novo login na sua conta de {location} às {timestamp}."
+      "subject": "Novo início de sessão detetado",
+      "body": "Detetámos um novo início de sessão na sua conta a partir de {location} às {timestamp}."
     },
     "expertOnboardingComplete": {
       "subject": "Configuração de especialista concluída!",
@@ -847,14 +848,14 @@
       }
     },
     "multibancoBookingPending": {
-      "subject": "Marcação Confirmada - Pagamento Requerido via Multibanco",
+      "subject": "Marcação Confirmada - Pagamento por Multibanco Necessário",
       "email": {
-        "preview": "A sua marcação está confirmada - Pagamento Requerido via Multibanco",
-        "title": "Marcação Confirmada - Pagamento Requerido",
+        "preview": "A sua marcação está confirmada - Pagamento por Multibanco Necessário",
+        "title": "Marcação Confirmada - Pagamento Necessário",
         "greeting": "Olá {customerName},",
         "bookingConfirmedText": "A sua marcação foi confirmada e o seu horário de consulta está reservado.",
-        "paymentRequired": "Pagamento Requerido via Multibanco",
-        "paymentInstructions": "Para completar a sua marcação, por favor pague usando Multibanco com os detalhes abaixo:",
+        "paymentRequired": "Pagamento por Multibanco Necessário",
+        "paymentInstructions": "Para concluir a sua marcação, pague por Multibanco com os dados abaixo:",
         "entity": "Entidade",
         "reference": "Referência",
         "amount": "Valor",
@@ -867,15 +868,15 @@
         "duration": "Duração",
         "minutes": "minutos",
         "customerNotes": "As Suas Notas",
-        "paymentMethods": "Como Pagar com Multibanco:",
+        "paymentMethods": "Como Pagar por Multibanco:",
         "method1": "1. Homebanking: Aceda à sua conta bancária e selecione \"Pagamentos\" ou \"Multibanco\"",
-        "method2": "2. ATM: Insira o seu cartão, selecione \"Outras Operações\" → \"Pagamentos\" → \"Serviços Públicos\"",
-        "method3": "3. Introduza os números da Entidade e Referência acima, confirme o valor",
-        "viewVoucher": "Ver Comprovativo de Pagamento",
-        "meetingAccess": "Acesso à Reunião",
-        "meetingAccessText": "Quando o seu pagamento for confirmado, receberá outro email com o link da reunião e detalhes de acesso.",
+        "method2": "2. Caixa Multibanco: Insira o seu cartão e selecione \"Pagamentos e Outros Serviços\" → \"Pagamento de Serviços\"",
+        "method3": "3. Introduza a Entidade e a Referência indicadas acima e confirme o valor",
+        "viewVoucher": "Ver Referência de Pagamento",
+        "meetingAccess": "Acesso à Sessão",
+        "meetingAccessText": "Assim que o pagamento for confirmado, receberá outro email com o link da sessão e os dados de acesso.",
         "important": "Importante",
-        "importantText": "O seu horário de consulta está reservado por 7 dias. Se o pagamento não for recebido até à data de expiração acima, a sua reserva será cancelada.",
+        "importantText": "O horário da sua consulta fica reservado durante 7 dias. Se o pagamento não for recebido até à data-limite indicada acima, a sua reserva será cancelada.",
         "questions": "Dúvidas?",
         "questionsText": "Se tiver alguma dúvida sobre a sua marcação ou pagamento, por favor contacte a nossa equipa de apoio.",
         "thankYou": "Obrigado por escolher a Eleva Care!",
@@ -884,27 +885,27 @@
     },
     "multibancoPaymentReminder": {
       "subject": {
-        "gentle": "Lembrete Amigável: Complete o Seu Pagamento Multibanco",
-        "urgent": "URGENTE: Pagamento Requerido - Apenas 1 Dia Restante!"
+        "gentle": "Lembrete: Conclua o Seu Pagamento Multibanco",
+        "urgent": "URGENTE: Pagamento Pendente - Resta Apenas 1 Dia!"
       },
       "email": {
         "preview": {
-          "gentle": "Lembrete Amigável: Complete o Seu Pagamento Multibanco",
-          "urgent": "URGENTE: Pagamento Requerido - Apenas 1 Dia Restante!"
+          "gentle": "Lembrete: Conclua o Seu Pagamento Multibanco",
+          "urgent": "URGENTE: Pagamento Pendente - Resta Apenas 1 Dia!"
         },
         "title": {
-          "gentle": "💙 Lembrete Amigável: Complete o Seu Pagamento",
-          "urgent": "⚠️ URGENTE: Pagamento Requerido - Lembrete Final"
+          "gentle": "💙 Lembrete: Conclua o Seu Pagamento",
+          "urgent": "⚠️ URGENTE: Pagamento Pendente - Último Lembrete"
         },
         "greeting": "Olá {customerName},",
-        "reminderNotice": "Apenas um lembrete amigável de que tem um pagamento Multibanco pendente para a sua próxima consulta.",
-        "timeRemaining": "Ainda tem bastante tempo para completar o seu pagamento.",
-        "urgentNotice": "Este é o seu LEMBRETE FINAL para completar o seu pagamento Multibanco.",
-        "expiryWarning": "A sua reserva expirará em menos de 24 horas se o pagamento não for recebido.",
-        "paymentRequired": "Complete o Seu Pagamento Multibanco",
+        "reminderNotice": "Lembramos que tem um pagamento Multibanco pendente para a sua próxima consulta.",
+        "timeRemaining": "Ainda tem bastante tempo para concluir o pagamento.",
+        "urgentNotice": "Este é o seu ÚLTIMO LEMBRETE para concluir o pagamento Multibanco.",
+        "expiryWarning": "A sua reserva expira em menos de 24 horas se o pagamento não for recebido.",
+        "paymentRequired": "Conclua o Seu Pagamento Multibanco",
         "instructions": {
-          "gentle": "Pode pagar a qualquer momento usando os detalhes Multibanco abaixo:",
-          "urgent": "Use os detalhes Multibanco abaixo para completar o seu pagamento imediatamente:"
+          "gentle": "Pode pagar a qualquer momento com os dados Multibanco abaixo:",
+          "urgent": "Utilize os dados Multibanco abaixo para concluir já o seu pagamento:"
         },
         "entity": "Entidade",
         "reference": "Referência",
@@ -919,49 +920,49 @@
         "minutes": "minutos",
         "customerNotes": "As Suas Notas Originais",
         "paymentMethods": {
-          "gentle": "Opções de Pagamento (Escolha Qualquer Uma):",
-          "urgent": "Como Pagar (Escolha Qualquer Uma):"
+          "gentle": "Opções de Pagamento (Escolha Uma):",
+          "urgent": "Como Pagar (Escolha Uma Opção):"
         },
         "method1": {
-          "gentle": "1. 🏧 ATM: Mais conveniente - disponível 24/7",
-          "urgent": "1. 🏧 ATM: Insira o cartão → \"Outras Operações\" → \"Pagamentos\" → \"Serviços Públicos\""
+          "gentle": "1. 🏧 Caixa Multibanco: A opção mais prática - disponível 24/7",
+          "urgent": "1. 🏧 Caixa Multibanco: Insira o cartão → \"Pagamentos e Outros Serviços\" → \"Pagamento de Serviços\""
         },
         "method2": {
           "gentle": "2. 💻 Homebanking: Rápido e seguro a partir de casa",
-          "urgent": "2. 💻 Homebanking: Aceda → \"Pagamentos\" → \"Multibanco\" → Introduza os detalhes"
+          "urgent": "2. 💻 Homebanking: Inicie sessão → \"Pagamentos\" → \"Multibanco\" → Introduza os dados"
         },
         "method3": {
-          "gentle": "3. 📱 MB WAY: Se suportado pelo seu banco",
-          "urgent": "3. 📱 MB WAY: Se suportado pelo seu banco"
+          "gentle": "3. 📱 MB WAY: Se o seu banco o permitir",
+          "urgent": "3. 📱 MB WAY: Se o seu banco o permitir"
         },
-        "viewVoucher": "🎫 Ver Comprovativo de Pagamento",
+        "viewVoucher": "🎫 Ver Referência de Pagamento",
         "noWorries": "Sem pressa!",
-        "noWorriesText": "Ainda tem vários dias para completar o seu pagamento. Apenas queríamos ter a certeza de que não se esqueceu!",
+        "noWorriesText": "Ainda tem vários dias para concluir o pagamento. Só queríamos garantir que não se esquecia!",
         "consequences": "O que acontece se não pagar?",
-        "consequencesText": "O seu horário de consulta será automaticamente libertado e ficará disponível para outros clientes. Teria de remarcar completamente.",
+        "consequencesText": "O horário da sua consulta será libertado automaticamente e ficará disponível para outros clientes. Teria de fazer uma nova marcação.",
         "support": {
           "gentle": "Dúvidas?",
           "urgent": "Precisa de Ajuda?"
         },
         "supportText": {
-          "gentle": "Sinta-se à vontade para nos contactar se tiver alguma dúvida sobre o processo de pagamento.",
-          "urgent": "Contacte a nossa equipa de apoio imediatamente se precisar de assistência com o seu pagamento."
+          "gentle": "Não hesite em contactar-nos se tiver alguma dúvida sobre o processo de pagamento.",
+          "urgent": "Contacte imediatamente a nossa equipa de apoio se precisar de ajuda com o pagamento."
         },
         "thankYou": {
           "gentle": "Obrigado por escolher a Eleva Care!",
-          "urgent": "Não deixe a sua consulta escapar!"
+          "urgent": "Não perca a sua consulta!"
         },
         "team": "A Equipa Eleva Care",
-        "daysRemaining": "Tem {daysRemaining} dias restantes para completar o seu pagamento."
+        "daysRemaining": "Tem {daysRemaining} dias para concluir o seu pagamento."
       }
     },
     "appointmentConfirmation": {
       "subject": "A sua consulta na Eleva Care foi confirmada",
       "email": {
-        "preview": "Sua consulta na Eleva.care foi confirmada",
-        "appointmentConfirmed": "Sua consulta foi confirmada",
+        "preview": "A sua consulta na Eleva.care foi confirmada",
+        "appointmentConfirmed": "A sua consulta foi confirmada",
         "dearExpert": "Olá {expertName},",
-        "newAppointmentWith": "Você tem uma nova consulta com {clientName} para {eventTitle}. Adicionamos isso ao seu calendário.",
+        "newAppointmentWith": "Tem uma nova consulta com {clientName} para {eventTitle}. Adicionámo-la ao seu calendário.",
         "appointmentDetails": "Detalhes da Consulta:",
         "type": "Tipo:",
         "client": "Cliente:",
@@ -969,20 +970,53 @@
         "time": "Hora:",
         "timezone": "Fuso Horário:",
         "duration": "Duração:",
-        "videoMeeting": "Reunião por Vídeo: Um link do Google Meet é fornecido abaixo",
+        "videoMeeting": "Videochamada: encontra abaixo o link do Google Meet",
         "clientNotes": "Notas do Cliente:",
         "joinGoogleMeet": "Entrar no Google Meet",
-        "clickToJoin": "Clique no botão acima para entrar na reunião no horário agendado",
+        "clickToJoin": "Clique no botão acima para entrar na reunião à hora marcada",
         "addedToGoogleCalendar": "Esta consulta foi adicionada ao seu Google Calendar com os seguintes lembretes:",
         "calendarReminders": "Lembretes de Calendário:",
-        "emailReminder1Hour": "Lembrete por e-mail 1 hora antes",
-        "emailReminder15Min": "Lembrete por e-mail 15 minutos antes",
+        "emailReminder1Hour": "Lembrete por email 1 hora antes",
+        "emailReminder15Min": "Lembrete por email 15 minutos antes",
         "popupReminder5Min": "Lembrete pop-up 5 minutos antes",
-        "thankYou": "Obrigado por usar a Eleva.care.",
+        "thankYou": "Obrigado por utilizar a Eleva.care.",
         "bestRegards": "Obrigado,",
         "team": "A Equipa Eleva.care",
         "allRightsReserved": "Todos os direitos reservados."
       }
+    },
+    "expertSetupStep": {
+      "subject": "Configuração de especialista: passo {stepName} concluído",
+      "body": "Olá {expertName}, concluiu com sucesso o passo {stepName} da configuração do seu perfil de especialista."
+    },
+    "expertSetupProgress": {
+      "subject": "Configuração de especialista: {setupProgress}% concluída",
+      "body": "Olá {expertName}, a configuração do seu perfil de especialista está {setupProgress}% concluída. Já concluiu {completedSteps} e faltam-lhe {remainingSteps} passos.",
+      "email": {
+        "subject": "Progresso da Sua Configuração de Especialista - {setupProgress}% Concluída",
+        "title": "Atualização do Progresso da Configuração",
+        "greeting": "Olá {expertName},",
+        "body": "Está a avançar muito bem na configuração do seu perfil de especialista! Já tem {setupProgress}% concluído.",
+        "nextStep": "Próximo passo: {nextStep}",
+        "cta": "Continuar Configuração"
+      }
+    },
+    "expertIdentityVerification": {
+      "subject": "Verificação de Identidade: {status}",
+      "body": "Olá {expertName}, o estado da sua verificação de identidade foi atualizado: {status}. {message}",
+      "email": {
+        "subject": "Atualização da Verificação de Identidade - {status}",
+        "title": "Atualização da Verificação de Identidade",
+        "greeting": "Olá {expertName},",
+        "body": "O estado da sua verificação de identidade foi atualizado.",
+        "status": "Estado: {status}",
+        "message": "{message}",
+        "cta": "Ver Detalhes"
+      }
+    },
+    "expertGoogleAccount": {
+      "subject": "Conta Google: {status}",
+      "body": "Olá {expertName}, estado da ligação à sua conta Google: {status}. {message}"
     },
     "general": {
       "subject": "{title} - Eleva Care"
@@ -998,7 +1032,7 @@
     },
     "publishDialog": {
       "title": "Publicar o Seu Perfil de Especialista",
-      "description": "Publicar o seu perfil tornará visível para clientes que procuram especialistas. O seu perfil, serviços e disponibilidade serão públicos.",
+      "description": "Ao publicar o seu perfil, este ficará visível para os clientes que procuram especialistas. O seu perfil, serviços e disponibilidade serão públicos.",
       "agreementRequired": "Acordo Necessário",
       "agreementText": "Li e aceito o",
       "expertAgreement": "Acordo de Especialistas",
@@ -1007,10 +1041,10 @@
     },
     "unpublishDialog": {
       "title": "Despublicar o Seu Perfil de Especialista",
-      "description": "Despublicar o seu perfil irá ocultá-lo dos clientes. Não aparecerá nos resultados de pesquisa e os clientes não poderão reservar os seus serviços até que publique novamente."
+      "description": "Ao despublicar o seu perfil, este deixa de estar visível para os clientes. Não aparecerá nos resultados de pesquisa e os clientes não poderão marcar os seus serviços até voltar a publicá-lo."
     },
     "incompleteDialog": {
-      "title": "Complete Todas as Etapas Primeiro",
+      "title": "Conclua Primeiro Todas as Etapas",
       "description": "O seu perfil não pode ser publicado até que todas as etapas necessárias sejam concluídas. Complete as seguintes etapas:"
     },
     "buttons": {
@@ -1028,7 +1062,7 @@
       "paymentPolicies": "Políticas de Pagamento",
       "refundPolicy": "Política de Reembolso",
       "and": "e",
-      "learnMore": "Saiba mais sobre taxas, reembolsos e cronogramas de pagamento nas nossas Políticas de Pagamento.",
+      "learnMore": "Saiba mais sobre taxas, reembolsos e calendários de pagamento nas nossas Políticas de Pagamento.",
       "accountStatus": {
         "title": "Estado da Conta",
         "setup": "Configuração da Conta",
@@ -1040,27 +1074,27 @@
         "no": "Não"
       },
       "buttons": {
-        "connect": "Ligar com Stripe",
+        "connect": "Ligar ao Stripe",
         "connecting": "A ligar...",
-        "dashboard": "Ver Painel Stripe",
-        "completeSetup": "Completar Configuração Stripe",
+        "dashboard": "Ver Painel do Stripe",
+        "completeSetup": "Concluir Configuração do Stripe",
         "loading": "A carregar..."
       }
     },
     "identity": {
       "title": "Verificação de Identidade",
       "subtitle": "Estado da Verificação de Identidade",
-      "description": "Verifique a sua identidade para desbloquear recursos adicionais e construir confiança com os seus clientes",
-      "privacyNotice": "Usamos o Stripe Identity para verificação segura. Os seus dados são processados de acordo com a nossa",
+      "description": "Verifique a sua identidade para desbloquear funcionalidades adicionais e ganhar a confiança dos seus clientes",
+      "privacyNotice": "Utilizamos o Stripe Identity para uma verificação segura. Os seus dados são tratados de acordo com a nossa",
       "privacyPolicy": "Política de Privacidade",
-      "dataProcessing": "Acordo de Processamento de Dados",
-      "securityInfo": "As suas informações de identidade são encriptadas e armazenadas com segurança de acordo com os padrões GDPR, LGPD e HIPAA.",
-      "dataUsage": "Os dados de verificação de identidade são usados apenas para:",
+      "dataProcessing": "Acordo de Tratamento de Dados",
+      "securityInfo": "As suas informações de identidade são encriptadas e armazenadas com segurança, de acordo com as normas do RGPD, da LGPD e da HIPAA.",
+      "dataUsage": "Os dados de verificação de identidade são utilizados apenas para:",
       "dataUsageItems": {
         "fraud": "Prevenção de fraude e segurança",
-        "compliance": "Conformidade regulatória",
-        "trust": "Construir confiança com clientes",
-        "payments": "Verificação de conta de pagamento"
+        "compliance": "Conformidade regulamentar",
+        "trust": "Criar confiança junto dos clientes",
+        "payments": "Verificação da conta de pagamentos"
       },
       "status": {
         "unverified": "Não Verificado",
@@ -1100,8 +1134,8 @@
       "onTheWay": "A caminho · deve chegar ao seu banco até {date}",
       "estimated": "Deve chegar ao seu banco até {date}",
       "sessions": "{count, plural, one {# sessão} other {# sessões}}",
-      "more": "+{count} mais",
-      "other": "+ {amount} de packs e outro saldo",
+      "more": "+{count} outras",
+      "other": "+ {amount} de vendas de packs e outros saldos",
       "toAccount": "Para a sua conta bancária terminada em {last4}",
       "none": "Neste momento não há nenhum pagamento a caminho do seu banco.",
       "noneHint": "Quando um cliente marca e paga, a sessão aparece aqui com a data em que o dinheiro chega ao seu banco.",
@@ -1126,7 +1160,7 @@
         "description": "Já chegou à sua conta bancária."
       },
       "packs": {
-        "title": "Venda de packs",
+        "title": "Vendas de packs",
         "description": "Pagos antecipadamente. Enviados para o seu banco juntamente com os seus pagamentos."
       }
     },
@@ -1161,7 +1195,7 @@
       "arrived": "Chegou {date}",
       "arrives": "Chega {date}",
       "failed": "Falhou. O dinheiro voltou ao seu saldo Stripe e será enviado novamente.",
-      "other": "Packs e outro saldo",
+      "other": "Vendas de packs e outros saldos",
       "reference": "Referência Stripe {id}",
       "status": {
         "paid": "No seu banco",
@@ -1192,11 +1226,11 @@
     },
     "activity": {
       "chartTitle": "Ganhos mensais em {year}",
-      "chartDescription": "Por data da sessão: sessões já no seu banco, sessões a caminho e venda de packs.",
+      "chartDescription": "Por data da sessão: sessões já no seu banco, sessões a caminho e vendas de packs.",
       "chartEmpty": "Ainda não há ganhos registados este ano.",
       "chartInBank": "No seu banco",
       "chartComing": "A caminho",
-      "chartPacks": "Venda de packs",
+      "chartPacks": "Vendas de packs",
       "ledgerTitle": "Toda a atividade",
       "ledgerDescription": "Cada sessão e venda de pack em {period}: o que o cliente pagou, o que recebe e onde está o dinheiro.",
       "empty": "Sem ganhos neste período.",
@@ -1217,7 +1251,7 @@
     },
     "clients": {
       "title": "Clientes em {period}",
-      "description": "Quem mais lhe pagou, entre sessões e venda de packs.",
+      "description": "Quem mais lhe pagou, somando sessões e vendas de packs.",
       "empty": "Sem ganhos de clientes neste período.",
       "columns": {
         "client": "Cliente",
@@ -1260,7 +1294,7 @@
     }
   },
   "BookingPage": {
-    "defaultEventDescription": "Marque uma sessão de consulta",
+    "defaultEventDescription": "Marque uma consulta",
     "expertFallbackName": "Especialista",
     "durationMinutes": "{minutes} min",
     "loading": "A carregar disponibilidade…",
@@ -1290,7 +1324,7 @@
     "unavailable": {
       "title": "As marcações online estão temporariamente indisponíveis",
       "description": "{expert} não está a aceitar marcações online de momento. Por favor, volte a consultar em breve.",
-      "descriptionNoName": "Esta especialista não está a aceitar marcações online de momento. Por favor, volte a consultar em breve.",
+      "descriptionNoName": "Este especialista não está a aceitar marcações online de momento. Por favor, volte a consultar em breve.",
       "error": "Não foi possível carregar a disponibilidade. Por favor, tente novamente dentro de alguns minutos.",
       "requestDescription": "{expert} não está a aceitar marcações online de momento. Diga-lhe que dias e alturas do dia lhe dão jeito e vai receber por email um link privado para marcar."
     },
@@ -1351,9 +1385,9 @@
       "description": "Vai ser encaminhado para a Stripe para pagar. Não feche esta janela."
     },
     "validation": {
-      "nameRequired": "Escreva o seu nome.",
-      "emailRequired": "Escreva o seu email.",
-      "emailInvalid": "Escreva um email válido.",
+      "nameRequired": "Introduza o seu nome.",
+      "emailRequired": "Introduza o seu email.",
+      "emailInvalid": "Introduza um email válido.",
       "tooLong": "É demasiado longo.",
       "notesTooLong": "As notas devem ter menos de {max} caracteres."
     },
@@ -1429,11 +1463,11 @@
     "withExpert": "com {expert}"
   },
   "MyPacks": {
-    "title": "Os meus pacotes de sessões",
-    "lookupDescription": "Introduza o seu email para ver os pacotes de sessões que comprou e as sessões que lhe restam.",
+    "title": "Os meus packs de sessões",
+    "lookupDescription": "Introduza o seu email para ver os packs de sessões que comprou e as sessões que lhe restam.",
     "emailPlaceholder": "o.seu@email.com",
     "lookUp": "Procurar",
-    "showingFor": "Pacotes de <strong>{email}</strong>",
+    "showingFor": "Packs de <strong>{email}</strong>",
     "change": "Alterar",
     "status": {
       "active": "Ativo",
@@ -1447,7 +1481,7 @@
     "fullCodeSent": "O código completo foi enviado para o seu email",
     "validUntil": "Válido até {date}",
     "purchased": "Comprado a {date}",
-    "noneTitle": "Nenhum pacote encontrado",
-    "noneDescription": "Não encontrámos pacotes de sessões para este endereço de email."
+    "noneTitle": "Nenhum pack encontrado",
+    "noneDescription": "Não encontrámos packs de sessões para este endereço de email."
   }
 }

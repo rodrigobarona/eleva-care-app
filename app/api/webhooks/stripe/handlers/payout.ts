@@ -58,7 +58,7 @@ const PAYOUT_COPY: Record<
     sessions: (count) => `${count} sessões`,
     andMore: (names, count) => `${names} e mais ${count}`,
     failed: (amount) =>
-      `A sua transferência de ${amount} falhou. Verifique os dados da sua conta bancária e contacte o suporte se precisar.`,
+      `A sua transferência de ${amount} falhou. Verifique os dados da sua conta bancária e, se necessário, contacte a nossa equipa de apoio.`,
   },
   br: {
     sessions: (count) => `${count} sessões`,
@@ -70,7 +70,7 @@ const PAYOUT_COPY: Record<
     sessions: (count) => `${count} sesiones`,
     andMore: (names, count) => `${names} y ${count} más`,
     failed: (amount) =>
-      `Tu pago de ${amount} ha fallado. Revisa los datos de tu cuenta bancaria y contacta con soporte si lo necesitas.`,
+      `No se ha podido realizar tu transferencia de ${amount}. Revisa los datos de tu cuenta bancaria y, si lo necesitas, ponte en contacto con nuestro equipo de soporte.`,
   },
 };
 

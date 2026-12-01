@@ -134,13 +134,13 @@ export default function MultibancoBookingPendingTemplate({
         'Payment must be completed before the expiration date to secure your appointment.',
     },
     pt: {
-      subject: `Consulta com ${expertLabel} - Pagamento Pendente via Multibanco`,
-      previewText: `Complete a sua marcação com ${expertLabel} pagando via Multibanco`,
-      title: 'Pagamento Pendente - Complete a Sua Marcação',
+      subject: `Consulta com ${expertLabel} - Pagamento pendente por Multibanco`,
+      previewText: `Pague por Multibanco para concluir a sua marcação com ${expertLabel}`,
+      title: 'Pagamento pendente - Conclua a sua marcação',
       greeting: 'Olá',
-      mainMessage: `Reservámos a sua consulta com <strong>${escapeHtml(expertLabel)}</strong> e aguardamos a confirmação do pagamento via Multibanco.`,
-      appointmentDetails: 'Detalhes da Consulta',
-      paymentDetails: 'Detalhes do Pagamento Multibanco',
+      mainMessage: `Reservámos a sua consulta com <strong>${escapeHtml(expertLabel)}</strong> e aguardamos a confirmação do pagamento por Multibanco.`,
+      appointmentDetails: 'Detalhes da consulta',
+      paymentDetails: 'Dados para pagamento Multibanco',
       service: 'Serviço',
       expert: 'Especialista',
       date: 'Data',
@@ -150,17 +150,16 @@ export default function MultibancoBookingPendingTemplate({
       entity: 'Entidade',
       reference: 'Referência',
       amount: 'Valor',
-      expires: 'Expira',
+      expires: 'Data limite',
       instructions:
-        'Para completar a sua marcação, pague via Multibanco usando os detalhes acima ou visite o seu voucher de pagamento:',
-      viewVoucher: 'Ver Voucher de Pagamento',
+        'Para concluir a sua marcação, pague por Multibanco com os dados acima ou abra a página da referência de pagamento:',
+      viewVoucher: 'Ver referência Multibanco',
       support:
         'Se tiver alguma dúvida ou precisar de ajuda, não hesite em contactar a nossa equipa de apoio.',
       minutes: 'minutos',
       paymentUrgent: 'Pagamento necessário para garantir a sua consulta',
       importantLabel: 'Importante:',
-      expiryNotice:
-        'O pagamento tem de ser feito antes da data de expiração para garantir a sua consulta.',
+      expiryNotice: 'O pagamento tem de ser feito até à data limite para garantir a sua consulta.',
     },
     br: {
       subject: `Consulta com ${expertLabel} - Pagamento pendente via Multibanco`,
@@ -207,17 +206,16 @@ export default function MultibancoBookingPendingTemplate({
       entity: 'Entidad',
       reference: 'Referencia',
       amount: 'Importe',
-      expires: 'Vence',
+      expires: 'Fecha límite',
       instructions:
-        'Para completar tu reserva, paga por Multibanco con los datos de arriba o abre tu comprobante de pago:',
-      viewVoucher: 'Ver comprobante de pago',
+        'Para completar tu reserva, paga por Multibanco con los datos de arriba o abre la página con la referencia de pago:',
+      viewVoucher: 'Ver referencia Multibanco',
       support:
-        'Si tienes alguna pregunta o necesitas ayuda, no dudes en contactar con nuestro equipo de soporte.',
+        'Si tienes alguna pregunta o necesitas ayuda, no dudes en ponerte en contacto con nuestro equipo de atención al cliente.',
       minutes: 'minutos',
       paymentUrgent: 'Se requiere el pago para asegurar tu cita',
       importantLabel: 'Importante:',
-      expiryNotice:
-        'El pago debe completarse antes de la fecha de vencimiento para asegurar tu cita.',
+      expiryNotice: 'Tienes que pagar antes de la fecha límite para asegurar tu cita.',
     },
   };
 

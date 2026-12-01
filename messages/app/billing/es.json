@@ -24,7 +24,7 @@
       "openStripe": "Abrir los ajustes de pago de Stripe",
       "completeSetup": "Completar la configuración de Stripe",
       "opening": "Abriendo Stripe…",
-      "openEarnings": "Abrir ingresos",
+      "openEarnings": "Abrir ganancias",
       "syncTitle": "Puede que Stripe necesite más verificación",
       "syncDescription": "Ya has verificado tu identidad, pero puede que tu cuenta de Stripe aún lo necesite. Sincronízala para terminar la configuración.",
       "sync": "Sincronizar la verificación de identidad",
@@ -58,14 +58,14 @@
       "note": "Recibirás una notificación antes de cada transferencia. Cuando tengas historial con Stripe, los pagos pueden ser más rápidos."
     },
     "earnings": {
-      "title": "Facturación e ingresos",
-      "description": "Facturación es para configurar Stripe, tus datos bancarios y tus pagos. Ingresos muestra lo que te ha pagado cada cliente y cada sesión.",
+      "title": "Facturación y ganancias",
+      "description": "Facturación es para configurar Stripe, tus datos bancarios y tus pagos. Ganancias muestra lo que te ha pagado cada cliente y cada sesión.",
       "manageTitle": "Qué gestionar aquí",
       "manageOnboarding": "Terminar el alta en Stripe y los pasos de cumplimiento",
       "manageBank": "Actualizar tu cuenta bancaria y los ajustes de pago",
-      "viewTitle": "Consulta tus ingresos",
+      "viewTitle": "Consulta tus ganancias",
       "viewDescription": "Totales mensuales y anuales, cada cliente, sesiones, venta de packs y lo que está programado o ya pagado.",
-      "goToEarnings": "Ir a ingresos"
+      "goToEarnings": "Ir a ganancias"
     },
     "toasts": {
       "verificationCheckFailed": "No se ha podido comprobar tu verificación de identidad",
@@ -98,7 +98,7 @@
     },
     "needs": "Solo lleva unos minutos. Necesitarás:",
     "needsId": "Un documento de identidad con foto válido (pasaporte, carné de conducir o DNI)",
-    "needsSelfie": "Una foto tuya en directo",
+    "needsSelfie": "Una foto tuya hecha en el momento",
     "verifiedTitle": "Tu identidad está verificada",
     "verifiedDescription": "Ya puedes configurar tu cuenta de cobro.",
     "requiresInput": "Tu verificación necesita más información.",
@@ -137,7 +137,7 @@
       "network": "Error de red. Comprueba tu conexión e inténtalo de nuevo.",
       "generic": "No se ha podido iniciar el proceso de verificación. Inténtalo de nuevo."
     },
-    "verifiedPayoutsReady": "Tu cuenta de cobros también está configurada, así que ya puedes cobrar.",
+    "verifiedPayoutsReady": "Tu cuenta de cobro también está configurada, así que ya puedes cobrar.",
     "openBilling": "Abrir facturación"
   },
   "callback": {
@@ -149,7 +149,7 @@
     "failed": "La verificación ha fallado. Inténtalo de nuevo.",
     "unknown": "No hemos podido leer el estado de tu verificación.",
     "error": "No se ha podido comprobar el estado de tu verificación.",
-    "redirecting": "Te llevamos ahora…",
+    "redirecting": "Redirigiéndote…",
     "retry": "Comprobar de nuevo",
     "back": "Volver a la verificación de identidad"
   },

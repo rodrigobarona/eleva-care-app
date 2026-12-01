@@ -89,7 +89,7 @@ const COPY = {
     nextReceipt: 'A Stripe, o nosso fornecedor de pagamentos, envia-lhe um recibo em separado.',
     nextConfirmation:
       'A confirmação da marcação, com o link da sessão e o convite de calendário, chega noutro email.',
-    nextChange: 'Se precisar de alterar ou cancelar, fale connosco em support@eleva.care.',
+    nextChange: 'Se precisar de alterar ou cancelar, escreva-nos para support@eleva.care.',
     subject: (amount: string, service: string) =>
       ['Pagamento confirmado', amount, service].filter(Boolean).join(' · '),
     preview: (amount: string, expert: string) =>

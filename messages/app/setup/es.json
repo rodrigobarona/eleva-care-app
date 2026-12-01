@@ -3,7 +3,7 @@
   "metaDescription": "Termina de configurar tu perfil de experto.",
   "title": "Configuración inicial",
   "description": "Completa estos pasos para publicar tu perfil y empezar a recibir reservas.",
-  "progress": "{done} de {total} hechos",
+  "progress": "{done} de {total} completados",
   "done": "Hecho",
   "steps": {
     "profile": {

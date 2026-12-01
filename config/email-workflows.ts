@@ -45,7 +45,7 @@ const PAYMENT_FAILED_COPY: Record<
       'Your payment could not be processed. Please try again or use a different payment method.',
   },
   pt: {
-    subject: (amount) => `❌ Pagamento falhou - ${amount}`,
+    subject: (amount) => `❌ Falha no pagamento - ${amount}`,
     message:
       'Não foi possível processar o seu pagamento. Tente novamente ou use outro método de pagamento.',
   },
@@ -55,8 +55,8 @@ const PAYMENT_FAILED_COPY: Record<
       'Não foi possível processar seu pagamento. Tente novamente ou use outra forma de pagamento.',
   },
   es: {
-    subject: (amount) => `❌ Pago fallido - ${amount}`,
-    message: 'No se pudo procesar tu pago. Inténtalo de nuevo o usa otro método de pago.',
+    subject: (amount) => `❌ No se ha podido realizar el pago - ${amount}`,
+    message: 'No se ha podido procesar tu pago. Inténtalo de nuevo o usa otro método de pago.',
   },
 };
 
@@ -72,7 +72,7 @@ const PAYMENT_PENDING_COPY: Record<
   pt: {
     subject: '⏳ A processar o seu pagamento Multibanco',
     hello: (name) => (name ? `Olá ${name},` : 'Olá,'),
-    body: 'Recebemos a confirmação do seu pagamento Multibanco. Estamos a aguardar a transferência dos fundos do seu banco — esta é uma fase normal e o seu agendamento permanece reservado. Iremos enviar a confirmação final assim que os fundos chegarem (normalmente até 4 dias úteis).',
+    body: 'Recebemos a confirmação do seu pagamento Multibanco. Estamos a aguardar que o seu banco transfira o valor — é um passo normal e a sua marcação continua reservada. Enviaremos a confirmação final assim que o valor for recebido (normalmente no prazo de 4 dias úteis).',
   },
   br: {
     subject: '⏳ Processando seu pagamento Multibanco',
@@ -80,9 +80,9 @@ const PAYMENT_PENDING_COPY: Record<
     body: 'Recebemos a confirmação do seu pagamento via Multibanco. Agora estamos aguardando a compensação do valor pelo seu banco — isso é normal e seu agendamento continua reservado. Enviaremos a confirmação final assim que o valor for compensado (normalmente em até 4 dias úteis).',
   },
   es: {
-    subject: '⏳ Procesando tu pago Multibanco',
-    hello: (name) => (name ? `Hola ${name},` : 'Hola,'),
-    body: 'Hemos recibido la confirmación de tu pago Multibanco. Estamos esperando a que lleguen los fondos desde tu banco — es un paso normal y tu reserva sigue activa. Te enviaremos la confirmación final en cuanto lleguen los fondos (normalmente en un plazo de 4 días hábiles).',
+    subject: '⏳ Estamos procesando tu pago Multibanco',
+    hello: (name) => (name ? `Hola, ${name}:` : 'Hola:'),
+    body: 'Hemos recibido la confirmación de tu pago Multibanco. Ahora estamos esperando a que tu banco transfiera el importe — es un paso normal y tu reserva sigue activa. Te enviaremos la confirmación final en cuanto lo recibamos (normalmente en un plazo de 4 días laborables).',
   },
 };
 

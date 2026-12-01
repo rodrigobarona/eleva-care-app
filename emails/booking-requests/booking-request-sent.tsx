@@ -53,7 +53,7 @@ const COPY = {
     days: 'Dias preferidos',
     times: 'Períodos preferidos',
     nextTitle: 'Próximos passos',
-    nextReview: (expert: string) => `${expert} vai consultar o calendário.`,
+    nextReview: (expert: string) => `${expert} vai consultar a agenda.`,
     nextLink:
       'Se houver um horário possível, recebe um email com um link privado para marcar esse horário.',
     nextNoCharge: 'Nenhum horário fica reservado e nada é cobrado até fazer a marcação.',
@@ -87,7 +87,7 @@ const COPY = {
     days: 'Días preferidos',
     times: 'Franjas preferidas',
     nextTitle: 'Próximos pasos',
-    nextReview: (expert: string) => `${expert} revisará su calendario.`,
+    nextReview: (expert: string) => `${expert} revisará su agenda.`,
     nextLink:
       'Si alguna hora le va bien, recibirás un correo con un enlace privado para reservar esa hora.',
     nextNoCharge: 'No se reserva ninguna hora ni se cobra nada hasta que reserves.',

@@ -1,6 +1,6 @@
 {
   "title": "Reservas",
-  "description": "Las sesiones que tus clientes reservaron contigo y los horarios guardados mientras un cliente termina un pago por Multibanco.",
+  "description": "Las sesiones que tus clientes han reservado contigo y los horarios retenidos mientras un cliente termina un pago por Multibanco.",
   "tabsLabel": "Reservas",
   "tabs": {
     "today": "Hoy",
@@ -42,17 +42,17 @@
     "clientNote": "Nota del cliente:",
     "join": "Unirse a la reunión",
     "expiresIn": "{hours, plural, =0 {Caduca en menos de una hora} one {Caduca en # hora} other {Caduca en # horas}}",
-    "heldUntil": "El cliente empezó un pago por Multibanco pero aún no lo ha terminado. El horario está guardado hasta {date}; después vuelve a quedar libre."
+    "heldUntil": "El cliente ha empezado un pago por Multibanco pero aún no lo ha terminado. El horario queda retenido hasta {date}; después vuelve a quedar libre."
   },
   "notes": {
     "open": "Notas",
     "title": "Notas de la sesión · {name}",
     "subtitle": "{date} · {email} · Solo tú las ves",
     "opening": "Abriendo tus notas…",
-    "loadError": "No se pudieron cargar tus notas. Revisa tu conexión e inténtalo de nuevo.",
+    "loadError": "No se han podido cargar tus notas. Revisa tu conexión e inténtalo de nuevo.",
     "confirmClose": "Tus últimos cambios aún no se han guardado. ¿Cerrar de todos modos y perderlos?",
     "placeholder": "Escribe tus notas sobre esta sesión…",
-    "conflict": "Estas notas se cambiaron en otra ventana o dispositivo ({date}). Tus últimos cambios no están guardados.",
+    "conflict": "Estas notas se han cambiado en otra ventana o dispositivo ({date}). Tus últimos cambios no están guardados.",
     "keepMine": "Mantener mi versión",
     "useTheirs": "Usar la otra versión",
     "status": {

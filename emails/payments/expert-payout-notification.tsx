@@ -141,13 +141,13 @@ const COPY: Record<SupportedLocale, PayoutCopy> = {
   pt: {
     subject: (amount, client) =>
       client
-        ? `Pagamento enviado: ${amount} pela sessão com ${client}`
-        : `Pagamento enviado: ${amount}`,
+        ? `Transferência enviada: ${amount} pela sessão com ${client}`
+        : `Transferência enviada: ${amount}`,
     previewWithDate: (date) =>
       `Os seus ganhos da sessão de ${date} foram enviados para a sua conta bancária.`,
     previewNoDate: 'Os seus ganhos foram enviados para a sua conta bancária.',
     previewArrival: (date) => ` Chegada prevista: ${date}.`,
-    bannerTitle: 'Pagamento enviado com sucesso!',
+    bannerTitle: 'Transferência enviada com sucesso!',
     bannerText: 'Os seus ganhos foram enviados para a sua conta bancária',
     hello: (name) => (name ? `Olá ${name}!` : 'Olá!'),
     introWithClient: [
@@ -156,7 +156,7 @@ const COPY: Record<SupportedLocale, PayoutCopy> = {
     ],
     introNoClient:
       'Boas notícias! Os seus ganhos foram processados e enviados para a sua conta bancária.',
-    payoutDetails: 'Detalhes do pagamento',
+    payoutDetails: 'Detalhes da transferência',
     payoutAmount: 'Valor transferido:',
     service: 'Serviço:',
     appointmentDate: 'Data da sessão:',
@@ -165,21 +165,21 @@ const COPY: Record<SupportedLocale, PayoutCopy> = {
     bankInfo: 'Transferência bancária',
     destination: 'Conta de destino:',
     expectedArrival: 'Chegada prevista:',
-    payoutId: 'ID do pagamento:',
+    payoutId: 'ID da transferência:',
     note: 'Nota:',
     noteText:
-      'Os prazos de processamento bancário podem variar. A maioria das transferências chega em 1 a 2 dias úteis.',
+      'Os prazos de processamento bancário podem variar. A maioria das transferências chega no prazo de 1 a 2 dias úteis.',
     dashboardCta: 'Ver painel de ganhos',
     supportCta: 'Contactar o apoio',
     whatsNext: 'E agora?',
     trackTitle: 'Acompanhe a transferência:',
-    trackByDate: (date) => `Os fundos devem chegar à sua conta bancária até ${date}`,
-    trackDefault: 'Os fundos devem chegar à sua conta bancária em 1 a 2 dias úteis',
+    trackByDate: (date) => `O valor deverá chegar à sua conta bancária até ${date}`,
+    trackDefault: 'O valor deverá chegar à sua conta bancária no prazo de 1 a 2 dias úteis',
     historyTitle: 'Histórico de ganhos:',
     historyText: 'Consulte o seu painel para ver relatórios detalhados dos seus ganhos',
     questionsTitle: 'Dúvidas?',
     questionsText: 'A nossa equipa de apoio está disponível para qualquer questão sobre pagamentos',
-    thanks: 'Obrigado por prestar um cuidado excelente através da Eleva!',
+    thanks: 'Obrigado pelo excelente acompanhamento que presta através da Eleva!',
     dedication: 'A sua dedicação aos pacientes faz uma diferença real na área da saúde.',
   },
   br: {
@@ -227,12 +227,14 @@ const COPY: Record<SupportedLocale, PayoutCopy> = {
   },
   es: {
     subject: (amount, client) =>
-      client ? `Pago enviado: ${amount} por tu sesión con ${client}` : `Pago enviado: ${amount}`,
+      client
+        ? `Transferencia enviada: ${amount} por tu sesión con ${client}`
+        : `Transferencia enviada: ${amount}`,
     previewWithDate: (date) =>
       `Tus ganancias de la sesión del ${date} se han enviado a tu cuenta bancaria.`,
     previewNoDate: 'Tus ganancias se han enviado a tu cuenta bancaria.',
-    previewArrival: (date) => ` Llegada prevista: ${date}.`,
-    bannerTitle: '¡Pago enviado con éxito!',
+    previewArrival: (date) => ` Ingreso previsto: ${date}.`,
+    bannerTitle: '¡Transferencia enviada correctamente!',
     bannerText: 'Tus ganancias se han enviado a tu cuenta bancaria',
     hello: (name) => (name ? `¡Hola, ${name}!` : '¡Hola!'),
     introWithClient: [
@@ -241,33 +243,32 @@ const COPY: Record<SupportedLocale, PayoutCopy> = {
     ],
     introNoClient:
       '¡Buenas noticias! Tus ganancias se han procesado y enviado a tu cuenta bancaria.',
-    payoutDetails: 'Detalles del pago',
-    payoutAmount: 'Importe del pago:',
+    payoutDetails: 'Detalles de la transferencia',
+    payoutAmount: 'Importe transferido:',
     service: 'Servicio:',
     appointmentDate: 'Fecha de la sesión:',
     appointmentTime: 'Hora de la sesión:',
     client: 'Cliente:',
     bankInfo: 'Transferencia bancaria',
     destination: 'Cuenta de destino:',
-    expectedArrival: 'Llegada prevista:',
-    payoutId: 'ID del pago:',
+    expectedArrival: 'Ingreso previsto:',
+    payoutId: 'ID de la transferencia:',
     note: 'Nota:',
     noteText:
-      'Los plazos de procesamiento bancario pueden variar. La mayoría de las transferencias llegan en 1-2 días hábiles.',
+      'Los plazos de los bancos pueden variar. La mayoría de las transferencias llegan en 1 o 2 días laborables.',
     dashboardCta: 'Ver panel de ganancias',
     supportCta: 'Contactar con soporte',
     whatsNext: '¿Y ahora qué?',
-    trackTitle: 'Sigue tu transferencia:',
-    trackByDate: (date) => `Los fondos deberían llegar a tu cuenta bancaria antes del ${date}`,
-    trackDefault: 'Los fondos deberían llegar a tu cuenta bancaria en 1-2 días hábiles',
+    trackTitle: 'Seguimiento de la transferencia:',
+    trackByDate: (date) => `El dinero debería llegar a tu cuenta bancaria, como tarde, el ${date}`,
+    trackDefault: 'El dinero debería llegar a tu cuenta bancaria en 1 o 2 días laborables',
     historyTitle: 'Historial de ganancias:',
     historyText: 'Consulta tu panel para ver informes detallados de tus ganancias',
     questionsTitle: '¿Preguntas?',
     questionsText:
       'Nuestro equipo de soporte está aquí para ayudarte con cualquier duda sobre pagos',
     thanks: '¡Gracias por ofrecer una atención excelente a través de Eleva!',
-    dedication:
-      'Tu dedicación a tus pacientes marca una diferencia real en el cuidado de la salud.',
+    dedication: 'Tu dedicación a tus pacientes marca la diferencia en el ámbito de la salud.',
   },
 };
 

@@ -129,9 +129,9 @@ const COPY = {
     clientFallback: 'Un nuevo cliente',
     greeting: (name: string) => (name ? `Hola, ${name}:` : 'Hola:'),
     intro: (client: string) =>
-      `${client} ha reservado una sesión contigo. Ya está añadida a tu calendario.`,
+      `${client} ha reservado una sesión contigo. Ya se ha añadido a tu calendario.`,
     sessionFallback: 'Nueva sesión',
-    online: 'Videollamada en línea (Google Meet)',
+    online: 'Videollamada (Google Meet)',
     client: 'Cliente',
     email: 'Correo electrónico',
     phone: 'Teléfono',

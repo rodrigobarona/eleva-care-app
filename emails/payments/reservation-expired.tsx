@@ -154,39 +154,39 @@ export const ReservationExpiredEmail = ({
       // Patient-specific
       patientSubject: reservationExpiredSubject({ serviceName, locale: 'pt' }),
       patientPreview: `A sua reserva para ${serviceName} com ${expertName} expirou por falta de pagamento`,
-      patientTitle: 'Reserva de Marcação Expirada',
+      patientTitle: 'Reserva expirada',
       patientGreeting: hello('Olá'),
-      patientMessagePrefix: 'Escrevemos para informar que a sua reserva com',
-      patientMessageSuffix:
-        'expirou porque o pagamento não foi concluído dentro do prazo necessário.',
+      patientMessagePrefix: 'Informamos que a sua reserva com',
+      patientMessageSuffix: 'expirou porque o pagamento não foi concluído no prazo previsto.',
       patientExplanation:
-        'Os pagamentos por Multibanco devem ser concluídos dentro de 7 dias após a marcação. Como o pagamento não foi recebido, o horário foi libertado e está agora disponível para outros clientes.',
+        'Os pagamentos por Multibanco têm de ser feitos no prazo de 7 dias após a marcação. Como não recebemos o pagamento, o horário foi libertado e está agora disponível para outros clientes.',
       // Expert-specific
       expertSubject: `Marcação pendente cancelada - Pagamento não recebido`,
       expertPreview: `Uma marcação pendente de ${recipientName} foi cancelada por falta de pagamento`,
-      expertTitle: 'Marcação Pendente Cancelada',
+      expertTitle: 'Marcação pendente cancelada',
       expertGreeting: hello('Olá'),
       expertMessage:
-        'Uma marcação pendente foi automaticamente cancelada porque o cliente não completou o pagamento Multibanco dentro do período de 7 dias.',
+        'Uma marcação pendente foi cancelada automaticamente porque o cliente não concluiu o pagamento por Multibanco no prazo de 7 dias.',
       expertExplanation:
-        'O horário foi automaticamente libertado e está agora disponível para outras marcações.',
+        'O horário foi libertado automaticamente e está agora disponível para outras marcações.',
       // Shared
-      appointmentDetails: 'Detalhes da Consulta',
+      appointmentDetails: 'Detalhes da consulta',
       service: 'Serviço',
       expert: 'Especialista',
       client: 'Cliente',
       date: 'Data',
       time: 'Hora',
-      timezoneLabel: 'Fuso Horário',
+      timezoneLabel: 'Fuso horário',
       whatNext: 'O que acontece a seguir?',
       patientNextSteps:
-        'Se ainda deseja marcar uma consulta, pode fazê-lo através da nossa plataforma. Os mesmos ou diferentes horários podem estar disponíveis.',
+        'Se ainda quiser marcar uma consulta, pode fazê-lo na nossa plataforma. O mesmo horário ou outros poderão estar disponíveis.',
       expertNextSteps:
-        'Não é necessária nenhuma ação da sua parte. O horário está agora livre para outros clientes marcarem.',
-      bookAgain: 'Marcar Nova Consulta',
-      viewSchedule: 'Ver Agenda',
+        'Não precisa de fazer nada. O horário está agora livre para ser marcado por outros clientes.',
+      bookAgain: 'Marcar nova consulta',
+      viewSchedule: 'Ver agenda',
       needHelp: 'Precisa de ajuda?',
-      supportText: 'Se tiver alguma dúvida, não hesite em contactar a nossa equipa de suporte.',
+      supportText:
+        'Se tiver alguma dúvida, não hesite em contactar a nossa equipa de apoio ao cliente.',
     },
     br: {
       // Patient-specific
@@ -234,7 +234,7 @@ export const ReservationExpiredEmail = ({
       patientMessagePrefix: 'Te escribimos para informarte de que tu reserva con',
       patientMessageSuffix: 'ha expirado porque el pago no se completó dentro del plazo.',
       patientExplanation:
-        'Los pagos por Multibanco deben completarse en los 7 días siguientes a la reserva. Como no recibimos el pago, el horario se ha liberado y ya está disponible para otros clientes.',
+        'Los pagos por Multibanco deben completarse en los 7 días siguientes a la reserva. Como no hemos recibido el pago, la hora ha quedado libre y ya está disponible para otros clientes.',
       // Expert-specific
       expertSubject: `Reserva pendiente cancelada - Pago no recibido`,
       expertPreview: `Una reserva pendiente de ${recipientName} se ha cancelado porque no se completó el pago`,
@@ -243,7 +243,7 @@ export const ReservationExpiredEmail = ({
       expertMessage:
         'Una reserva pendiente se ha cancelado automáticamente porque el cliente no completó el pago por Multibanco en el plazo de 7 días.',
       expertExplanation:
-        'El horario se ha liberado automáticamente y ya está disponible para otras reservas.',
+        'La hora ha quedado libre automáticamente y ya está disponible para otras reservas.',
       // Shared
       appointmentDetails: 'Detalles de la cita',
       service: 'Servicio',
@@ -254,14 +254,14 @@ export const ReservationExpiredEmail = ({
       timezoneLabel: 'Zona horaria',
       whatNext: '¿Y ahora qué?',
       patientNextSteps:
-        'Si todavía quieres reservar una cita, puedes hacerlo en nuestra plataforma. Puede que haya el mismo horario u otros disponibles.',
+        'Si todavía quieres reservar una cita, puedes hacerlo en nuestra plataforma. Puede que la misma hora u otras sigan disponibles.',
       expertNextSteps:
-        'No tienes que hacer nada. El horario ya está libre para que otros clientes lo reserven.',
+        'No tienes que hacer nada. La hora ya está libre para que otros clientes la reserven.',
       bookAgain: 'Reservar nueva cita',
       viewSchedule: 'Ver agenda',
       needHelp: '¿Necesitas ayuda?',
       supportText:
-        'Si tienes alguna pregunta, no dudes en contactar con nuestro equipo de soporte.',
+        'Si tienes alguna pregunta, no dudes en ponerte en contacto con nuestro equipo de atención al cliente.',
     },
   };
 

@@ -155,7 +155,7 @@ describe('payout handlers', () => {
         workflowId: 'marketplace-universal',
         payload: expect.objectContaining({
           locale: 'es',
-          message: expect.stringContaining('Tu pago de 136,00'),
+          message: expect.stringContaining('tu transferencia de 136,00'),
         }),
       }),
     );

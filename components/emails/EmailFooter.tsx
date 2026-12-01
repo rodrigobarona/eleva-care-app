@@ -75,7 +75,7 @@ const FOOTER_TRANSLATIONS: Record<
     privacy: 'Privacidad',
     terms: 'Términos',
     rights: 'Todos los derechos reservados.',
-    unsubscribe: 'Cancelar suscripción',
+    unsubscribe: 'Darse de baja',
   },
 };
 

@@ -76,7 +76,7 @@ const HEADINGS: Record<MarketplaceEventLocale, Record<MarketplaceEventType, stri
   pt: {
     'payment-received': 'Pagamento recebido',
     'payout-processed': 'Transferência processada',
-    'payout-failed': 'Transferência falhou',
+    'payout-failed': 'Falha na transferência',
     'connect-account-status': 'Atualização de conta',
     'refund-processed': 'Reembolso processado',
   },
@@ -89,8 +89,8 @@ const HEADINGS: Record<MarketplaceEventLocale, Record<MarketplaceEventType, stri
   },
   es: {
     'payment-received': 'Pago recibido',
-    'payout-processed': 'Pago procesado',
-    'payout-failed': 'Pago fallido',
+    'payout-processed': 'Transferencia enviada',
+    'payout-failed': 'Error en la transferencia',
     'connect-account-status': 'Actualización de cuenta',
     'refund-processed': 'Reembolso procesado',
   },

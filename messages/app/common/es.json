@@ -11,15 +11,15 @@
   "creating": "Creando…",
   "close": "Cerrar",
   "back": "Volver",
-  "tryAgain": "Intentar de nuevo",
+  "tryAgain": "Volver a intentarlo",
   "loading": "Cargando…",
   "copy": "Copiar",
   "copied": "Copiado",
   "unsavedChanges": "Tienes cambios sin guardar. ¿Salir de todos modos?",
   "error": {
-    "title": "Algo salió mal",
-    "description": "No se pudo cargar esta página. Inténtalo de nuevo y, si sigue ocurriendo, escribe a support@eleva.care.",
-    "section": "No se pudo cargar esta sección."
+    "title": "Algo ha ido mal",
+    "description": "No se ha podido cargar esta página. Inténtalo de nuevo y, si sigue ocurriendo, escribe a support@eleva.care.",
+    "section": "No se ha podido cargar esta sección."
   },
   "notFound": {
     "title": "Página no encontrada",
@@ -32,7 +32,7 @@
     "label": "Idioma del espacio de trabajo",
     "hint": "Se aplica al instante. Los idiomas de tu perfil público se eligen en tu perfil.",
     "changing": "Cambiando el idioma…",
-    "error": "No se pudo cambiar el idioma. Inténtalo de nuevo."
+    "error": "No se ha podido cambiar el idioma. Inténtalo de nuevo."
   },
   "translations": {
     "title": "Traducciones",
@@ -79,6 +79,6 @@
     "imageTooLargeHint": "Elige una imagen más pequeña.",
     "imageInvalid": "Elige un archivo de imagen.",
     "imageUploaded": "Imagen subida",
-    "imageUploadError": "No se pudo subir la imagen. Inténtalo de nuevo."
+    "imageUploadError": "No se ha podido subir la imagen. Inténtalo de nuevo."
   }
 }

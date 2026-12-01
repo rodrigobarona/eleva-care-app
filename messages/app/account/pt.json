@@ -133,7 +133,7 @@
       "itemSignIn": "O seu email, palavra-passe e início de sessão com o Google",
       "itemAccess": "O acesso às suas marcações, clientes e ganhos",
       "recordsKept": "Os registos de sessões e pagamentos anteriores são mantidos. Para os remover, escreva para support@eleva.care.",
-      "confirmLabel": "Para confirmar, escreva \"{phrase}\" abaixo:",
+      "confirmLabel": "Para confirmar, escreva «{phrase}» abaixo:",
       "confirmPhrase": "eliminar a minha conta",
       "confirm": "Eliminar conta definitivamente",
       "deleted": "Conta eliminada",

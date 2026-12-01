@@ -121,7 +121,7 @@
     "saveError": "Não foi possível guardar os seus limites. Tente novamente.",
     "bookingRequests": {
       "title": "Pedidos de horário",
-      "description": "Quando não tem horários livres que sirvam a um cliente, deixe-o pedir um. Responde no seu painel com um link privado.",
+      "description": "Quando não tem horários livres que deem jeito a um cliente, deixe-o pedir um. Responde-lhe a partir do seu painel com um link privado.",
       "modes": {
         "off": {
           "label": "Desligado",
@@ -129,11 +129,11 @@
         },
         "when_full": {
           "label": "Quando não tenho horários livres",
-          "description": "Em vez de \"sem horários disponíveis\", os clientes podem dizer-lhe que dias e alturas lhes dão jeito."
+          "description": "Em vez de «sem horários disponíveis», os clientes podem dizer-lhe que dias e alturas lhes dão jeito."
         },
         "always": {
           "label": "Sempre",
-          "description": "Mostra também \"Nenhum destes horários lhe dá jeito? Peça outro horário\" por baixo do calendário."
+          "description": "Mostra também «Nenhum destes horários lhe dá jeito? Peça outro horário» por baixo do calendário."
         }
       }
     }

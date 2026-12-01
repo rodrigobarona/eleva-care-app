@@ -1,17 +1,17 @@
 {
   "title": "Clientes",
-  "description": "Todas las personas que reservan una sesión o compran un paquete contigo.",
+  "description": "Todas las personas que reservan una sesión o compran un pack contigo.",
   "summary": "{count, plural, one {# cliente} other {# clientes}} · {upcoming} con una sesión próxima",
   "search": {
     "label": "Buscar clientes",
-    "placeholder": "Buscar por nombre, email o teléfono",
+    "placeholder": "Buscar por nombre, correo o teléfono",
     "clear": "Borrar búsqueda"
   },
   "filters": {
     "label": "Mostrar",
     "all": "Todos",
     "upcoming": "Con sesión próxima",
-    "packs": "Con sesiones de paquete"
+    "packs": "Con sesiones de pack"
   },
   "sort": {
     "ariaLabel": "Ordenar clientes",
@@ -23,7 +23,7 @@
   },
   "noMatch": {
     "title": "Ningún cliente coincide",
-    "description": "Prueba otro nombre, email o teléfono, o muestra todos los clientes.",
+    "description": "Prueba otro nombre, correo o teléfono, o muestra todos los clientes.",
     "clear": "Borrar búsqueda y filtros"
   },
   "columns": {
@@ -36,9 +36,9 @@
   "footer": {
     "count": "{count, plural, one {# cliente.} other {# clientes.}}",
     "showing": "Mostrando {shown} de {total} clientes.",
-    "clientPaid": "«Pagado» cuenta las sesiones pagadas y las ventas de paquetes, como en tu página de <link>Ganancias</link>."
+    "clientPaid": "«Pagado» cuenta las sesiones pagadas y las ventas de packs, como en tu página de <link>Ganancias</link>."
   },
-  "packSessionsLeft": "{count, plural, one {Queda # sesión de paquete} other {Quedan # sesiones de paquete}}",
+  "packSessionsLeft": "{count, plural, one {Queda # sesión de pack} other {Quedan # sesiones de pack}}",
   "noneBooked": "Ninguna reservada",
   "nextLabel": "Próxima: {date}",
   "lastLabel": "Última: {date}",
@@ -46,16 +46,16 @@
   "sessionsCount": "{count, plural, one {# sesión} other {# sesiones}}",
   "empty": {
     "title": "Aún no tienes clientes",
-    "description": "Cuando alguien reserve una sesión o compre un paquete, aparecerá aquí. Comparte un evento para empezar a recibir reservas.",
+    "description": "Cuando alguien reserve una sesión o compre un pack, aparecerá aquí. Comparte un evento para empezar a recibir reservas.",
     "createEvent": "Crear un evento",
     "setUpSchedule": "Configurar tu agenda"
   },
   "actions": {
-    "email": "Email",
+    "email": "Correo",
     "call": "Llamar",
-    "copyEmail": "Copiar email",
-    "emailCopied": "Email copiado",
-    "copyFailed": "No se pudo copiar el email",
+    "copyEmail": "Copiar correo",
+    "emailCopied": "Correo copiado",
+    "copyFailed": "No se ha podido copiar el correo",
     "sendBookingLink": "Enviar enlace de reserva"
   },
   "detail": {
@@ -68,11 +68,11 @@
       "sessions": "Sesiones",
       "comingUp": "{count, plural, =0 {Ninguna próxima} one {# próxima} other {# próximas}}",
       "clientPaid": "Pagado por el cliente",
-      "clientPaidHint": "Sesiones y paquetes",
+      "clientPaidHint": "Sesiones y packs",
       "youEarned": "Tus ganancias",
       "inBank": "{amount} en tu banco · <link>Ganancias</link>",
-      "packSessionsLeft": "Sesiones de paquete restantes",
-      "activePacks": "{count, plural, =0 {Ningún paquete activo} one {De # paquete activo} other {De # paquetes activos}}"
+      "packSessionsLeft": "Sesiones de pack restantes",
+      "activePacks": "{count, plural, =0 {Ningún pack activo} one {De # pack activo} other {De # packs activos}}"
     },
     "sessions": {
       "title": "Sesiones",
@@ -83,7 +83,7 @@
       "nonePast": "Aún no hay sesiones pasadas."
     },
     "packsSection": {
-      "title": "Paquetes",
+      "title": "Packs",
       "description": "Sesiones compradas por adelantado; cada reserva usa una."
     }
   },
@@ -115,11 +115,11 @@
     "paid_out": "En tu banco",
     "refunded": "Reembolsado",
     "issue": "Requiere atención",
-    "sale": "Venta de paquete"
+    "sale": "Venta de pack"
   },
   "amounts": {
     "toPay": "{amount} por pagar",
-    "clientPaid": "El cliente pagó {amount}",
+    "clientPaid": "El cliente ha pagado {amount}",
     "youEarn": "Ganas {amount}"
   }
 }

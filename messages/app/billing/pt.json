@@ -26,7 +26,7 @@
       "opening": "A abrir o Stripe…",
       "openEarnings": "Abrir ganhos",
       "syncTitle": "O Stripe pode precisar de mais verificação",
-      "syncDescription": "Já verificou a sua identidade, mas a sua conta Stripe pode ainda precisar dela. Sincronize para concluir a configuração.",
+      "syncDescription": "Já verificou a sua identidade, mas a sua conta Stripe pode ainda não ter essa verificação. Sincronize para concluir a configuração.",
       "sync": "Sincronizar a verificação de identidade",
       "syncing": "A sincronizar…"
     },
@@ -47,7 +47,7 @@
         "hold": "O Stripe retém os pagamentos durante {days, plural, one {# dia} other {# dias}} em {country} antes de os poder transferir.",
         "early": "Se a sessão foi marcada com antecedência, o pagamento já está liquidado no dia da sessão.",
         "nextDay": "Nesse caso, recebe um dia após a sessão.",
-        "lastMinute": "Nas marcações de última hora, espera os dias que faltam após a sessão."
+        "lastMinute": "Nas marcações de última hora, tem de esperar os dias que ainda faltam depois da sessão."
       },
       "exampleTitle": "Exemplo para {country} ({days, plural, one {# dia} other {# dias}})",
       "examples": {
@@ -97,8 +97,8 @@
       "failed": "Falhou"
     },
     "needs": "Demora apenas alguns minutos. Vai precisar de:",
-    "needsId": "Um documento de identificação com fotografia válido (passaporte, carta de condução ou cartão de cidadão)",
-    "needsSelfie": "Uma fotografia sua em tempo real",
+    "needsId": "Um documento de identificação válido com fotografia (passaporte, carta de condução ou cartão de cidadão)",
+    "needsSelfie": "Uma selfie tirada no momento",
     "verifiedTitle": "A sua identidade está verificada",
     "verifiedDescription": "Já pode configurar a sua conta de recebimentos.",
     "requiresInput": "A sua verificação precisa de mais informação.",

@@ -1,6 +1,6 @@
 {
   "title": "Clientes",
-  "description": "Todas as pessoas que marcam uma sessão ou compram um pacote consigo.",
+  "description": "Todas as pessoas que marcam uma sessão ou compram um pack consigo.",
   "summary": "{count, plural, one {# cliente} other {# clientes}} · {upcoming} com uma sessão marcada",
   "search": {
     "label": "Pesquisar clientes",
@@ -11,7 +11,7 @@
     "label": "Mostrar",
     "all": "Todos",
     "upcoming": "Com sessão marcada",
-    "packs": "Com sessões de pacote"
+    "packs": "Com sessões de pack"
   },
   "sort": {
     "ariaLabel": "Ordenar clientes",
@@ -22,7 +22,7 @@
     "paid": "Pago pelo cliente"
   },
   "noMatch": {
-    "title": "Nenhum cliente corresponde",
+    "title": "Nenhum cliente encontrado",
     "description": "Experimente outro nome, email ou telefone, ou mostre todos os clientes.",
     "clear": "Limpar pesquisa e filtros"
   },
@@ -36,9 +36,9 @@
   "footer": {
     "count": "{count, plural, one {# cliente.} other {# clientes.}}",
     "showing": "A mostrar {shown} de {total} clientes.",
-    "clientPaid": "«Pago» conta as sessões pagas e as vendas de pacotes, como na sua página de <link>Ganhos</link>."
+    "clientPaid": "«Pago» conta as sessões pagas e as vendas de packs, como na sua página de <link>Ganhos</link>."
   },
-  "packSessionsLeft": "{count, plural, one {Falta # sessão de pacote} other {Faltam # sessões de pacote}}",
+  "packSessionsLeft": "{count, plural, one {Falta # sessão de pack} other {Faltam # sessões de pack}}",
   "noneBooked": "Nenhuma marcada",
   "nextLabel": "Próxima: {date}",
   "lastLabel": "Última: {date}",
@@ -46,7 +46,7 @@
   "sessionsCount": "{count, plural, one {# sessão} other {# sessões}}",
   "empty": {
     "title": "Ainda não tem clientes",
-    "description": "Quando alguém marcar uma sessão ou comprar um pacote, aparece aqui. Partilhe um evento para começar a receber marcações.",
+    "description": "Quando alguém marcar uma sessão ou comprar um pack, aparece aqui. Partilhe um evento para começar a receber marcações.",
     "createEvent": "Criar um evento",
     "setUpSchedule": "Configurar a sua agenda"
   },
@@ -68,11 +68,11 @@
       "sessions": "Sessões",
       "comingUp": "{count, plural, =0 {Nenhuma marcada} one {# marcada} other {# marcadas}}",
       "clientPaid": "Pago pelo cliente",
-      "clientPaidHint": "Sessões e pacotes",
+      "clientPaidHint": "Sessões e packs",
       "youEarned": "Os seus ganhos",
       "inBank": "{amount} no seu banco · <link>Ganhos</link>",
-      "packSessionsLeft": "Sessões de pacote por usar",
-      "activePacks": "{count, plural, =0 {Nenhum pacote ativo} one {De # pacote ativo} other {De # pacotes ativos}}"
+      "packSessionsLeft": "Sessões de pack por usar",
+      "activePacks": "{count, plural, =0 {Nenhum pack ativo} one {De # pack ativo} other {De # packs ativos}}"
     },
     "sessions": {
       "title": "Sessões",
@@ -83,7 +83,7 @@
       "nonePast": "Ainda não há sessões anteriores."
     },
     "packsSection": {
-      "title": "Pacotes",
+      "title": "Packs",
       "description": "Sessões compradas antecipadamente; cada marcação usa uma."
     }
   },
@@ -110,12 +110,12 @@
   "earningsStatus": {
     "awaiting_payment": "À espera de pagamento",
     "scheduled": "À espera da sessão",
-    "available": "Pronto a enviar",
+    "available": "Pronto a transferir",
     "on_the_way": "A caminho",
     "paid_out": "No seu banco",
     "refunded": "Reembolsado",
     "issue": "Precisa de atenção",
-    "sale": "Venda de pacote"
+    "sale": "Venda de pack"
   },
   "amounts": {
     "toPay": "{amount} por pagar",

@@ -15,7 +15,7 @@
   "quickActions": {
     "copyLink": "Copiar enlace de reserva",
     "copied": "Enlace de reserva copiado",
-    "copyFailed": "No se pudo copiar el enlace",
+    "copyFailed": "No se ha podido copiar el enlace",
     "sendPrivateLink": "Enviar enlace privado"
   },
   "setup": {
@@ -43,7 +43,7 @@
     "dayTime": "{day}, {time}",
     "awaitingPayment": "Pendiente de pago",
     "multibancoPending": "Pago por Multibanco pendiente",
-    "error": "No se pudieron cargar las sesiones de hoy."
+    "error": "No se han podido cargar las sesiones de hoy."
   },
   "month": {
     "earnings": "Ganancias",
@@ -58,7 +58,7 @@
     "onItsWay": "en camino",
     "expected": "previsto el {date}",
     "dateToConfirm": "fecha por confirmar",
-    "error": "No se pudieron cargar las ganancias de este mes."
+    "error": "No se han podido cargar las ganancias de este mes."
   },
   "setupCard": {
     "title": "Termina la configuración",
@@ -69,7 +69,7 @@
     "label": "Requiere tu atención",
     "calendar": {
       "title": "Google Calendar no está conectado",
-      "description": "Las nuevas reservas no tendrán enlace de Google Meet y los clientes podrían reservar sobre tus otros planes.",
+      "description": "Las nuevas reservas no tendrán enlace de Google Meet y los clientes podrían reservar a la misma hora que tus otros compromisos.",
       "action": "Volver a conectar"
     },
     "stripeInfo": {
@@ -80,7 +80,7 @@
     },
     "payoutsPaused": {
       "title": "Tus pagos están en pausa",
-      "description": "Stripe dejó de enviar dinero a tu banco hasta que actualices los datos de tu cuenta.",
+      "description": "Stripe ha dejado de enviar dinero a tu banco hasta que actualices los datos de tu cuenta.",
       "action": "Abrir facturación"
     },
     "noAvailability": {
@@ -93,7 +93,7 @@
     "title": "Consigue tu primera reserva",
     "description": "Tu perfil está publicado. Esto atrae a los primeros clientes.",
     "copied": "Enlace de reserva copiado",
-    "copyFailed": "No se pudo copiar el enlace",
+    "copyFailed": "No se ha podido copiar el enlace",
     "share": {
       "title": "Comparte tu enlace de reserva",
       "description": "Añádelo a la bio de Instagram, tu web y WhatsApp.",
@@ -118,16 +118,16 @@
     "fullyBooked": "Completo los próximos {days} días. Próximo horario libre: {date}.",
     "none": "Sin horarios libres en las próximas 2 semanas.",
     "copied": "Enlace para {time} copiado",
-    "copyFailed": "No se pudo copiar el enlace",
+    "copyFailed": "No se ha podido copiar el enlace",
     "copyLabel": "Copiar un enlace de reserva para {time}",
     "more": "+{count} más",
-    "hint": "Toca un horario para copiar un enlace que lo abre listo para reservar. Envíaselo a una clienta.",
-    "error": "No se pudieron cargar los horarios libres.",
+    "hint": "Pulsa un horario para copiar un enlace que lo abre listo para reservar. Envíaselo a una clienta.",
+    "error": "No se han podido cargar los horarios libres.",
     "calendarError": "No se pueden mostrar los horarios libres hasta que vuelvas a conectar Google Calendar."
   },
   "requests": {
     "title": "Solicitudes de horario",
-    "description": "Clientes que pidieron un horario. Elige uno que os venga bien y recibirán un enlace privado para reservar y pagar.",
+    "description": "Clientes que te han pedido un horario. Elige uno que os venga bien y recibirán un enlace privado para reservar y pagar.",
     "count": "{count, plural, one {# pendiente} other {# pendientes}}",
     "timeOptions": {
       "morning": "Mañana",
@@ -135,7 +135,7 @@
       "evening": "Noche"
     },
     "reply": "Enviar un horario",
-    "decline": "No puedo ofrecer uno",
+    "decline": "No puedo ofrecer ninguno",
     "replyTitle": "Enviar un horario a {name}",
     "replyDescription": "Eleva envía a {name} un enlace privado para este horario exacto de {service}. Solo funciona con su correo y durante 7 días.",
     "declineTitle": "Responder a {name}",
@@ -149,15 +149,15 @@
     "sendDecline": "Enviar respuesta",
     "replied": "Enlace enviado a {name}",
     "declined": "Respuesta enviada a {name}",
-    "emailFailed": "El enlace se creó pero el correo no se envió. Está copiado: envíaselo tú al cliente.",
+    "emailFailed": "El enlace se ha creado, pero el correo no se ha enviado. Lo hemos copiado: envíaselo tú al cliente.",
     "errors": {
       "chooseTime": "Elige una fecha y una hora.",
       "notAuthorized": "Vuelve a iniciar sesión para responder.",
       "notFound": "Esta solicitud ya no existe.",
-      "alreadyAnswered": "Esta solicitud ya fue respondida.",
+      "alreadyAnswered": "Ya has respondido a esta solicitud.",
       "pastTime": "Elige un horario futuro.",
       "invalid": "Revisa la fecha, la hora y el mensaje.",
-      "failed": "Algo salió mal. No se envió el correo al cliente; inténtalo de nuevo.",
+      "failed": "Algo ha ido mal. No se ha enviado el correo al cliente; inténtalo de nuevo.",
       "conflict": "Ese horario coincide con algo de tu calendario. Elige otro.",
       "calendarDisconnected": "Vuelve a conectar Google Calendar primero: sin él el cliente no puede reservar con el enlace."
     }

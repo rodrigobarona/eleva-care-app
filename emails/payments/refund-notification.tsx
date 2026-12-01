@@ -33,9 +33,9 @@ const FALLBACK_LABELS: Record<SupportedLocale, { expert: string; service: string
 
 const SUBJECTS: Record<SupportedLocale, string> = {
   en: 'Appointment Conflict - Full Refund Processed',
-  pt: 'Conflito de Agendamento - Reembolso Total Processado',
+  pt: 'Conflito de horário - Reembolso total efetuado',
   br: 'Conflito de agendamento - Reembolso total processado',
-  es: 'Conflicto de cita - Reembolso total procesado',
+  es: 'Conflicto de horario - Reembolso total realizado',
 };
 
 /** Subject of the client's conflict-refund email (en / pt / br / es). */
@@ -110,11 +110,11 @@ export const RefundNotificationEmail = ({
             : '',
     pt:
       appointmentDate && appointmentTime
-        ? ` agendada para ${appointmentDate} às ${appointmentTime}`
+        ? ` marcada para ${appointmentDate} às ${appointmentTime}`
         : appointmentDate
-          ? ` agendada para ${appointmentDate}`
+          ? ` marcada para ${appointmentDate}`
           : appointmentTime
-            ? ` agendada às ${appointmentTime}`
+            ? ` marcada para as ${appointmentTime}`
             : '',
     br:
       appointmentDate && appointmentTime
@@ -126,11 +126,11 @@ export const RefundNotificationEmail = ({
             : '',
     es:
       appointmentDate && appointmentTime
-        ? ` programada para ${appointmentDate} a las ${appointmentTime}`
+        ? ` prevista para el ${appointmentDate} a las ${appointmentTime}`
         : appointmentDate
-          ? ` programada para ${appointmentDate}`
+          ? ` prevista para el ${appointmentDate}`
           : appointmentTime
-            ? ` programada a las ${appointmentTime}`
+            ? ` prevista a las ${appointmentTime}`
             : '',
   };
 
@@ -178,43 +178,42 @@ export const RefundNotificationEmail = ({
     },
     pt: {
       subject: SUBJECTS.pt,
-      preview: `O seu pagamento de ${currency} ${refundAmount} foi totalmente reembolsado`,
-      title: 'Conflito de Agendamento',
-      subtitle: 'Reembolso Total Processado',
+      preview: `O seu pagamento de ${currency} ${refundAmount} foi reembolsado na totalidade`,
+      title: 'Conflito de horário',
+      subtitle: 'Reembolso total efetuado',
       greeting: hello('Olá'),
       conflictMessage: `Lamentamos informar que a sua consulta com ${expertName}${scheduledFragment.pt} já não está disponível.`,
       reasonExplanation: {
         time_range_overlap:
-          'O horário foi reservado por outro cliente. Como este foi um pagamento Multibanco atrasado, o horário foi libertado antes do seu pagamento ser recebido.',
+          'O horário foi reservado por outro cliente. Como o pagamento por Multibanco foi feito com atraso, o horário ficou livre antes de recebermos o seu pagamento.',
         expert_blocked_date:
-          'O especialista bloqueou esta data após a sua reserva ter sido feita. Isto pode dever-se a compromissos pessoais ou alterações de agenda.',
+          'O especialista bloqueou esta data depois de a sua marcação ter sido feita. Isto pode dever-se a compromissos pessoais ou a alterações de agenda.',
         minimum_notice_violation:
-          'O horário da consulta já não cumpre o requisito de aviso prévio mínimo do especialista.',
+          'O horário da consulta já não respeita a antecedência mínima exigida pelo especialista.',
         unknown_conflict:
-          'Ocorreu um conflito de agendamento inesperado que impede a realização desta consulta.',
+          'Ocorreu um conflito de horário inesperado que impede a realização desta consulta.',
       },
       refundPolicy:
-        'Acreditamos em tratar os nossos clientes de forma justa. Sob a nossa política Cliente-Primeiro, recebe um reembolso de 100% sem taxas de processamento.',
-      refundDetails: 'Detalhes do Reembolso',
-      originalAmountLabel: 'Valor Original',
-      refundAmountLabel: 'Valor Reembolsado',
-      processingFeeLabel: 'Taxa de Processamento',
+        'Queremos tratar os nossos clientes com justiça. Ao abrigo da nossa política «Cliente em primeiro lugar», recebe um reembolso de 100%, sem quaisquer taxas de processamento.',
+      refundDetails: 'Detalhes do reembolso',
+      originalAmountLabel: 'Valor original',
+      refundAmountLabel: 'Valor reembolsado',
+      processingFeeLabel: 'Taxa de processamento',
       noFee: 'Sem taxa',
-      transactionIdLabel: 'ID da Transação',
-      appointmentDetails: 'Detalhes da Consulta',
+      transactionIdLabel: 'ID da transação',
+      appointmentDetails: 'Detalhes da consulta',
       serviceLabel: 'Serviço',
       expertLabel: 'Especialista',
       dateLabel: 'Data',
       timeLabel: 'Hora',
       whatNext: 'O que acontece a seguir?',
       nextSteps:
-        'O reembolso será processado dentro de 5-10 dias úteis, dependendo do seu método de pagamento. Convidamo-lo a agendar uma nova consulta quando lhe for conveniente.',
-      bookAgain: 'Agendar Nova Consulta',
-      apology:
-        'Pedimos sinceras desculpas por qualquer inconveniente causado. Obrigado pela sua compreensão.',
+        'O reembolso será processado no prazo de 5 a 10 dias úteis, consoante o método de pagamento. Pode marcar uma nova consulta quando lhe for mais conveniente.',
+      bookAgain: 'Marcar nova consulta',
+      apology: 'Lamentamos sinceramente o incómodo causado. Obrigado pela sua compreensão.',
       needHelp: 'Precisa de ajuda?',
       supportText:
-        'Se tiver alguma dúvida sobre o seu reembolso, não hesite em contactar a nossa equipa de suporte.',
+        'Se tiver alguma dúvida sobre o seu reembolso, não hesite em contactar a nossa equipa de apoio ao cliente.',
     },
     br: {
       subject: SUBJECTS.br,
@@ -257,43 +256,43 @@ export const RefundNotificationEmail = ({
     },
     es: {
       subject: SUBJECTS.es,
-      preview: `Su pago de ${currency} ${refundAmount} ha sido totalmente reembolsado`,
-      title: 'Conflicto de Cita',
-      subtitle: 'Reembolso Total Procesado',
+      preview: `Te hemos reembolsado íntegramente tu pago de ${currency} ${refundAmount}`,
+      title: 'Conflicto de horario',
+      subtitle: 'Reembolso total realizado',
       greeting: hello('Hola'),
-      conflictMessage: `Lamentamos informarle que su cita con ${expertName}${scheduledFragment.es} ya no está disponible.`,
+      conflictMessage: `Lamentamos informarte de que tu cita con ${expertName}${scheduledFragment.es} ya no está disponible.`,
       reasonExplanation: {
         time_range_overlap:
-          'El horario ha sido reservado por otro cliente. Como este fue un pago Multibanco retrasado, el horario fue liberado antes de recibir su pago.',
+          'Otro cliente ha reservado esta hora. Como el pago por Multibanco llegó con retraso, la hora se liberó antes de que recibiéramos tu pago.',
         expert_blocked_date:
-          'El experto ha bloqueado esta fecha después de que se realizó su reserva. Esto puede deberse a compromisos personales o cambios de horario.',
+          'El especialista ha bloqueado esta fecha después de que hicieras la reserva. Puede deberse a compromisos personales o a cambios en su agenda.',
         minimum_notice_violation:
-          'El horario de la cita ya no cumple con el requisito de aviso mínimo del experto.',
+          'La hora de la cita ya no respeta la antelación mínima que exige el especialista.',
         unknown_conflict:
-          'Ocurrió un conflicto de programación inesperado que impide que esta cita se lleve a cabo.',
+          'Se ha producido un conflicto de horario inesperado que impide que esta cita se lleve a cabo.',
       },
       refundPolicy:
-        'Creemos en tratar a nuestros clientes de manera justa. Bajo nuestra política Cliente-Primero, recibe un reembolso del 100% sin cargos de procesamiento.',
-      refundDetails: 'Detalles del Reembolso',
-      originalAmountLabel: 'Monto Original',
-      refundAmountLabel: 'Monto Reembolsado',
-      processingFeeLabel: 'Cargo por Procesamiento',
-      noFee: 'Sin cargo',
-      transactionIdLabel: 'ID de Transacción',
-      appointmentDetails: 'Detalles de la Cita',
+        'Queremos tratar a nuestros clientes de forma justa. Con nuestra política «El cliente, primero», recibes un reembolso del 100% sin gastos de gestión.',
+      refundDetails: 'Detalles del reembolso',
+      originalAmountLabel: 'Importe original',
+      refundAmountLabel: 'Importe reembolsado',
+      processingFeeLabel: 'Gastos de gestión',
+      noFee: 'Sin gastos',
+      transactionIdLabel: 'ID de la transacción',
+      appointmentDetails: 'Detalles de la cita',
       serviceLabel: 'Servicio',
       expertLabel: 'Especialista',
       dateLabel: 'Fecha',
       timeLabel: 'Hora',
-      whatNext: '¿Qué sucede después?',
+      whatNext: '¿Qué pasa ahora?',
       nextSteps:
-        'El reembolso se procesará dentro de 5-10 días hábiles dependiendo de su método de pago. Le invitamos a reservar una nueva cita cuando le convenga.',
-      bookAgain: 'Reservar Nueva Cita',
+        'El reembolso se procesará en un plazo de 5 a 10 días laborables, según tu método de pago. Puedes reservar una nueva cita cuando te venga bien.',
+      bookAgain: 'Reservar nueva cita',
       apology:
-        'Nos disculpamos sinceramente por cualquier inconveniente que esto pueda haber causado. Gracias por su comprensión.',
-      needHelp: '¿Necesita ayuda?',
+        'Sentimos mucho las molestias que esto haya podido causarte. Gracias por tu comprensión.',
+      needHelp: '¿Necesitas ayuda?',
       supportText:
-        'Si tiene alguna pregunta sobre su reembolso, no dude en contactar a nuestro equipo de soporte.',
+        'Si tienes alguna pregunta sobre tu reembolso, no dudes en ponerte en contacto con nuestro equipo de atención al cliente.',
     },
   };
 

@@ -15,7 +15,7 @@
     },
     "upcoming": {
       "title": "Sem marcações próximas",
-      "description": "Quando um cliente marcar uma sessão, ela aparece aqui."
+      "description": "Quando um cliente marcar uma sessão, esta aparece aqui."
     },
     "past": {
       "title": "Sem marcações anteriores",

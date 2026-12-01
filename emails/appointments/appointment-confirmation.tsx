@@ -76,7 +76,7 @@ const COPY = {
     nextJoin: 'À hora da sessão, abra o link. Pode entrar uns minutos antes.',
     nextExpert: (expert: string) =>
       `${expert} pode entrar em contacto se for preciso alguma coisa antes da sessão.`,
-    nextChange: 'Se precisar de alterar ou cancelar, fale connosco em support@eleva.care.',
+    nextChange: 'Se precisar de alterar ou cancelar, escreva-nos para support@eleva.care.',
     subject: (service: string, expert: string) =>
       service
         ? `Marcação confirmada: ${service} com ${expert}`
@@ -121,7 +121,7 @@ const COPY = {
     greeting: (name: string) => (name ? `Hola, ${name}:` : 'Hola:'),
     intro: (expert: string) => `Tu sesión con ${expert} está confirmada. Aquí tienes los detalles.`,
     sessionFallback: 'Tu sesión',
-    online: 'Videollamada en línea (Google Meet)',
+    online: 'Videollamada (Google Meet)',
     date: 'Fecha',
     time: 'Hora',
     duration: 'Duración',

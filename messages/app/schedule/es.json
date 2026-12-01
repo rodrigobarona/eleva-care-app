@@ -26,7 +26,7 @@
     "addSlot": "Añadir franja horaria",
     "removeSlot": "Quitar franja horaria",
     "saved": "Horario guardado",
-    "saveError": "No se pudo guardar tu horario. Inténtalo de nuevo.",
+    "saveError": "No se ha podido guardar tu horario. Inténtalo de nuevo.",
     "errors": {
       "overlap": "Esta franja se solapa con otra.",
       "endBeforeStart": "La hora de fin debe ser posterior a la de inicio.",
@@ -55,11 +55,11 @@
     },
     "toast": {
       "added": "Fecha bloqueada",
-      "addError": "No se pudo bloquear la fecha. Inténtalo de nuevo.",
+      "addError": "No se ha podido bloquear la fecha. Inténtalo de nuevo.",
       "removed": "Fecha desbloqueada",
-      "removeError": "No se pudo desbloquear la fecha. Inténtalo de nuevo.",
+      "removeError": "No se ha podido desbloquear la fecha. Inténtalo de nuevo.",
       "updated": "Fecha actualizada",
-      "updateError": "No se pudo actualizar la fecha. Inténtalo de nuevo."
+      "updateError": "No se ha podido actualizar la fecha. Inténtalo de nuevo."
     }
   },
   "limits": {
@@ -90,19 +90,19 @@
       },
       "minimumNotice": {
         "label": "Antelación mínima",
-        "tooltip": "Hasta cuánto tiempo antes de una sesión los clientes pueden reservarla.",
+        "tooltip": "Con cuánta antelación mínima deben reservar los clientes una sesión.",
         "description": "Antelación que necesitas para nuevas reservas",
         "placeholder": "Elige la antelación"
       },
       "timeSlotInterval": {
         "label": "Intervalo entre franjas",
-        "tooltip": "Cada cuánto tiempo empiezan las horas que los clientes pueden elegir.",
+        "tooltip": "Cada cuánto tiempo empiezan las horas que pueden elegir los clientes.",
         "description": "Separación entre las horas de inicio reservables",
         "placeholder": "Elige el intervalo"
       },
       "bookingWindowDays": {
         "label": "Periodo máximo de reserva",
-        "tooltip": "Con cuánta antelación máxima los clientes pueden reservar una sesión.",
+        "tooltip": "Con cuánta antelación máxima pueden reservar los clientes una sesión.",
         "description": "Con cuánta antelación se pueden reservar sesiones",
         "placeholder": "Elige el periodo"
       }
@@ -118,7 +118,7 @@
     },
     "invalidOption": "Elige una de las opciones.",
     "saved": "Límites guardados",
-    "saveError": "No se pudieron guardar tus límites. Inténtalo de nuevo.",
+    "saveError": "No se han podido guardar tus límites. Inténtalo de nuevo.",
     "bookingRequests": {
       "title": "Solicitudes de horario",
       "description": "Cuando no tengas horarios libres que le vengan bien a un cliente, deja que te pida uno. Respondes desde tu panel con un enlace privado.",
@@ -129,11 +129,11 @@
         },
         "when_full": {
           "label": "Cuando no tengo horarios libres",
-          "description": "En lugar de \"sin horarios libres\", los clientes pueden decirte qué días y momentos les vienen bien."
+          "description": "En lugar de «sin horarios libres», los clientes pueden decirte qué días y momentos les vienen bien."
         },
         "always": {
           "label": "Siempre",
-          "description": "También muestra \"¿No te viene bien ninguno? Pide otro horario\" bajo tu calendario."
+          "description": "También muestra «¿No te viene bien ninguno? Pide otro horario» bajo tu calendario."
         }
       }
     }

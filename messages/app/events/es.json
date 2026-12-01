@@ -18,14 +18,14 @@
     "edit": "Editar evento",
     "turnedOn": "Evento activado",
     "turnedOff": "Evento desactivado",
-    "toggleFailed": "No se pudo actualizar el evento. Inténtalo de nuevo.",
+    "toggleFailed": "No se ha podido actualizar el evento. Inténtalo de nuevo.",
     "orderSaved": "Orden guardado",
-    "orderFailed": "No se pudo guardar el nuevo orden. Inténtalo de nuevo."
+    "orderFailed": "No se ha podido guardar el nuevo orden. Inténtalo de nuevo."
   },
   "copyLink": {
     "copy": "Copiar enlace del evento",
     "copied": "Enlace copiado",
-    "failed": "No se pudo copiar el enlace"
+    "failed": "No se ha podido copiar el enlace"
   },
   "privateLink": {
     "trigger": "Enlace de reserva privado",
@@ -43,7 +43,7 @@
     "url": "Enlace para compartir",
     "copy": "Copiar enlace",
     "copied": "Enlace copiado",
-    "copyFailed": "No se pudo copiar el enlace",
+    "copyFailed": "No se ha podido copiar el enlace",
     "generate": "Generar enlace",
     "regenerate": "Generar un enlace nuevo",
     "generating": "Generando…",
@@ -56,7 +56,7 @@
       "invalidInput": "Revisa los datos e inténtalo de nuevo.",
       "notFound": "Este evento ya no existe.",
       "notConfigured": "Los enlaces privados no están disponibles ahora. Escribe a support@eleva.care.",
-      "failed": "No se pudo crear el enlace. Inténtalo de nuevo."
+      "failed": "No se ha podido crear el enlace. Inténtalo de nuevo."
     }
   },
   "new": {
@@ -113,13 +113,13 @@
     "created": "Evento creado",
     "saved": "Evento guardado",
     "errors": {
-      "botDetected": "No pudimos verificar esta solicitud. Recarga la página e inténtalo de nuevo.",
+      "botDetected": "No hemos podido verificar esta solicitud. Recarga la página e inténtalo de nuevo.",
       "notAuthorized": "Solo los expertos pueden gestionar eventos.",
       "invalidData": "Algunos campos no son válidos. Revisa el formulario e inténtalo de nuevo.",
       "notFound": "Este evento ya no existe.",
-      "stripeFailed": "No se pudo sincronizar el precio con Stripe, así que no se guardó nada. Inténtalo de nuevo.",
-      "saveFailed": "No se pudo guardar el evento. Inténtalo de nuevo.",
-      "unexpected": "Algo salió mal. Inténtalo de nuevo."
+      "stripeFailed": "No se ha podido sincronizar el precio con Stripe, así que no se ha guardado nada. Inténtalo de nuevo.",
+      "saveFailed": "No se ha podido guardar el evento. Inténtalo de nuevo.",
+      "unexpected": "Algo ha ido mal. Inténtalo de nuevo."
     },
     "validation": {
       "nameRequired": "Escribe un título.",
@@ -144,6 +144,6 @@
     "confirmTurnOff": "Desactivar",
     "deleted": "Evento eliminado",
     "turnedOff": "Evento desactivado. Sus reservas se conservan.",
-    "failed": "No se pudo eliminar el evento. Inténtalo de nuevo."
+    "failed": "No se ha podido eliminar el evento. Inténtalo de nuevo."
   }
 }

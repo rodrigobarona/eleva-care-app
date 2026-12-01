@@ -1,6 +1,6 @@
 {
   "title": "Perfil",
-  "description": "Lo que ven los clientes en tu perfil público. Publícalo cuando estés listo para recibir reservas.",
+  "description": "Lo que ven los clientes en tu perfil público. Publícalo cuando quieras empezar a recibir reservas.",
   "sections": {
     "photo": {
       "title": "Foto y nombre",
@@ -46,12 +46,12 @@
     "usernameHelp": "Se usa en el enlace a tu perfil. Si lo cambias, cambia el enlace.",
     "headline": "Titular",
     "headlinePlaceholder": "Fisioterapeuta de salud de la mujer",
-    "headlineHelp": "Una línea sobre quién eres y por qué se te conoce.",
+    "headlineHelp": "Una línea sobre quién eres y en qué destacas.",
     "shortBio": "Presentación breve",
     "shortBioPlaceholder": "Una presentación breve",
     "shortBioHelp": "Se muestra en tarjetas y vistas previas.",
     "longBio": "Sobre ti",
-    "longBioPlaceholder": "Cuéntales a los clientes sobre ti, tu experiencia y cómo trabajas…",
+    "longBioPlaceholder": "Cuéntales a los clientes quién eres, qué experiencia tienes y cómo trabajas…",
     "longBioHelp": "Se muestra en tu perfil público.",
     "primaryCategory": "Categoría principal",
     "primaryCategoryPlaceholder": "Elige una categoría",
@@ -112,10 +112,10 @@
       "agreementText": "He leído y acepto el",
       "expertAgreement": "Acuerdo de Expertos",
       "agreementIncludes": "que incluye las normas de conducta profesional, los términos de responsabilidad y las obligaciones de la plataforma",
-      "disclaimer": "Al publicar, confirmas que eres un profesional de la salud con licencia y que cumplirás todas las leyes y normas aplicables."
+      "disclaimer": "Al publicar, confirmas que eres un profesional de la salud debidamente acreditado y que cumplirás todas las leyes y normas aplicables."
     },
     "unpublishDialog": {
-      "title": "Despublicar tu perfil",
+      "title": "Retirar la publicación de tu perfil",
       "description": "Tu perfil quedará oculto. No aparecerás en las búsquedas y los clientes no podrán reservar contigo hasta que lo vuelvas a publicar."
     },
     "incompleteDialog": {
@@ -133,8 +133,8 @@
     "buttons": {
       "publish": "Publicar perfil",
       "publishing": "Publicando…",
-      "unpublish": "Despublicar perfil",
-      "unpublishing": "Despublicando…"
+      "unpublish": "Retirar publicación",
+      "unpublishing": "Retirando publicación…"
     },
     "toast": {
       "published": "Tu perfil está publicado",

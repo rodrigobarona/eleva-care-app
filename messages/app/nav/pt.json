@@ -16,7 +16,7 @@
     "bookings": "Marcações",
     "clients": "Clientes",
     "events": "Eventos",
-    "packs": "Pacotes de sessões",
+    "packs": "Packs de sessões",
     "calendar": "Calendário",
     "profile": "Perfil",
     "personalInformation": "Informação pessoal",
@@ -33,8 +33,8 @@
   "subItems": {
     "allEvents": "Todos os eventos",
     "newEvent": "Novo evento",
-    "packs": "Pacotes",
-    "newPack": "Novo pacote",
+    "packs": "Packs",
+    "newPack": "Novo pack",
     "purchases": "Compras",
     "weeklyHours": "Horário semanal",
     "timeZone": "Fuso horário",
@@ -60,7 +60,7 @@
     "new": "Novo",
     "edit": "Editar",
     "client": "Cliente",
-    "pack": "Pacote",
+    "pack": "Pack",
     "transfer": "Transferência",
     "verifying": "A verificar",
     "verified": "Verificada"

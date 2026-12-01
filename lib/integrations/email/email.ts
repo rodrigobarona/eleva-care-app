@@ -553,11 +553,14 @@ export async function generatePackPurchaseEmail(params: {
     }),
   );
 
-  const localePrefix = locale.toLowerCase().split('-')[0];
+  // 'pt-BR' / 'br' → Brazilian; other tags by language ('pt-PT' → 'pt').
+  const lower = locale.toLowerCase();
+  const localePrefix = lower === 'pt-br' || lower === 'br' ? 'br' : lower.split('-')[0];
   const subjects: Record<string, string> = {
     en: `Your ${params.sessionsCount}-session pack is ready!`,
-    pt: `Seu pacote de ${params.sessionsCount} sessões está pronto!`,
-    es: `¡Tu paquete de ${params.sessionsCount} sesiones está listo!`,
+    br: `Seu pacote de ${params.sessionsCount} sessões está pronto!`,
+    pt: `O seu pack de ${params.sessionsCount} sessões está pronto!`,
+    es: `¡Tu pack de ${params.sessionsCount} sesiones está listo!`,
   };
 
   return {

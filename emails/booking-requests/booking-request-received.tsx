@@ -67,7 +67,7 @@ const COPY = {
     timezone: 'Fuso horário do cliente',
     notes: 'Nota do cliente',
     howItWorks:
-      'Escolha um horário que sirva a ambos; a Eleva envia-lhe por email um link privado para marcar e pagar.',
+      'Escolha um horário que sirva a ambos; a Eleva envia ao cliente, por email, um link privado para marcar e pagar.',
     review: 'Ver pedido',
     subject: (client: string) => `Novo pedido de marcação de ${client}`,
   },
