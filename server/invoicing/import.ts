@@ -40,6 +40,8 @@ export type ImportResult = {
   found: number;
   /** Not stored before this run. */
   added: number;
+  /** Stored before, and dropped because nobody can be named for them any more. */
+  removed: number;
   forSessions: number;
   forPacks: number;
   /** Stored, but not matched to a session or pack sale. */
@@ -205,18 +207,51 @@ export async function runFeeInvoiceImport({
 
   const plan = planFeeInvoiceImport({ documents, transfers, packs, stored });
 
+  // Stored invoices nobody can be named for any more (their TOConline customer
+  // became shared between experts): the app stops holding them.
+  const orphaned = plan.skipped
+    .filter((item) => item.reason === 'no_expert' && storedByDocument.has(item.documentId))
+    .map((item) => item.documentId);
+
   if (apply) {
-    // In invoice order, so a voided invoice frees its session before the
-    // replacement takes it.
-    for (const invoice of plan.invoices) {
-      await db
-        .insert(PlatformFeeInvoiceTable)
-        .values({ ...invoice, origin: 'import' })
-        .onConflictDoUpdate({
-          target: PlatformFeeInvoiceTable.toconlineDocumentId,
-          set: { ...invoice, updatedAt: new Date() },
-        });
-    }
+    const planned = new Map(plan.invoices.map((invoice) => [invoice.toconlineDocumentId, invoice]));
+    // Stored invoices whose links change give them up before anything is
+    // written: a session can only be handed to another invoice once it is free.
+    const releasing = stored
+      .filter((row) => {
+        const next = planned.get(row.toconlineDocumentId);
+        return (
+          next &&
+          (next.paymentTransferId !== row.paymentTransferId ||
+            next.packPurchaseId !== row.packPurchaseId ||
+            next.stripeChargeId !== row.stripeChargeId)
+        );
+      })
+      .map((row) => row.toconlineDocumentId);
+
+    // All or nothing: a failure half-way must not leave links half moved.
+    await db.transaction(async (tx) => {
+      if (releasing.length > 0) {
+        await tx
+          .update(PlatformFeeInvoiceTable)
+          .set({ paymentTransferId: null, packPurchaseId: null, stripeChargeId: null })
+          .where(inArray(PlatformFeeInvoiceTable.toconlineDocumentId, releasing));
+      }
+      if (orphaned.length > 0) {
+        await tx
+          .delete(PlatformFeeInvoiceTable)
+          .where(inArray(PlatformFeeInvoiceTable.toconlineDocumentId, orphaned));
+      }
+      for (const invoice of plan.invoices) {
+        await tx
+          .insert(PlatformFeeInvoiceTable)
+          .values({ ...invoice, origin: 'import' })
+          .onConflictDoUpdate({
+            target: PlatformFeeInvoiceTable.toconlineDocumentId,
+            set: { ...invoice, updatedAt: new Date() },
+          });
+      }
+    });
   }
 
   const profilesAdded = await addMissingBillingProfiles(plan, apply);
@@ -225,6 +260,7 @@ export async function runFeeInvoiceImport({
     applied: apply,
     found: found.filter((document) => document.documentType === 'FT').length,
     added: plan.added,
+    removed: orphaned.length,
     forSessions: plan.invoices.filter((invoice) => invoice.paymentTransferId !== null).length,
     forPacks: plan.invoices.filter((invoice) => invoice.packPurchaseId !== null).length,
     unlinked: plan.invoices
@@ -269,7 +305,8 @@ async function addMissingBillingProfiles(plan: ImportPlan, apply: boolean): Prom
       .values({
         clerkUserId,
         legalName: customer.businessName,
-        taxId: normalizeTaxId(customer.taxId),
+        // As the form stores it: a Portuguese number without its "PT" prefix.
+        taxId: normalizeTaxId(customer.taxId).replace(/^PT(?=\d{9}$)/, ''),
         addressLine: customer.addressLine,
         postcode: customer.postcode,
         city: customer.city,

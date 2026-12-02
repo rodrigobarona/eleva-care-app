@@ -325,4 +325,11 @@ describe('reading TOConline', () => {
     get.mockResolvedValueOnce({ data: [] });
     await expect(listReceipts('303')).rejects.toBeInstanceOf(ToconlineError);
   });
+
+  it('does not take an answer without data for the end of a list', async () => {
+    const fullPage = Array.from({ length: 100 }, (_, index) => document(index + 1));
+    get.mockResolvedValueOnce({ data: fullPage }).mockResolvedValueOnce({});
+
+    await expect(listSalesDocuments('ELEVA')).rejects.toBeInstanceOf(ToconlineError);
+  });
 });

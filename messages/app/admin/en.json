@@ -374,6 +374,7 @@
     "list": {
       "title": "Invoices",
       "summary": "{count, plural, one {# invoice} other {# invoices}} · {amount} with VAT",
+      "summaryCount": "{count, plural, one {# invoice} other {# invoices}}",
       "empty": "No invoices in the app yet.",
       "emptyDescription": "Use \"Read from TOConline\" above to bring them in.",
       "columns": {

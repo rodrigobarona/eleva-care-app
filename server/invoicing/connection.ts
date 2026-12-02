@@ -11,7 +11,7 @@ import {
   listTaxes,
   type ToconlineSeries,
 } from '@/lib/integrations/toconline/read';
-import { count } from 'drizzle-orm';
+import { count, like } from 'drizzle-orm';
 
 /**
  * Checks, with read-only calls, that TOConline is reachable and holds what
@@ -64,7 +64,12 @@ export async function checkToconlineConnection(): Promise<ConnectionCheck> {
       listDocumentSeries(seriesPrefix),
       listTaxes({ code: FEE_TAX.code, region: FEE_TAX.region }),
       listServices(),
-      db.select({ value: count() }).from(PlatformFeeInvoiceTable),
+      // Invoices of this series only: a row from another series must not
+      // make a missing one look present.
+      db
+        .select({ value: count() })
+        .from(PlatformFeeInvoiceTable)
+        .where(like(PlatformFeeInvoiceTable.toconlineDocumentNo, `FT ${seriesPrefix}/%`)),
     ]);
     const ownSeries = series.filter((item) => item.prefix === seriesPrefix);
 

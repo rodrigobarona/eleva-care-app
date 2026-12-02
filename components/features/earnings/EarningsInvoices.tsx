@@ -1,7 +1,6 @@
 import {
   FeeInvoiceTable,
   type FeeInvoiceTableRow,
-  invoiceDay,
 } from '@/components/features/invoicing/FeeInvoiceTable';
 import { InvoiceDownloadButton } from '@/components/features/invoicing/InvoiceDownloadButton';
 import { EmptyState, ErrorState, Panel, SectionHeading } from '@/components/shared/page';
@@ -32,7 +31,7 @@ function toRow(invoice: FeeInvoice, { t, fmt }: Props): FeeInvoiceTableRow {
   return {
     id: invoice.id,
     number: invoice.number,
-    date: fmt.day(invoiceDay(invoice.invoiceDate)),
+    date: fmt.calendarDay(invoice.invoiceDate),
     title,
     detail,
     net: fmt.money(invoice.netAmount, invoice.currency),
@@ -56,7 +55,8 @@ export async function EarningsInvoices({
   const list = await invoices;
   if (!list) return <ErrorState title={t('invoices.loadError')} />;
 
-  const currency = list[0]?.currency;
+  // Amounts in different currencies can't be added into one total.
+  const oneCurrency = new Set(list.map((invoice) => invoice.currency)).size === 1;
   const total = list.reduce((sum, invoice) => sum + invoice.grossAmount, 0);
 
   return (
@@ -75,7 +75,12 @@ export async function EarningsInvoices({
       ) : (
         <>
           <p className="text-sm text-eleva-neutral-900/70">
-            {t('invoices.summary', { count: list.length, amount: fmt.money(total, currency) })}
+            {oneCurrency
+              ? t('invoices.summary', {
+                  count: list.length,
+                  amount: fmt.money(total, list[0].currency),
+                })
+              : t('invoices.summaryCount', { count: list.length })}
           </p>
           <Panel className="overflow-x-auto p-0 sm:p-0">
             <FeeInvoiceTable

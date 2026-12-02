@@ -109,14 +109,28 @@ export function planFeeInvoiceImport({
     if (row.stripeChargeId) chargeOwner.set(row.stripeChargeId, row.toconlineDocumentId);
   }
 
+  /** Frees the links a stored invoice holds, unless another invoice took them since. */
+  const release = (previous: StoredInvoiceRef) => {
+    const mine = previous.toconlineDocumentId;
+    if (
+      previous.paymentTransferId !== null &&
+      transferOwner.get(previous.paymentTransferId) === mine
+    ) {
+      transferOwner.delete(previous.paymentTransferId);
+    }
+    if (previous.packPurchaseId && packOwner.get(previous.packPurchaseId) === mine) {
+      packOwner.delete(previous.packPurchaseId);
+    }
+    if (previous.stripeChargeId && chargeOwner.get(previous.stripeChargeId) === mine) {
+      chargeOwner.delete(previous.stripeChargeId);
+    }
+  };
+
   // A voided invoice gives its links up for every other invoice, whatever
   // their numbers: its replacement can be an earlier one.
   for (const document of documents) {
     const previous = storedByDocument.get(document.id);
-    if (!previous || document.status !== TOCONLINE_STATUS_VOIDED) continue;
-    if (previous.paymentTransferId !== null) transferOwner.delete(previous.paymentTransferId);
-    if (previous.packPurchaseId) packOwner.delete(previous.packPurchaseId);
-    if (previous.stripeChargeId) chargeOwner.delete(previous.stripeChargeId);
+    if (previous && document.status === TOCONLINE_STATUS_VOIDED) release(previous);
   }
 
   type Draft = Omit<PlannedInvoice, 'expertClerkUserId'> & { expertClerkUserId: string | null };
@@ -145,11 +159,7 @@ export function planFeeInvoiceImport({
 
     const previous = storedByDocument.get(document.id);
     // Its own links are free to take again.
-    if (previous) {
-      if (previous.paymentTransferId !== null) transferOwner.delete(previous.paymentTransferId);
-      if (previous.packPurchaseId) packOwner.delete(previous.packPurchaseId);
-      if (previous.stripeChargeId) chargeOwner.delete(previous.stripeChargeId);
-    }
+    if (previous) release(previous);
     const transfer = document.paymentIntentId
       ? transferByIntent.get(document.paymentIntentId)
       : undefined;
@@ -198,11 +208,15 @@ export function planFeeInvoiceImport({
       toconlineReceiptId: document.receiptIds[0] ?? null,
       toconlineReceiptNo: document.receiptNo,
       atStatus: document.communicationStatus || null,
+      // A stored expert counts only when a payment backed it. One that was
+      // inferred from the customer is inferred again below, so it is dropped
+      // if that customer has since become shared between experts.
       expertClerkUserId:
         transfer?.expertClerkUserId ??
         pack?.expertClerkUserId ??
-        previous?.expertClerkUserId ??
-        null,
+        (previous && (previous.paymentTransferId !== null || previous.packPurchaseId)
+          ? previous.expertClerkUserId
+          : null),
       paymentTransferId,
       packPurchaseId,
       stripeChargeId,

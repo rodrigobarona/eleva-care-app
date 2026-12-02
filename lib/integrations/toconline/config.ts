@@ -86,6 +86,13 @@ export function getToconlineConfig(env: Env = process.env): ToconlineConfig {
     throw new ToconlineError('not_configured', `Missing ${missing.join(', ')}`);
   }
 
+  // Any site can be the registered redirect (it is never visited), but it has to be an address.
+  try {
+    new URL(values.TOCONLINE_OAUTH_REDIRECT);
+  } catch {
+    throw new ToconlineError('not_configured', 'TOCONLINE_OAUTH_REDIRECT is not a valid address');
+  }
+
   return {
     apiBase: httpsBase(values.TOCONLINE_API_BASE_URL, API_HOST, 'TOCONLINE_API_BASE_URL'),
     oauthBase: httpsBase(values.TOCONLINE_OAUTH_BASE_URL, APP_HOST, 'TOCONLINE_OAUTH_BASE_URL'),

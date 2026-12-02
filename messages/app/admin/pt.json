@@ -374,6 +374,7 @@
     "list": {
       "title": "Faturas",
       "summary": "{count, plural, one {# fatura} other {# faturas}} · {amount} com IVA",
+      "summaryCount": "{count, plural, one {# fatura} other {# faturas}}",
       "empty": "Ainda não há faturas na aplicação.",
       "emptyDescription": "Use «Ler do TOConline», acima, para as trazer.",
       "columns": {

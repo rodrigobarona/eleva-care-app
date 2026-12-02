@@ -18,24 +18,35 @@ function answer({
 }: {
   status?: number;
   headers?: Record<string, string>;
-  /** Parsed by `json()`; a string or bytes are also what `arrayBuffer()` returns. */
+  /** JSON unless it is a string or bytes, which are sent as they are. */
   body?: unknown;
-}): Response {
-  const bytes =
-    body instanceof Uint8Array
+}) {
+  const text =
+    typeof body === 'string'
       ? body
-      : new TextEncoder().encode(typeof body === 'string' ? body : '');
+      : body instanceof Uint8Array
+        ? new TextDecoder().decode(body)
+        : JSON.stringify(body ?? null);
+  const bytes = body instanceof Uint8Array ? body : new TextEncoder().encode(text);
+  let sent = false;
+  const cancel = jest.fn(async () => {});
   return {
     status,
     ok: status >= 200 && status < 300,
     headers: { get: (name: string) => headers[name.toLowerCase()] ?? null },
-    json: async () => {
-      if (typeof body === 'string' || body instanceof Uint8Array) throw new SyntaxError('not JSON');
-      return body;
+    text: async () => text,
+    body: {
+      cancel,
+      getReader: () => ({
+        read: async () => {
+          if (sent) return { done: true as const, value: undefined };
+          sent = true;
+          return { done: false as const, value: bytes };
+        },
+        cancel,
+      }),
     },
-    arrayBuffer: async () =>
-      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-  } as unknown as Response;
+  } as unknown as Response & { body: { cancel: jest.Mock } };
 }
 
 const signInRedirect = () =>
@@ -142,6 +153,55 @@ describe('toconlineGet', () => {
     expect(headersOf(5).Authorization).toBe('Bearer new');
   });
 
+  it('signs in again once when two calls are rejected together', async () => {
+    queue(
+      signInRedirect(),
+      token('old'),
+      json({}, 401),
+      json({}, 401),
+      signInRedirect(),
+      token('new'),
+      json({ a: 1 }),
+      json({ b: 2 }),
+    );
+    await Promise.all([toconlineGet('/api/a'), toconlineGet('/api/b')]);
+
+    expect(urlsCalled().filter((url) => url.includes('/oauth/'))).toHaveLength(4);
+    expect(headersOf(6).Authorization).toBe('Bearer new');
+    expect(headersOf(7).Authorization).toBe('Bearer new');
+  });
+
+  it('lets go of an answer it will not read before trying again', async () => {
+    const rejected = json({ error: 'expired' }, 401);
+    const busy = json({}, 429);
+    queue(signInRedirect(), token(), rejected, signInRedirect(), token(), json({ ok: true }));
+    await toconlineGet('/api/a');
+    expect(rejected.body.cancel).toHaveBeenCalledTimes(1);
+
+    jest.useFakeTimers();
+    try {
+      queue(busy, json({ ok: true }));
+      const again = toconlineGet('/api/v1/a', { format: 'json' });
+      await jest.advanceTimersByTimeAsync(3000);
+      await again;
+      expect(busy.body.cancel).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('tells an answer that stalled from one that is not JSON', async () => {
+    const stalled = {
+      ...json({}),
+      text: () => Promise.reject(Object.assign(new Error('late'), { name: 'TimeoutError' })),
+    } as unknown as Response;
+    queue(signInRedirect(), token(), stalled);
+    expect(await kindOf(toconlineGet('/api/a'))).toBe('timeout');
+
+    queue(answer({ body: 'not json' }));
+    expect(await kindOf(toconlineGet('/api/a'))).toBe('invalid_response');
+  });
+
   it('gives up when the new token is rejected too', async () => {
     queue(signInRedirect(), token(), json({}, 401), signInRedirect(), token(), json({}, 401));
     expect(await kindOf(toconlineGet('/api/a'))).toBe('auth');
@@ -242,7 +302,10 @@ describe('fetchToconlinePdf', () => {
 
   it('reports a file that stalls or drops after the headers arrived', async () => {
     const failing = (error: Error) =>
-      ({ ...pdf(), arrayBuffer: () => Promise.reject(error) }) as unknown as Response;
+      ({
+        ...pdf(),
+        body: { getReader: () => ({ read: () => Promise.reject(error), cancel: async () => {} }) },
+      }) as unknown as Response;
 
     queue(failing(Object.assign(new Error('late'), { name: 'TimeoutError' })));
     expect(await kindOf(fetchToconlinePdf('https://app33.toconline.pt/public-file/abc'))).toBe(
@@ -252,5 +315,28 @@ describe('fetchToconlinePdf', () => {
     expect(await kindOf(fetchToconlinePdf('https://app33.toconline.pt/public-file/abc'))).toBe(
       'provider',
     );
+  });
+
+  it('stops reading a file that is too large, whatever its headers say', async () => {
+    const declared = answer({ body: '%PDF', headers: { 'content-length': `${11 * 1024 * 1024}` } });
+    queue(declared);
+    expect(await kindOf(fetchToconlinePdf('https://app33.toconline.pt/public-file/abc'))).toBe(
+      'invalid_response',
+    );
+    expect(declared.body.cancel).toHaveBeenCalled();
+
+    // No Content-Length: the pieces are counted as they arrive.
+    const piece = new Uint8Array(6 * 1024 * 1024);
+    const reads = jest.fn(async () => ({ done: false as const, value: piece }));
+    const cancel = jest.fn(async () => {});
+    queue({
+      ...pdf(),
+      body: { getReader: () => ({ read: reads, cancel }) },
+    } as unknown as Response);
+    expect(await kindOf(fetchToconlinePdf('https://app33.toconline.pt/public-file/abc'))).toBe(
+      'invalid_response',
+    );
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 });

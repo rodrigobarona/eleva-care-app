@@ -47,6 +47,7 @@ async function main() {
 
   console.log(`Invoices in TOConline:       ${result.found}`);
   console.log(`New to the app:              ${result.added}`);
+  console.log(`Dropped (no expert any more): ${result.removed}`);
   console.log(`Attached to a session:       ${result.forSessions}`);
   console.log(`Attached to a pack sale:     ${result.forPacks}`);
   console.log(`Not attached to a payment:   ${result.unlinked.length}`);

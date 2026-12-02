@@ -78,6 +78,17 @@ describe('TOConline settings', () => {
     ).toBe('not_configured');
   });
 
+  it('refuses a redirect that is not an address, but accepts any site', () => {
+    expect(
+      kindOf(() => getToconlineConfig({ ...env, TOCONLINE_OAUTH_REDIRECT: 'not a URL' })),
+    ).toBe('not_configured');
+    expect(isToconlineConfigured({ ...env, TOCONLINE_OAUTH_REDIRECT: 'not a URL' })).toBe(false);
+    expect(
+      getToconlineConfig({ ...env, TOCONLINE_OAUTH_REDIRECT: 'https://oauth.pstmn.io/v1/callback' })
+        .redirectUri,
+    ).toBe('https://oauth.pstmn.io/v1/callback');
+  });
+
   it('reports whether the app is configured', () => {
     expect(isToconlineConfigured(env)).toBe(true);
     expect(isToconlineConfigured({})).toBe(false);

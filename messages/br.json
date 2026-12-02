@@ -1221,6 +1221,7 @@
       "title": "Faturas da taxa da Eleva",
       "description": "As faturas que a Eleva emitiu para você pela taxa de serviço, com data de {period}. A taxa já foi descontada de cada pagamento: não há nada a pagar.",
       "summary": "{count, plural, one {# fatura} other {# faturas}} · {amount} com IVA",
+      "summaryCount": "{count, plural, one {# fatura} other {# faturas}}",
       "empty": "Nenhuma fatura com data de {period}.",
       "emptyDescription": "Escolha outro período para ver faturas anteriores.",
       "loadError": "Não foi possível carregar as faturas. Recarregue a página para tentar de novo.",

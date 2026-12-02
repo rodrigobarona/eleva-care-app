@@ -268,6 +268,62 @@ describe('planFeeInvoiceImport', () => {
   });
 });
 
+describe('planFeeInvoiceImport, after something changed in TOConline', () => {
+  it('gives the session of a voided invoice to one replacement only', () => {
+    const plan = planFeeInvoiceImport({
+      documents: [
+        invoice(5, { paymentIntentId: 'pi_9', chargeId: 'ch_9' }),
+        invoice(9, { status: 4 }),
+        invoice(10, { paymentIntentId: 'pi_9', chargeId: 'ch_9' }),
+      ],
+      transfers: [transfer(9)],
+      packs: [],
+      stored: [stored(9)],
+    });
+
+    expect(plan.invoices.map((item) => [item.toconlineDocumentNo, item.paymentTransferId])).toEqual(
+      [
+        ['FT ELEVA/5', 9],
+        ['FT ELEVA/9', null],
+        ['FT ELEVA/10', null],
+      ],
+    );
+    expect(plan.warnings).toEqual([
+      'FT ELEVA/10: the session already has another invoice; left unlinked.',
+      'FT ELEVA/10: another invoice already uses the same Stripe charge.',
+    ]);
+  });
+
+  it('stops trusting a guessed expert once the customer is shared', () => {
+    // FT ELEVA/5 was given to expert_a when customer 17 was only theirs.
+    const guessed = stored(5, { paymentTransferId: null, stripeChargeId: null });
+    const plan = planFeeInvoiceImport({
+      documents: [invoice(1), invoice(2), invoice(5, { paymentIntentId: null, chargeId: null })],
+      transfers: [transfer(1), transfer(2, 'expert_b')],
+      packs: [],
+      stored: [guessed],
+    });
+
+    expect(plan.invoices.map((item) => item.toconlineDocumentNo)).toEqual([
+      'FT ELEVA/1',
+      'FT ELEVA/2',
+    ]);
+    expect(plan.skipped).toEqual([
+      { documentId: '105', documentNo: 'FT ELEVA/5', reason: 'no_expert' },
+    ]);
+  });
+
+  it('keeps an expert a payment once proved, even if the payment row is gone', () => {
+    const plan = planFeeInvoiceImport({
+      documents: [invoice(1)],
+      transfers: [],
+      packs: [],
+      stored: [stored(1)],
+    });
+    expect(plan.invoices[0]).toMatchObject({ expertClerkUserId: 'expert_a' });
+  });
+});
+
 describe('stripeIdsOnDocument', () => {
   it('reads the charge from the reference field', () => {
     expect(

@@ -37,9 +37,14 @@ function resourceList(value: unknown): Resource[] {
   return list.map(toResource).filter((item): item is Resource => item !== null);
 }
 
-/** The `data` of a JSON:API answer, always as a list. */
+/**
+ * The `data` of a JSON:API answer, always as a list. An answer without a
+ * `data` member is refused: read as "nothing more", it would end a list early.
+ */
 function dataOf(body: unknown): Resource[] {
-  if (!isRecord(body)) throw new ToconlineError('invalid_response', 'Unexpected TOConline answer');
+  if (!isRecord(body) || !('data' in body)) {
+    throw new ToconlineError('invalid_response', 'Unexpected TOConline answer');
+  }
   return resourceList(body.data);
 }
 

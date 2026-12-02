@@ -119,6 +119,7 @@ describe('adminSyncFeeInvoices', () => {
       applied: true,
       found: 91,
       added: 1,
+      removed: 0,
       forSessions: 89,
       forPacks: 2,
       unlinked: ['FT ELEVA/91'],

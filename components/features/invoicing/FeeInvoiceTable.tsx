@@ -117,11 +117,3 @@ export function FeeInvoiceTable({
     </Table>
   );
 }
-
-/**
- * A stored invoice date (YYYY-MM-DD) as a moment that falls on that calendar
- * day in every timezone the app is used in.
- */
-export function invoiceDay(date: string): Date {
-  return new Date(`${date}T12:00:00Z`);
-}

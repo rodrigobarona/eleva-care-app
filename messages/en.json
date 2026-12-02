@@ -1255,6 +1255,7 @@
       "title": "Eleva's fee invoices",
       "description": "The invoices Eleva issued to you for its service fee, dated in {period}. The fee was already taken from each payment: nothing is owed.",
       "summary": "{count, plural, one {# invoice} other {# invoices}} · {amount} with VAT",
+      "summaryCount": "{count, plural, one {# invoice} other {# invoices}}",
       "empty": "No invoices dated in {period}.",
       "emptyDescription": "Choose another period to see earlier invoices.",
       "loadError": "The invoices couldn't be loaded. Reload the page to try again.",

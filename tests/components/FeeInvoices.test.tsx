@@ -8,10 +8,15 @@ import type { EarningsTranslator } from '@/components/features/earnings/Earnings
 import { InvoiceDownloadButton } from '@/components/features/invoicing/InvoiceDownloadButton';
 import { saveOwnBillingProfile } from '@/server/actions/invoicing';
 import type { FeeInvoice } from '@/server/invoicing/invoices';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { getTranslations } from 'next-intl/server';
 import React from 'react';
 import { toast } from 'sonner';
+
+// The form validates on submit and renders a Radix Select: slow on a busy
+// machine, so waits get more room than the one-second default.
+jest.setTimeout(30_000);
+configure({ asyncUtilTimeout: 10_000 });
 
 // Radix Select measures itself; jsdom has no ResizeObserver.
 global.ResizeObserver ??= class {
@@ -110,6 +115,31 @@ describe('InvoiceDetailsSection', () => {
     expect(screen.getByText('Checked by Eleva')).toBeTruthy();
   });
 
+  it('reports a save request that never reached the server, and locks the form meanwhile', async () => {
+    let fail: (reason: Error) => void = () => {};
+    save.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+    render(
+      <InvoiceDetailsSection details={{ ...details, status: 'confirmed' }} defaults={defaults} />,
+    );
+    type('City', 'Porto');
+    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    // An edit made while saving would be lost when the form resets.
+    await waitFor(() =>
+      expect(
+        (screen.getByLabelText('City') as HTMLInputElement).closest('fieldset')?.disabled,
+      ).toBe(true),
+    );
+
+    fail(new Error('Failed to fetch'));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("The details couldn't be saved. Try again."),
+    );
+    expect((screen.getByLabelText('City') as HTMLInputElement).value).toBe('Porto');
+    expect(screen.getByText('Checked by Eleva')).toBeTruthy();
+  });
+
   it('shows an error instead of an empty form when the details could not be loaded', () => {
     render(<InvoiceDetailsSection details="unavailable" defaults={defaults} />);
 
@@ -192,8 +222,7 @@ describe('EarningsInvoices', () => {
     expect(screen.getByText('2 invoices · €60.75 with VAT')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Download invoice FT ELEVA/90 (PDF)' })).toBeTruthy();
     expect(screen.getByText('Marta P. · Pelvic health consult')).toBeTruthy();
-    // The invoice date is a calendar day: the same in every timezone.
-    expect(screen.getByText(fmt.day('2026-10-13T12:00:00Z'))).toBeTruthy();
+    expect(screen.getByText(fmt.calendarDay('2026-10-13'))).toBeTruthy();
     expect(screen.getByText('€9.76')).toBeTruthy();
     expect(screen.getByText('€2.24')).toBeTruthy();
     expect(screen.getByText('€12.00')).toBeTruthy();
@@ -202,6 +231,20 @@ describe('EarningsInvoices', () => {
     expect(screen.getByText(`Session on ${fmt.sessionTime('2026-10-13T09:30:00Z')}`)).toBeTruthy();
     // Only the invoice that has a receipt offers one.
     expect(screen.getAllByRole('button', { name: /^Download receipt/ })).toHaveLength(1);
+  });
+
+  it('shows an invoice date as the same calendar day in every timezone', () => {
+    for (const timeZone of ['Pacific/Auckland', 'Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+      const there = createEarningsFormatter({ locale: 'en', timeZone, currency: 'EUR' });
+      expect(there.calendarDay('2026-12-02')).toBe(fmt.calendarDay('2026-12-02'));
+    }
+    expect(fmt.calendarDay('2026-12-02')).toMatch(/\b2\b.*2026/);
+  });
+
+  it('does not add up amounts in different currencies', async () => {
+    await renderInvoices([invoices[0], { ...invoices[1], currency: 'usd' }]);
+    expect(screen.getByText('2 invoices')).toBeTruthy();
+    expect(screen.queryByText(/with VAT/)).toBeNull();
   });
 
   it('says so when the period has no invoices, or they could not be loaded', async () => {

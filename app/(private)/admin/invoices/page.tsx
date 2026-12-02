@@ -1,7 +1,6 @@
 import {
   FeeInvoiceTable,
   type FeeInvoiceTableRow,
-  invoiceDay,
 } from '@/components/features/invoicing/FeeInvoiceTable';
 import {
   Callout,
@@ -243,6 +242,13 @@ export default async function AdminInvoicesPage() {
     year: 'numeric',
     timeZone: ADMIN_TIME_ZONE,
   });
+  // An invoice date is a calendar day: the same whatever the timezone.
+  const calendarDay = new Intl.DateTimeFormat(intlLocale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
   const sessionTime = new Intl.DateTimeFormat(intlLocale, {
     day: 'numeric',
     month: 'short',
@@ -276,7 +282,7 @@ export default async function AdminInvoicesPage() {
     return {
       id: invoice.id,
       number: invoice.number,
-      date: day.format(invoiceDay(invoice.invoiceDate)),
+      date: calendarDay.format(new Date(`${invoice.invoiceDate}T00:00:00Z`)),
       expertName: invoice.expertName,
       title,
       detail,
@@ -293,6 +299,8 @@ export default async function AdminInvoicesPage() {
 
   const issued = invoices.filter((invoice) => invoice.status === 'issued');
   const issuedTotal = issued.reduce((sum, invoice) => sum + invoice.grossAmount, 0);
+  // Amounts in different currencies can't be added into one total.
+  const oneCurrency = new Set(issued.map((invoice) => invoice.currency)).size === 1;
 
   return (
     <div className="space-y-10">
@@ -339,12 +347,14 @@ export default async function AdminInvoicesPage() {
           id="invoices-list"
           title={t('list.title')}
           description={
-            issued.length > 0
-              ? t('list.summary', {
-                  count: issued.length,
-                  amount: money(issuedTotal, issued[0].currency),
-                })
-              : undefined
+            issued.length === 0
+              ? undefined
+              : oneCurrency
+                ? t('list.summary', {
+                    count: issued.length,
+                    amount: money(issuedTotal, issued[0].currency),
+                  })
+                : t('list.summaryCount', { count: issued.length })
           }
         />
         {invoices.length === 0 ? (
