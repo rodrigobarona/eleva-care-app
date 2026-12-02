@@ -65,10 +65,9 @@
     "socialPlaceholder": "utilizador",
     "socialHelp": "O seu nome de utilizador, sem @.",
     "languages": "Idiomas que oferece",
-    "languagesHelp": "Faz sessões nestes idiomas e o seu perfil é apresentado neles.",
+    "languagesHelp": "Faz sessões nestes idiomas. O seu perfil e os seus serviços são apresentados em todos os idiomas.",
     "contentLocale": "Idioma em que escrevo",
-    "contentLocaleHelp": "O idioma do seu título, das suas apresentações e dos seus serviços. Adicione traduções para os outros idiomas que oferece.",
-    "translationsEmpty": "Só oferece o idioma em que escreve. Escolha mais idiomas acima para adicionar traduções."
+    "contentLocaleHelp": "O idioma do seu título, das suas apresentações e dos seus serviços. A Eleva traduz este conteúdo para os outros idiomas; pode rever e editar cada tradução."
   },
   "badges": {
     "verified": "Verificado",

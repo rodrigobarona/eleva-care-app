@@ -18,7 +18,7 @@ export default async function EditPackPage({ params }: { params: Promise<{ packI
     redirect(process.env.NEXT_PUBLIC_CLERK_UNAUTHORIZED_URL || '/');
   }
 
-  const [t, pack, events, { contentLocale, languages }] = await Promise.all([
+  const [t, pack, events, { contentLocale }] = await Promise.all([
     getPrivateLocale().then((locale) => getTranslations({ locale, namespace: 'app.packs.edit' })),
     db.query.SessionPackTable.findFirst({
       where: and(eq(SessionPackTable.id, packId), eq(SessionPackTable.clerkUserId, userId)),
@@ -51,7 +51,7 @@ export default async function EditPackPage({ params }: { params: Promise<{ packI
       <PageHeader title={t('title')} description={t('description')} />
       <PackForm
         events={events}
-        translationLocales={translationLocalesFor(languages, contentLocale)}
+        translationLocales={translationLocalesFor(contentLocale)}
         pack={{
           id: pack.id,
           eventId: pack.eventId,

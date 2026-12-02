@@ -148,15 +148,13 @@ async function notify({
     }),
     db.query.ProfileTable.findFirst({
       where: eq(ProfileTable.clerkUserId, event.clerkUserId),
-      columns: { firstName: true, lastName: true, contentLocale: true, languages: true },
+      columns: { firstName: true, lastName: true, contentLocale: true },
     }),
   ]);
   // Each email in its reader's language, the service name included.
   const expertLocale = resolveExpertLocale({ locale: expert?.locale, country: expert?.country });
   const clientLocale = bookingLocaleOrEnglish(input.locale);
-  const contentOptions = profile
-    ? { sourceLocale: profile.contentLocale, offered: profile.languages }
-    : { sourceLocale: 'en' };
+  const contentOptions = { sourceLocale: profile?.contentLocale ?? 'en' };
   const expertName =
     [profile?.firstName ?? expert?.firstName, profile?.lastName ?? expert?.lastName]
       .filter(Boolean)

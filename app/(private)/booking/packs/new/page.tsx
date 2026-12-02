@@ -20,7 +20,7 @@ export default async function NewPackPage() {
     redirect(process.env.NEXT_PUBLIC_CLERK_UNAUTHORIZED_URL || '/');
   }
 
-  const [t, events, { contentLocale, languages }] = await Promise.all([
+  const [t, events, { contentLocale }] = await Promise.all([
     getPrivateLocale().then((locale) => getTranslations({ locale, namespace: 'app.packs.new' })),
     db
       .select({
@@ -61,7 +61,7 @@ export default async function NewPackPage() {
       ) : (
         <PackForm
           events={events}
-          translationLocales={translationLocalesFor(languages, contentLocale)}
+          translationLocales={translationLocalesFor(contentLocale)}
         />
       )}
     </PageContainer>

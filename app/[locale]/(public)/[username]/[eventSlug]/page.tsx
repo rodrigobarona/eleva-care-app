@@ -24,7 +24,6 @@ import {
   contentLang,
   expertContentOptions,
   expertLanguages,
-  expertRouteLocales,
 } from '@/lib/i18n/public-content';
 import type { Locale } from '@/lib/i18n/routing';
 import { getIntlLocale } from '@/lib/i18n/utils';
@@ -232,8 +231,6 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
       type: 'website',
       // Private invite links and inactive (invite-only) events must not be indexed.
       noIndex: Boolean(inviteToken) || !event.isActive,
-      // hreflang: only the languages the expert offers
-      alternateLocales: expertRouteLocales(expertLanguages(profile)),
     });
   } catch (error) {
     unstable_rethrow(error);

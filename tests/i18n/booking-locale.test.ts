@@ -63,13 +63,13 @@ describe('localized service and pack names', () => {
       br: { name: 'Fisioterapia pélvica (BR)' },
     },
   };
-  const options = { sourceLocale: 'pt', offered: ['pt', 'en', 'br'] };
+  const options = { sourceLocale: 'pt' };
 
   it('translates into the reader language and keeps the original otherwise', () => {
     expect(localizeNamed(event, 'en', options).name).toBe('Pelvic physiotherapy');
     expect(localizeNamed(event, 'br', options).name).toBe('Fisioterapia pélvica (BR)');
     expect(localizeNamed(event, 'pt', options).name).toBe('Fisioterapia pélvica');
-    // Spanish isn't offered: falls back to English, then the original.
+    // No Spanish translation: falls back to English, then the original.
     expect(localizeNamed(event, 'es', options).name).toBe('Pelvic physiotherapy');
   });
 

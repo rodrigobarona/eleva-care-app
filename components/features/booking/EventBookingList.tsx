@@ -38,7 +38,7 @@ type Event = {
 interface EventBookingListProps {
   userId: string;
   username: string;
-  /** The expert's content language and offered languages (expertContentOptions). */
+  /** The language the expert writes in (expertContentOptions). */
   contentOptions: ContentOptions;
 }
 

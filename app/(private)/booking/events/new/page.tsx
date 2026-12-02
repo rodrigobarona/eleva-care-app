@@ -10,7 +10,7 @@ export default async function NewEventPage() {
   const { userId, redirectToSignIn } = await auth();
   if (userId == null) return redirectToSignIn();
 
-  const [t, { contentLocale, languages }] = await Promise.all([
+  const [t, { contentLocale }] = await Promise.all([
     getPrivateLocale().then((locale) => getTranslations({ locale, namespace: 'app.events' })),
     getContentLanguages(userId),
   ]);
@@ -18,7 +18,7 @@ export default async function NewEventPage() {
   return (
     <PageContainer>
       <PageHeader title={t('new.title')} description={t('new.description')} />
-      <EventForm translationLocales={translationLocalesFor(languages, contentLocale)} />
+      <EventForm translationLocales={translationLocalesFor(contentLocale)} />
     </PageContainer>
   );
 }

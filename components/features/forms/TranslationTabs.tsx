@@ -76,7 +76,7 @@ function stateOf(
 type FieldErrors = Partial<Record<string, Partial<Record<string, { message?: string }>>>>;
 
 interface TranslationTabsProps<F extends string> {
-  /** One tab per language (the offered languages other than the original's). */
+  /** One tab per language (every language other than the original's). */
   locales: readonly ContentLocale[];
   fields: readonly TranslationField<F>[];
   value: ContentTranslations<F> | null | undefined;

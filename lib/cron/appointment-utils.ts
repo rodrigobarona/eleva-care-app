@@ -299,9 +299,8 @@ export async function getUpcomingAppointments(
         expertLastName: UserTable.lastName,
         expertCountry: UserTable.country,
         expertUserLocale: UserTable.locale,
-        // The language the expert writes their services in, and offers
+        // The language the expert writes their services in
         expertContentLocale: ProfileTable.contentLocale,
-        expertLanguages: ProfileTable.languages,
         // Expert's actual timezone from their schedule settings
         expertScheduleTimezone: ScheduleTable.timezone,
       })
@@ -334,10 +333,7 @@ export async function getUpcomingAppointments(
         locale: meeting.expertUserLocale,
         country: meeting.expertCountry,
       });
-      const contentOptions = {
-        sourceLocale: meeting.expertContentLocale ?? 'en',
-        offered: meeting.expertLanguages ?? undefined,
-      };
+      const contentOptions = { sourceLocale: meeting.expertContentLocale ?? 'en' };
       const serviceNameIn = (locale: ContentLocale) =>
         localizeContent(
           { name: meeting.eventName, translations: meeting.eventTranslations },

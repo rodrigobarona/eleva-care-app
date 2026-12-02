@@ -205,7 +205,7 @@ export async function updateProfile(userId: string, data: ProfileFormValues) {
 export type ContentLanguages = {
   /** The language the expert writes their profile and services in. */
   contentLocale: ContentLocale;
-  /** The languages they offer (sessions, and their profile shown in). */
+  /** The languages they hold sessions in. */
   languages: ContentLocale[];
 };
 

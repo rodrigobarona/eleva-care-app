@@ -19,19 +19,16 @@ import { eq } from 'drizzle-orm';
 
 export type ExpertContentOptions = {
   sourceLocale: string;
-  offered?: readonly string[];
 };
 
-/** The expert's content language and offered languages (defaults when no profile). */
+/** The language the expert writes their content in (English when no profile). */
 export async function getExpertContentOptions(clerkUserId: string): Promise<ExpertContentOptions> {
   try {
     const profile = await db.query.ProfileTable.findFirst({
       where: eq(ProfileTable.clerkUserId, clerkUserId),
-      columns: { contentLocale: true, languages: true },
+      columns: { contentLocale: true },
     });
-    return profile
-      ? { sourceLocale: profile.contentLocale, offered: profile.languages }
-      : { sourceLocale: 'en' };
+    return { sourceLocale: profile?.contentLocale ?? 'en' };
   } catch (error) {
     // Never lose an email or a checkout over a translation lookup: originals.
     console.error('[localized-content] Could not load the expert profile; using originals', {
@@ -65,16 +62,14 @@ export function localizeNamed<T extends TranslatableRow>(
 
 /**
  * The event's name for the Google Calendar invite, which is always English
- * (product decision): the English translation even when the expert doesn't
- * offer English publicly, else the original.
+ * (product decision): the English translation, else the original.
  */
 export async function inviteEventName(event: {
   name: string;
   translations?: unknown;
   clerkUserId: string;
 }): Promise<string> {
-  const { sourceLocale } = await getExpertContentOptions(event.clerkUserId);
-  return localizeNamed(event, 'en', { sourceLocale }).name;
+  return localizeNamed(event, 'en', await getExpertContentOptions(event.clerkUserId)).name;
 }
 
 /**

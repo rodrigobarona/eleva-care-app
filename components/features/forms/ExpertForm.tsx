@@ -237,11 +237,11 @@ export function ExpertForm({ initialData, categories, account }: ExpertFormProps
 
   const { isDirty, isSubmitting } = form.formState;
   const primaryCategoryId = form.watch('primaryCategoryId');
-  const [languages, contentLocale, headline, shortBio] = useWatch({
+  const [contentLocale, headline, shortBio] = useWatch({
     control: form.control,
-    name: ['languages', 'contentLocale', 'headline', 'shortBio'],
+    name: ['contentLocale', 'headline', 'shortBio'],
   });
-  const translationLocales = translationLocalesFor(languages, contentLocale);
+  const translationLocales = translationLocalesFor(contentLocale);
   const translationFields: TranslationField<ProfileTranslatableField>[] = [
     { name: 'headline', label: t('fields.headline'), kind: 'input' },
     {
@@ -724,7 +724,6 @@ export function ExpertForm({ initialData, categories, account }: ExpertFormProps
                       onChange={field.onChange}
                       original={{ headline, shortBio }}
                       errors={form.formState.errors.translations}
-                      emptyMessage={t('fields.translationsEmpty')}
                       disabled={isSubmitting}
                     />
                   </FormItem>

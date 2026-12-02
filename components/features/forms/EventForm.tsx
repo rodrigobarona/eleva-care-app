@@ -118,7 +118,7 @@ export function EventForm({
     stripePriceId?: string;
     translations?: ContentTranslations<EventTranslatableField> | null;
   };
-  /** The expert's offered languages other than the one they write in. */
+  /** Every language other than the one the expert writes in. */
   translationLocales?: ContentLocale[];
   /** Bookings of this event: with any, "Delete" turns the event off instead. */
   meetingsCount?: number;

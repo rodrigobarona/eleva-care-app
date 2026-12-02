@@ -2,7 +2,6 @@ import {
   contentLang,
   expertContentOptions,
   expertLanguages,
-  expertRouteLocales,
   htmlLangFor,
   languageAlternates,
   sessionLanguages,
@@ -35,20 +34,15 @@ describe('public content helpers', () => {
     ]);
     expect(expertLanguages({ languages: [] })).toEqual(['en', 'pt']);
     expect(expertLanguages(null)).toEqual(['en', 'pt']);
+    // Content is shown in every language, whatever languages the sessions are in.
     expect(expertContentOptions({ contentLocale: 'pt', languages: ['pt'] })).toEqual({
       sourceLocale: 'pt',
-      offered: ['pt'],
     });
   });
 
   it('lists Portuguese once in the session languages', () => {
     expect(sessionLanguages(['pt', 'en', 'br', 'es'])).toEqual(['pt', 'en', 'es']);
     expect(sessionLanguages(['br'])).toEqual(['pt']);
-  });
-
-  it('turns offered languages into hreflang route locales', () => {
-    expect(expertRouteLocales(['br', 'en'])).toEqual(['en', 'pt-BR']);
-    expect(expertRouteLocales(['en', 'pt', 'br', 'es'])).toEqual(['en', 'es', 'pt', 'pt-BR']);
   });
 
   it('builds hreflang alternates with x-default', () => {
@@ -65,7 +59,7 @@ describe('public content helpers', () => {
 
   it('sets lang only when the text is in another language than the page', () => {
     const translations = { pt: { name: 'Consulta' } };
-    const options = { sourceLocale: 'en', offered: ['en', 'pt'] };
+    const options = { sourceLocale: 'en' };
     // Portuguese page, Portuguese translation: same language.
     expect(contentLang(translations, 'name', 'pt', options)).toBeUndefined();
     // Brazilian page falls back to the European Portuguese text.
@@ -85,7 +79,7 @@ describe('generatePageMetadata', () => {
     process.env.NEXT_PUBLIC_APP_URL = previousUrl;
   });
 
-  it("lists only the expert's languages plus x-default", async () => {
+  it('lists only the given locales plus x-default', async () => {
     const metadata = await generatePageMetadata({
       locale: 'pt',
       path: '/patimota',

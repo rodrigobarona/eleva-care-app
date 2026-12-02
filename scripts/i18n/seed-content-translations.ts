@@ -42,7 +42,7 @@ interface TableConfig {
   table: string;
   fields: readonly string[];
   maxLengths: Record<string, number>;
-  /** Expert content: locales are checked against the owner's offered languages. */
+  /** Expert content: rows without an owner profile are flagged. */
   expert: boolean;
   /** SELECT returning id, the original fields, translations, content_locale, languages. */
   select: string;
@@ -205,13 +205,7 @@ async function main() {
           errors.push(`${at}: same as the content's own language (${sourceLocale})`);
           continue;
         }
-        if (config.expert) {
-          if (!row.languages) warnings.push(`${at}: owner has no profile; languages unknown`);
-          else if (!row.languages.includes(locale))
-            warnings.push(
-              `${at}: owner doesn't offer this language (${row.languages.join(',')}) — stored but not shown`,
-            );
-        }
+        if (config.expert && !row.languages) warnings.push(`${at}: owner has no profile`);
 
         const value: Record<string, string> = {};
         for (const [field, text] of Object.entries(entry)) {

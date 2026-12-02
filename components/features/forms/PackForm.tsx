@@ -70,7 +70,7 @@ interface PackFormProps {
     stripePriceId?: string;
     translations?: ContentTranslations<PackTranslatableField>;
   };
-  /** The expert's offered languages other than the one they write in. */
+  /** Every language other than the one the expert writes in. */
   translationLocales?: ContentLocale[];
 }
 

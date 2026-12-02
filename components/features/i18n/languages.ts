@@ -27,13 +27,10 @@ export function appLocaleFromContentLocale(locale: ContentLocale): Locale {
 }
 
 /**
- * The tabs a translation editor shows: the offered languages other than the
- * one the original is written in, in a fixed order.
+ * The tabs a translation editor shows: every language other than the one the
+ * original is written in (expert content is shown in all of them), in a fixed
+ * order.
  */
-export function translationLocalesFor(
-  languages: readonly string[] | null | undefined,
-  contentLocale: string | null | undefined,
-): ContentLocale[] {
-  const offered = new Set(languages ?? []);
-  return CONTENT_LOCALES.filter((locale) => offered.has(locale) && locale !== contentLocale);
+export function translationLocalesFor(contentLocale: string | null | undefined): ContentLocale[] {
+  return CONTENT_LOCALES.filter((locale) => locale !== contentLocale);
 }

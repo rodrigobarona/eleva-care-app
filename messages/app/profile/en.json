@@ -65,10 +65,9 @@
     "socialPlaceholder": "username",
     "socialHelp": "Your username, without @.",
     "languages": "Languages you offer",
-    "languagesHelp": "You hold sessions in these languages, and your profile is shown in them.",
+    "languagesHelp": "You hold sessions in these languages. Your profile and services are shown in every language.",
     "contentLocale": "Language I write in",
-    "contentLocaleHelp": "The language of your headline, bios and services. Add translations for the other languages you offer.",
-    "translationsEmpty": "You only offer the language you write in. Choose more languages above to add translations."
+    "contentLocaleHelp": "The language of your headline, bios and services. Eleva translates them into the other languages; you can check and edit each translation."
   },
   "badges": {
     "verified": "Verified",

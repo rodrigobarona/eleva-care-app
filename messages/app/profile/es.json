@@ -65,10 +65,9 @@
     "socialPlaceholder": "usuario",
     "socialHelp": "Tu nombre de usuario, sin @.",
     "languages": "Idiomas que ofreces",
-    "languagesHelp": "Haces sesiones en estos idiomas y tu perfil se muestra en ellos.",
+    "languagesHelp": "Haces sesiones en estos idiomas. Tu perfil y tus servicios se muestran en todos los idiomas.",
     "contentLocale": "Idioma en el que escribo",
-    "contentLocaleHelp": "El idioma de tu titular, tus presentaciones y tus servicios. Añade traducciones para los demás idiomas que ofreces.",
-    "translationsEmpty": "Solo ofreces el idioma en el que escribes. Elige más idiomas arriba para añadir traducciones."
+    "contentLocaleHelp": "El idioma de tu titular, tus presentaciones y tus servicios. Eleva los traduce a los demás idiomas; puedes revisar y editar cada traducción."
   },
   "badges": {
     "verified": "Verificado",

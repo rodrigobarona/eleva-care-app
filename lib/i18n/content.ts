@@ -67,11 +67,9 @@ type Row = Record<string, unknown> & { translations?: unknown };
 /**
  * Returns `row` with its translatable `fields` in the visitor's language.
  *
- * - `sourceLocale`: the language the columns are written in (the expert's
- *   profile `content_locale`; 'en' for categories).
- * - `offered`: the expert's languages. Translations for other languages are
- *   ignored (an expert who doesn't offer Spanish shows no Spanish text even if
- *   some is stored). Omit for categories (all languages).
+ * `sourceLocale` is the language the columns are written in (the expert's
+ * profile `content_locale`; 'en' for categories). Expert content is shown in
+ * every language, whatever languages the expert holds sessions in.
  *
  * Each field falls back on its own: a missing translated description still
  * shows the translated name. Empty strings count as missing.
@@ -80,10 +78,7 @@ export function localizeContent<T extends Row, F extends keyof T & string>(
   row: T,
   fields: readonly F[],
   locale: string,
-  {
-    sourceLocale = 'en',
-    offered,
-  }: { sourceLocale?: string; offered?: readonly string[] } = {},
+  { sourceLocale = 'en' }: { sourceLocale?: string } = {},
 ): T {
   const translations = (row.translations ?? {}) as ContentTranslations<F>;
   const chain = contentFallbackChain(locale);
@@ -92,7 +87,6 @@ export function localizeContent<T extends Row, F extends keyof T & string>(
   for (const field of fields) {
     for (const candidate of chain) {
       if (candidate === sourceLocale) break; // the original is what's already there
-      if (offered && !offered.includes(candidate)) continue;
       const value = translations[candidate]?.[field];
       if (typeof value === 'string' && value.trim() !== '') {
         result[field] = value;
@@ -108,12 +102,11 @@ export function resolvedContentLocale(
   translations: unknown,
   field: string,
   locale: string,
-  { sourceLocale = 'en', offered }: { sourceLocale?: string; offered?: readonly string[] } = {},
+  { sourceLocale = 'en' }: { sourceLocale?: string } = {},
 ): ContentLocale {
   const map = (translations ?? {}) as ContentTranslations<string>;
   for (const candidate of contentFallbackChain(locale)) {
     if (candidate === sourceLocale) return candidate;
-    if (offered && !offered.includes(candidate)) continue;
     const value = map[candidate]?.[field];
     if (typeof value === 'string' && value.trim() !== '') return candidate;
   }

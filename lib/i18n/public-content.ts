@@ -2,6 +2,10 @@
  * Helpers for showing expert-written content on the public site: which
  * options to pass to `localizeContent`, `lang` attributes, hreflang and the
  * "Sessions in …" languages. Client-safe (no database access).
+ *
+ * An expert's profile, services and packs are shown in every public language
+ * (translated by Eleva, editable by the expert). The languages the expert
+ * offers only say which languages they hold sessions in.
  */
 import {
   type ContentLocale,
@@ -12,7 +16,7 @@ import {
 } from './content';
 import { defaultLocale, type Locale, locales } from './routing';
 
-export type ContentOptions = { sourceLocale: string; offered?: readonly string[] };
+export type ContentOptions = { sourceLocale: string };
 
 /** Categories are written in English and translated to every public locale. */
 export const CATEGORY_CONTENT_OPTIONS: ContentOptions = { sourceLocale: 'en' };
@@ -25,7 +29,7 @@ type ExpertLanguageSettings =
   | null
   | undefined;
 
-/** The languages an expert offers (their choice, or the default). */
+/** The languages an expert holds sessions in (their choice, or the default). */
 export function expertLanguages(profile: ExpertLanguageSettings): ContentLocale[] {
   const chosen = (profile?.languages ?? []).filter(isContentLocale);
   return chosen.length > 0 ? chosen : [...DEFAULT_EXPERT_LANGUAGES];
@@ -33,10 +37,7 @@ export function expertLanguages(profile: ExpertLanguageSettings): ContentLocale[
 
 /** `localizeContent` options for an expert's profile, services and packs. */
 export function expertContentOptions(profile: ExpertLanguageSettings): ContentOptions {
-  return {
-    sourceLocale: profile?.contentLocale || 'en',
-    offered: expertLanguages(profile),
-  };
+  return { sourceLocale: profile?.contentLocale || 'en' };
 }
 
 /** Content locale of a public route locale (`pt-BR` routes show `br` content). */
@@ -90,15 +91,6 @@ export function formatLanguageList(names: string[], intlLocale: string): string 
   } catch {
     return names.join(', ');
   }
-}
-
-/**
- * Route locales whose page of this expert is listed in hreflang: the
- * languages they offer (`br` → `pt-BR`), in the site's locale order.
- */
-export function expertRouteLocales(languages: readonly string[]): Locale[] {
-  const offered = new Set(languages.filter(isContentLocale).map(toRouteLocale));
-  return locales.filter((locale) => offered.has(locale));
 }
 
 /** Absolute URL of a public path in a locale (`as-needed` prefix: none for English). */

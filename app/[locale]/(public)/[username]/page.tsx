@@ -14,7 +14,6 @@ import {
   type ContentOptions,
   expertContentOptions,
   expertLanguages,
-  expertRouteLocales,
 } from '@/lib/i18n/public-content';
 import type { Locale } from '@/lib/i18n/routing';
 import { generateUserProfileMetadata } from '@/lib/seo/metadata-utils';
@@ -131,8 +130,6 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
       image: image || undefined,
       headline: headline || undefined,
       specialties,
-      // hreflang: only the languages the expert offers
-      alternateLocales: expertRouteLocales(expertLanguages(fullProfile)),
     });
   } catch (error) {
     unstable_rethrow(error);
