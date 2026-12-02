@@ -80,5 +80,36 @@
     "imageInvalid": "Elige un archivo de imagen.",
     "imageUploaded": "Imagen subida",
     "imageUploadError": "No se ha podido subir la imagen. Inténtalo de nuevo."
+  },
+  "clientInvoice": {
+    "open": "Datos para la factura",
+    "openLabel": "Datos para la factura de {name}",
+    "title": "Datos para tu factura",
+    "description": "Lo que {name} indicó al pagar, para copiarlo en tu programa de facturación.",
+    "fields": {
+      "client": "Cliente",
+      "taxId": "NIF",
+      "paymentName": "Nombre en el pago",
+      "address": "Dirección",
+      "description": "Concepto",
+      "amount": "Importe pagado"
+    },
+    "notGiven": "Sin indicar",
+    "consumerHint": "El cliente no indicó NIF. En Portugal, factura como «Consumidor final» (NIF 999999990).",
+    "sessionDescription": "{service} (sesión del {date})",
+    "packDescription": "{service} (pack comprado el {date})",
+    "text": {
+      "client": "Cliente: {value}",
+      "taxId": "NIF: {value}",
+      "consumer": "NIF: 999999990 (Consumidor final)",
+      "address": "Dirección: {value}",
+      "description": "Concepto: {value}",
+      "amount": "Importe: {value}"
+    },
+    "textLabel": "Texto para copiar",
+    "copy": "Copiar texto",
+    "copyTaxId": "Copiar el NIF",
+    "copied": "Copiado.",
+    "copyFailed": "No se ha podido copiar. Selecciona el texto y cópialo a mano."
   }
 }

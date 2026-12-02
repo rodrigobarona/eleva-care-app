@@ -80,5 +80,36 @@
     "imageInvalid": "Escolha um ficheiro de imagem.",
     "imageUploaded": "Imagem carregada",
     "imageUploadError": "Não foi possível carregar a imagem. Tente novamente."
+  },
+  "clientInvoice": {
+    "open": "Dados para fatura",
+    "openLabel": "Dados para a fatura de {name}",
+    "title": "Dados para a sua fatura",
+    "description": "O que {name} indicou ao pagar, para copiar para o seu programa de faturação.",
+    "fields": {
+      "client": "Cliente",
+      "taxId": "NIF",
+      "paymentName": "Nome no pagamento",
+      "address": "Morada",
+      "description": "Descrição",
+      "amount": "Valor pago"
+    },
+    "notGiven": "Sem indicação",
+    "consumerHint": "O cliente não indicou NIF. Fature como «Consumidor final» (NIF 999999990).",
+    "sessionDescription": "{service} (sessão de {date})",
+    "packDescription": "{service} (pack adquirido a {date})",
+    "text": {
+      "client": "Cliente: {value}",
+      "taxId": "NIF: {value}",
+      "consumer": "NIF: 999999990 (Consumidor final)",
+      "address": "Morada: {value}",
+      "description": "Descrição: {value}",
+      "amount": "Valor: {value}"
+    },
+    "textLabel": "Texto para copiar",
+    "copy": "Copiar texto",
+    "copyTaxId": "Copiar o NIF",
+    "copied": "Copiado.",
+    "copyFailed": "Não foi possível copiar. Selecione o texto e copie-o à mão."
   }
 }

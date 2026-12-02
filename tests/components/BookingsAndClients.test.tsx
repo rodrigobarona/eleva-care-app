@@ -40,12 +40,37 @@ const session: BookingCardView = {
   payment: 'awaiting_payment',
   meetingUrl: 'https://meet.example.com/1',
   guestNotes: 'Back pain since March',
+  invoiceData: null,
   ended: false,
   expiresAt: null,
   heldUntilLabel: null,
 };
 
 describe('AppointmentCard', () => {
+  it('offers the invoice data on a paid session only', () => {
+    const invoiceData = {
+      kind: 'session' as const,
+      clientName: 'Ana Silva',
+      taxId: '123456789',
+      paymentName: null,
+      address: null,
+      serviceName: 'First session',
+      date: '10/06/2026',
+      amount: '€60.00',
+    };
+    const { rerender } = render(
+      <AppointmentCard
+        booking={{ ...session, payment: 'paid', invoiceData }}
+        serverNow={NOW}
+        timeZone="Europe/Lisbon"
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Invoice data for Ana Silva' })).toBeTruthy();
+
+    rerender(<AppointmentCard booking={session} serverNow={NOW} timeZone="Europe/Lisbon" />);
+    expect(screen.queryByRole('button', { name: /^Invoice data/ })).toBeNull();
+  });
+
   it('shows the session with a human payment label, contact, notes and actions', () => {
     render(<AppointmentCard booking={session} serverNow={NOW} timeZone="Europe/Lisbon" />);
 
@@ -201,6 +226,7 @@ describe('ClientDetailView', () => {
         earningsStatus: 'scheduled',
         meetingUrl: null,
         guestNotes: null,
+        invoiceData: null,
       },
     ],
     packs: [
@@ -214,6 +240,7 @@ describe('ClientDetailView', () => {
         purchasedLabel: '1 May 2026',
         expiresLabel: null,
         clientPaidLabel: '€150.00',
+        invoiceData: null,
       },
     ],
     booking: null,

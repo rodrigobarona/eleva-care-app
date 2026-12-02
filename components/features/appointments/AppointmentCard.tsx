@@ -2,8 +2,10 @@
 
 import { RecordDialog } from '@/components/features/appointments/RecordDialog';
 import { PAYMENT_TONES } from '@/components/features/clients/client-format';
+import { ClientInvoiceDataDialog } from '@/components/features/invoicing/ClientInvoiceDataDialog';
 import { StatusBadge } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
+import type { ClientInvoiceData } from '@/lib/payments/client-billing-details';
 import { cn } from '@/lib/utils';
 import type { ClientSessionPayment } from '@/server/clients';
 import { Mail, Phone, Video } from 'lucide-react';
@@ -34,6 +36,8 @@ export type BookingCardView = {
   payment: ClientSessionPayment | null;
   meetingUrl: string | null;
   guestNotes: string | null;
+  /** What the client gave for their invoice; null unless the session is paid. */
+  invoiceData: ClientInvoiceData | null;
   /** The session has finished. */
   ended: boolean;
   /** Reservations: when the hold is released (ms) and that time, formatted. */
@@ -160,6 +164,7 @@ export function AppointmentCard({
               appointmentDate={booking.startTime}
               timeZone={timeZone}
             />
+            {booking.invoiceData ? <ClientInvoiceDataDialog data={booking.invoiceData} /> : null}
           </div>
         ) : null}
       </div>

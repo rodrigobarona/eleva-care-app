@@ -63,6 +63,7 @@ import { claimStripeEvent, releaseStripeEvent } from '@/lib/payments/webhook-eve
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
 import { bookingLocaleOrEnglish, toBookingLocale, toRoutingLocale } from '@/lib/utils/locale';
 import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
+import { recordClientBillingDetails } from '@/server/client-billing-details';
 import { getLocalizedPack } from '@/server/localized-content';
 import { createMeetingRecord } from '@/server/meetings';
 import { Client as QStashClient, Receiver as QStashReceiver } from '@upstash/qstash';
@@ -1817,6 +1818,8 @@ async function processStripeEvent(
           });
           throw error; // Rethrow to be caught by the outer try-catch
         }
+        // For the expert's invoice to the client. Never fails the event.
+        await recordClientBillingDetails(event.data.object);
         break;
       case 'checkout.session.async_payment_succeeded':
         try {
@@ -1836,6 +1839,7 @@ async function processStripeEvent(
           });
           throw error;
         }
+        await recordClientBillingDetails(event.data.object);
         break;
       case 'checkout.session.expired': {
         // Abandoned checkout: free the slot it was holding right away.

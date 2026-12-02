@@ -40,6 +40,8 @@ export type ClientSession = {
   meetingUrl: string | null;
   guestNotes: string | null;
   payment: ClientSessionPayment;
+  /** The Stripe checkout the session was booked at; null for a free one. */
+  checkoutSessionId: string | null;
   /** What the client paid or owes (cents); null for a free session. */
   clientPaid: number | null;
   /** What the expert earns, when it counts as earnings (cents). */
@@ -63,6 +65,8 @@ export type ClientPack = {
   expiresAt: Date | null;
   clientPaid: number;
   currency: string;
+  /** The Stripe checkout the pack was bought at. */
+  checkoutSessionId: string | null;
 };
 
 export type ClientSummary = {
@@ -113,6 +117,7 @@ type SummaryMeetingRow = {
 /** A client's page also shows each session, and builds its earnings rows from them. */
 type MeetingRow = SummaryMeetingRow & {
   id: string;
+  stripeSessionId: string | null;
   guestNotes: string | null;
   endTime: Date;
   meetingUrl: string | null;
@@ -188,6 +193,7 @@ function toClientPack(pack: PackRow, now: Date): ClientPack {
     expiresAt: pack.expiresAt,
     clientPaid: pack.grossAmount ?? pack.packPrice,
     currency: (pack.currency ?? pack.packCurrency).toUpperCase(),
+    checkoutSessionId: pack.stripeSessionId,
   };
 }
 
@@ -225,6 +231,7 @@ async function loadClientMeetings(clerkUserId: string, emails: string[]): Promis
       createdAt: MeetingTable.createdAt,
       meetingUrl: MeetingTable.meetingUrl,
       stripePaymentIntentId: MeetingTable.stripePaymentIntentId,
+      stripeSessionId: MeetingTable.stripeSessionId,
       stripePaymentStatus: MeetingTable.stripePaymentStatus,
       stripeAmount: MeetingTable.stripeAmount,
       stripeApplicationFeeAmount: MeetingTable.stripeApplicationFeeAmount,
@@ -502,6 +509,7 @@ export function buildClientDetail(
       meetingUrl: meeting.meetingUrl,
       guestNotes: meeting.guestNotes,
       payment,
+      checkoutSessionId: meeting.stripeSessionId,
       clientPaid:
         payment === 'free'
           ? null

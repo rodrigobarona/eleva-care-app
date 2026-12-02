@@ -25,6 +25,7 @@ export function createClientFormatter({
     new Intl.DateTimeFormat(intlLocale, { ...options, timeZone });
 
   const day = format({ day: 'numeric', month: 'short', year: 'numeric' });
+  const numericDay = format({ day: '2-digit', month: '2-digit', year: 'numeric' });
   const dateTime = format({
     weekday: 'short',
     day: 'numeric',
@@ -65,6 +66,8 @@ export function createClientFormatter({
     money: (amount: number, currency: string) => formatCurrency(amount, currency, intlLocale),
     /** "3 Dec 2025" */
     day: (date: Date) => day.format(date),
+    /** "03/12/2025", as dates are written on invoices. */
+    numericDay: (date: Date) => numericDay.format(date),
     /** "Tue, 3 Dec, 10:00", with the year when it isn't this year. */
     dateTime: (date: Date) =>
       (year.format(date) === thisYear ? dateTime : dateTimeWithYear).format(date),

@@ -1050,3 +1050,33 @@ export const PlatformFeeInvoiceTable = pgTable(
     ),
   }),
 );
+
+/**
+ * What a client gave at checkout for their invoice: tax number, the name on
+ * the payment and the billing address, with what they paid. One row per
+ * paid Checkout (a session or a pack sale), copied from Stripe so the expert
+ * can see it next to the payment. Only that payment's expert is shown it.
+ */
+export const ClientBillingDetailsTable = pgTable('client_billing_details', {
+  /** Sessions and pack sales both keep their Checkout Session id. */
+  stripeCheckoutSessionId: text('stripe_checkout_session_id').primaryKey(),
+  stripePaymentIntentId: text('stripe_payment_intent_id'),
+  /** What the client paid at this checkout, in cents. */
+  amountTotal: integer('amount_total').notNull(),
+  currency: text('currency').notNull().default('eur'),
+  /** No spaces or punctuation, upper case; empty when the client left none. */
+  taxId: text('tax_id').notNull().default(''),
+  billingName: text('billing_name').notNull().default(''),
+  addressLine1: text('address_line1').notNull().default(''),
+  addressLine2: text('address_line2').notNull().default(''),
+  postcode: text('postcode').notNull().default(''),
+  city: text('city').notNull().default(''),
+  region: text('region').notNull().default(''),
+  /** ISO 3166-1 alpha-2, or empty. */
+  country: text('country').notNull().default(''),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});

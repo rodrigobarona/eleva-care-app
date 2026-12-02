@@ -6,7 +6,10 @@ import {
 } from '@/components/features/clients/ClientDetailView';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
 import { getPrivateLocale } from '@/lib/i18n/private-locale';
+import { getIntlLocale } from '@/lib/i18n/utils';
+import { countryNamer, toClientInvoiceData } from '@/lib/payments/client-billing-details';
 import { isValidCustomerId } from '@/lib/utils/customerUtils';
+import { loadClientBillingDetails } from '@/server/client-billing-details';
 import { type ClientSession, getBookableEvents, getClientDetail } from '@/server/clients';
 import { auth } from '@clerk/nextjs/server';
 import { notFound, redirect } from 'next/navigation';
@@ -34,6 +37,44 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   const { client, timezone } = result;
   const format = createClientFormatter({ locale, timeZone: timezone, now });
 
+  // What this client gave for their invoices, for the checkouts listed on the page.
+  const billingDetails = await loadClientBillingDetails([
+    ...client.sessions.map((session) =>
+      session.payment === 'paid' ? session.checkoutSessionId : null,
+    ),
+    ...client.packs.map((pack) => (pack.status !== 'cancelled' ? pack.checkoutSessionId : null)),
+  ]).catch((error: unknown) => {
+    console.error('Error loading client billing details:', error);
+    return null;
+  });
+  const detailsOf = (checkoutSessionId: string | null) =>
+    checkoutSessionId ? (billingDetails?.get(checkoutSessionId) ?? null) : null;
+  const countryName = countryNamer(getIntlLocale(locale));
+
+  /**
+   * What the "Invoice data" window shows for one checkout. A row exists only
+   * when something was charged there: a session booked with a pack code has
+   * none, and no button.
+   */
+  const invoiceDataOf = (
+    kind: 'session' | 'pack',
+    checkoutSessionId: string | null,
+    { serviceName, date, shown }: { serviceName: string; date: Date; shown: boolean },
+  ) => {
+    const details = shown ? detailsOf(checkoutSessionId) : null;
+    return details
+      ? toClientInvoiceData({
+          kind,
+          clientName: client.name,
+          details,
+          serviceName,
+          date: format.numericDay(date),
+          money: format.money,
+          countryName,
+        })
+      : null;
+  };
+
   const toView = (session: ClientSession): ClientSessionView => ({
     id: session.id,
     startTime: session.startTime,
@@ -48,6 +89,11 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
     earningsStatus: session.earningsStatus,
     meetingUrl: session.meetingUrl,
     guestNotes: session.guestNotes,
+    invoiceData: invoiceDataOf('session', session.checkoutSessionId, {
+      serviceName: session.serviceName,
+      date: session.startTime,
+      shown: session.payment === 'paid',
+    }),
   });
 
   const view: ClientDetailViewModel = {
@@ -79,6 +125,11 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
       purchasedLabel: format.day(pack.purchasedAt),
       expiresLabel: pack.expiresAt ? format.day(pack.expiresAt) : null,
       clientPaidLabel: format.money(pack.clientPaid, pack.currency),
+      invoiceData: invoiceDataOf('pack', pack.checkoutSessionId, {
+        serviceName: pack.name,
+        date: pack.purchasedAt,
+        shown: pack.status !== 'cancelled',
+      }),
     })),
     booking: events.length ? { username: user?.username ?? userId, events } : null,
     timeZone: timezone,
