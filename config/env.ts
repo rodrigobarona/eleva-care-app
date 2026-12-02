@@ -27,6 +27,9 @@ export const ENV_CONFIG = {
   // Private booking links (HMAC signing secret for expert-shared slot tokens)
   PRIVATE_BOOKING_LINK_SECRET: process.env.PRIVATE_BOOKING_LINK_SECRET || '',
 
+  // Unsubscribe links in marketing emails (HMAC secret; falls back like the one above)
+  UNSUBSCRIBE_SECRET: process.env.UNSUBSCRIBE_SECRET || '',
+
   // Clerk Core 2 (v6) Redirect URLs - Use proper naming convention
   NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL:
     process.env.NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL || '/dashboard',

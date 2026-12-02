@@ -1,6 +1,7 @@
 import { createClientFormatter } from '@/components/features/clients/client-format';
 import { BookingRequestsCard } from '@/components/features/dashboard/BookingRequestsCard';
 import { BookingRequestsPromo } from '@/components/features/dashboard/BookingRequestsPromo';
+import { ChristmasNoteCard } from '@/components/features/dashboard/ChristmasNoteCard';
 import {
   buildAgendaView,
   buildBookingRequestViews,
@@ -36,12 +37,15 @@ import { db } from '@/drizzle/db';
 import { ProfileTable } from '@/drizzle/schema';
 import { isExpertRole } from '@/lib/auth/roles';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
+import { CHRISTMAS_2026, isChristmasCampaignOpen } from '@/lib/campaigns/christmas-2026';
 import {
   countCompletedSetupSteps,
   EXPERT_SETUP_STEPS,
   type ExpertSetupStep,
 } from '@/lib/expert-setup-steps';
 import { getPrivateLocale } from '@/lib/i18n/private-locale';
+import { getIntlLocale } from '@/lib/i18n/utils';
+import { getExpertChristmasNote } from '@/server/campaigns/christmas-2026';
 import { getBookableEvents } from '@/server/clients';
 import { getExpertAgenda, getMonthEarnings } from '@/server/dashboard';
 import {
@@ -173,6 +177,37 @@ async function OpenSlotsSection({
   );
 }
 
+/**
+ * The expert's note in the Christmas email to their clients, until the
+ * campaign closes or all their clients have it.
+ */
+async function ChristmasSection({ userId, locale, now, t }: SectionProps) {
+  if (!isChristmasCampaignOpen(now)) return null;
+  let data: Awaited<ReturnType<typeof getExpertChristmasNote>>;
+  try {
+    data = await getExpertChristmasNote(userId);
+  } catch (error) {
+    console.error('[dashboard] Christmas note failed to load:', error);
+    return <SectionError title={t('christmas.error')} />;
+  }
+  if (!data || data.clientCount === 0 || data.pendingCount === 0) return null;
+  const sendDate = new Intl.DateTimeFormat(getIntlLocale(locale), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: CHRISTMAS_2026.plannedSendTimeZone,
+  }).format(CHRISTMAS_2026.plannedSendAt);
+  return (
+    <ChristmasNoteCard
+      status={data.note.status}
+      notePt={data.note.notePt}
+      noteEn={data.note.noteEn}
+      clientCount={data.clientCount}
+      sendDate={sendDate}
+    />
+  );
+}
+
 /** Suggests "ask for a time" while the expert has it off. */
 async function RequestsPromoSection({ userId, now }: SectionProps) {
   const mode = await load('Booking request mode', () => getBookingRequestMode(userId));
@@ -266,6 +301,10 @@ export default async function DashboardPage() {
 
       <Suspense fallback={null}>
         <RequestsSection {...sectionProps} />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <ChristmasSection {...sectionProps} />
       </Suspense>
 
       {!setupCompleted ? (

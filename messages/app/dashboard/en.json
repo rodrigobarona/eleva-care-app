@@ -168,5 +168,45 @@
     "descriptionFull": "You have no free times right now, so clients can't book. Let them tell you when suits them instead, and reply with a private link.",
     "action": "Turn on",
     "dismiss": "Hide this suggestion"
+  },
+  "christmas": {
+    "title": "Your Christmas note to your clients",
+    "description": "On {date}, Eleva sends a Christmas thank-you to {count, plural, one {your client} other {your # clients}}, with a note from you. We wrote a draft — edit it or approve it as it is.",
+    "status": {
+      "draft": "Waiting for your approval",
+      "approved": "Approved",
+      "declined": "Not sending"
+    },
+    "tabs": {
+      "pt": "Português",
+      "en": "English"
+    },
+    "noteLabel": {
+      "pt": "Your note in Portuguese",
+      "en": "Your note in English"
+    },
+    "characters": "{count} / {max}",
+    "approve": "Approve",
+    "saveDraft": "Save draft",
+    "preview": "Preview email",
+    "previewTitle": "Email preview",
+    "previewDescription": "What a client called {name} will get.",
+    "decline": "Don't send to my clients",
+    "undoDecline": "Send it to my clients after all",
+    "approvedHint": "Thank you! Your clients will get it on {date}. You can still change it until then.",
+    "declinedHint": "Your clients won't get the Christmas email from you. You can change your mind until {date}.",
+    "approvedToast": "Approved. Thank you!",
+    "savedToast": "Draft saved",
+    "declinedToast": "Your clients won't get it",
+    "undoneToast": "Back to draft: approve it when you're ready",
+    "error": "Your Christmas note couldn't be loaded.",
+    "errors": {
+      "notAuthorized": "Only experts can change this note.",
+      "notFound": "There's no Christmas note for you.",
+      "closed": "The Christmas email can no longer be changed.",
+      "invalid": "The note is too long.",
+      "notesRequired": "Write the note in both languages to approve it.",
+      "failed": "Something went wrong. Try again."
+    }
   }
 }

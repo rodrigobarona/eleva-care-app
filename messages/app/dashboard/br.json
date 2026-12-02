@@ -168,5 +168,45 @@
     "descriptionFull": "Você não tem horários livres no momento, então ninguém consegue agendar. Deixe que digam quando funciona e responda com um link privado.",
     "action": "Ligar",
     "dismiss": "Esconder esta sugestão"
+  },
+  "christmas": {
+    "title": "Sua mensagem de Natal para os clientes",
+    "description": "Na {date}, a Eleva envia um agradecimento de Natal {count, plural, one {para seu cliente} other {para seus # clientes}}, com uma mensagem sua. Escrevemos um rascunho — edite ou aprove do jeito que está.",
+    "status": {
+      "draft": "Aguardando sua aprovação",
+      "approved": "Aprovada",
+      "declined": "Não será enviada"
+    },
+    "tabs": {
+      "pt": "Português",
+      "en": "English"
+    },
+    "noteLabel": {
+      "pt": "Sua mensagem em português",
+      "en": "Sua mensagem em inglês"
+    },
+    "characters": "{count} / {max}",
+    "approve": "Aprovar",
+    "saveDraft": "Salvar rascunho",
+    "preview": "Visualizar e-mail",
+    "previewTitle": "Visualização do e-mail",
+    "previewDescription": "O que um cliente chamado {name} vai receber.",
+    "decline": "Não enviar para meus clientes",
+    "undoDecline": "Quero enviar para meus clientes",
+    "approvedHint": "Obrigado! Seus clientes vão recebê-la na {date}. Até lá, você ainda pode alterá-la.",
+    "declinedHint": "Seus clientes não vão receber o e-mail de Natal com a sua mensagem. Você pode mudar de ideia até {date}.",
+    "approvedToast": "Aprovada. Obrigado!",
+    "savedToast": "Rascunho salvo",
+    "declinedToast": "Seus clientes não vão recebê-la",
+    "undoneToast": "De volta ao rascunho: aprove quando quiser",
+    "error": "Não foi possível carregar sua mensagem de Natal.",
+    "errors": {
+      "notAuthorized": "Só especialistas podem alterar esta mensagem.",
+      "notFound": "Você não tem nenhuma mensagem de Natal.",
+      "closed": "O e-mail de Natal não pode mais ser alterado.",
+      "invalid": "A mensagem está longa demais.",
+      "notesRequired": "Escreva a mensagem nos dois idiomas para aprovar.",
+      "failed": "Algo deu errado. Tente de novo."
+    }
   }
 }

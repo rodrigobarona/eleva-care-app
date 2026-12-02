@@ -596,6 +596,7 @@ const proxyHandler = clerkMiddleware(async (auth, req: NextRequest) => {
     path.startsWith('/api/create-pack-checkout') ||
     path.startsWith('/api/checkout/') || // Guest checkout release (no auth)
     path.startsWith('/api/booking-requests') || // Guest asks an expert for a time (no auth)
+    path.startsWith('/api/unsubscribe') || // Marketing email unsubscribe links (signed, no auth)
     path.startsWith('/i/') || // Short links (eleva.care/i/<code>), not a username
     path.startsWith('/api/og/') ||
     // BotID routes - let BotID handle these directly
@@ -927,8 +928,9 @@ export const config = {
     // - api/create-pack-checkout  (pack purchase checkout endpoint)
     // - api/checkout/   (guest releases a cancelled booking checkout)
     // - api/booking-requests (guest asks an expert for a time)
+    // - api/unsubscribe (marketing email unsubscribe links, signed)
     // - i/              (short links: eleva.care/i/<code>)
     // - _vercel/, _botid/ (Vercel and BotID internal paths)
-    '/((?!_next/static|_next/image|favicon\\.ico|robots\\.txt|.*\\..*|\\.well-known|api/webhooks|api/cron|api/qstash|api/internal|api/healthcheck|api/health|api/create-payment-intent|api/create-pack-checkout|api/checkout|api/booking-requests|i/|_vercel|_botid).*)',
+    '/((?!_next/static|_next/image|favicon\\.ico|robots\\.txt|.*\\..*|\\.well-known|api/webhooks|api/cron|api/qstash|api/internal|api/healthcheck|api/health|api/create-payment-intent|api/create-pack-checkout|api/checkout|api/booking-requests|api/unsubscribe|i/|_vercel|_botid).*)',
   ],
 };

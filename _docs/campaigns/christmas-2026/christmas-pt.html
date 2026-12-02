@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-PT" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="color-scheme" content="light only">
+  <meta name="supported-color-schemes" content="light only">
+  <title>Feliz Natal, {{client_first_name}}</title>
+  <!--
+    Eleva Care — Natal 2026 (pt-PT)
+
+    Assunto:      Feliz Natal, {{client_first_name}} ✨
+    Pré-cabeçalho: Uma mensagem de {{expert_name}} e de toda a equipa Eleva Care.
+    Remetente:    {{expert_name}} via Eleva Care <ola@eleva.care>
+    Responder a:  {{reply_to}}  (o email da especialista, se ela aceitar; senão apoio@eleva.care)
+
+    Campos (um email por cliente):
+      {{client_first_name}}   Primeiro nome do cliente (sem nome → "Olá,")
+      {{expert_name}}         Nome público do especialista, ex. "Patricia Mota"
+      {{expert_first_name}}   Ex. "Patricia"
+      {{expert_photo_url}}    Foto do perfil (quadrada, ≥ 112 px)
+      {{expert_note}}         Mensagem pessoal do especialista (ou a mensagem padrão abaixo)
+      {{expert_profile_url}}  https://eleva.care/pt/<username>
+      {{unsubscribe_url}}     Link de cancelamento (um clique)
+
+    Cliente com mais do que um especialista: repetir o bloco "MENSAGEM DO ESPECIALISTA".
+
+    Mensagem padrão (se o especialista não escrever a sua):
+      Agradeço a confiança que depositou em mim ao longo deste ano. Desejo-lhe
+      um Natal sereno, rodeado de quem mais gosta, e um 2027 com muita saúde.
+  -->
+  <!--[if mso]>
+  <noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript>
+  <![endif]-->
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&family=Lora:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+  <style>
+    body { margin: 0; padding: 0; background: #F4EDE4; }
+    a { color: #006D77; }
+    @media (max-width: 620px) {
+      .container { width: 100% !important; }
+      .px { padding-left: 24px !important; padding-right: 24px !important; }
+      .hero-title { font-size: 30px !important; line-height: 38px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background:#F4EDE4;">
+  <!-- Pré-cabeçalho (visível só na lista da caixa de entrada) -->
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#F4EDE4;">
+    Uma mensagem de {{expert_name}} e de toda a equipa Eleva Care.&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F4EDE4" style="background:#F4EDE4;">
+    <tr>
+      <td align="center" style="padding:32px 12px;">
+        <table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;">
+
+          <!-- Logótipo -->
+          <tr>
+            <td align="center" style="padding:0 0 24px;">
+              <a href="https://eleva.care/pt" style="text-decoration:none;">
+                <img src="https://eleva.care/eleva-logo-color.png" width="132" alt="Eleva Care" style="display:block;width:132px;height:auto;border:0;">
+              </a>
+            </td>
+          </tr>
+
+          <!-- Cabeçalho festivo -->
+          <tr>
+            <td bgcolor="#006D77" class="px" align="center" style="background:#006D77;border-radius:20px 20px 0 0;padding:44px 48px 40px;">
+              <p style="margin:0 0 18px;font-family:Georgia,'Times New Roman',serif;font-size:16px;letter-spacing:10px;color:#E9C46A;">✦ ✧ ✦</p>
+              <h1 class="hero-title" style="margin:0;font-family:'Lora',Georgia,'Times New Roman',serif;font-weight:400;font-size:36px;line-height:44px;color:#FFFFFF;">
+                Feliz Natal, {{client_first_name}}
+              </h1>
+              <p style="margin:14px 0 0;font-family:'Lora',Georgia,serif;font-style:italic;font-size:18px;line-height:28px;color:#FFDDD2;">
+                e um 2027 cheio de saúde e serenidade
+              </p>
+            </td>
+          </tr>
+
+          <!-- Corpo -->
+          <tr>
+            <td bgcolor="#FFFFFF" class="px" style="background:#FFFFFF;padding:40px 48px 8px;border-radius:0 0 20px 20px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:16px;line-height:26px;color:#33302E;">
+                    <p style="margin:0 0 18px;">Olá, {{client_first_name}},</p>
+                    <p style="margin:0 0 28px;">
+                      Nesta altura do ano gostamos de parar, olhar para trás e agradecer. Este ano houve alguém
+                      que quis deixar-lhe uma palavra especial:
+                    </p>
+                  </td>
+                </tr>
+
+                <!-- MENSAGEM DO ESPECIALISTA (repetir por cada especialista) -->
+                <tr>
+                  <td style="padding:0 0 32px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFF6EF" style="background:#FFF6EF;border-radius:16px;">
+                      <tr>
+                        <td style="padding:28px 28px 26px;border-left:3px solid #E29578;border-radius:16px;">
+                          <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                            <tr>
+                              <td width="56" valign="middle" style="padding:0 14px 0 0;">
+                                <img src="{{expert_photo_url}}" width="56" height="56" alt="{{expert_name}}" style="display:block;width:56px;height:56px;border-radius:28px;border:0;object-fit:cover;">
+                              </td>
+                              <td valign="middle" style="font-family:'DM Sans',Helvetica,Arial,sans-serif;">
+                                <p style="margin:0;font-size:12px;line-height:18px;letter-spacing:1.5px;text-transform:uppercase;color:#9A6B57;">Uma mensagem de</p>
+                                <p style="margin:2px 0 0;font-family:'Lora',Georgia,serif;font-size:19px;line-height:26px;color:#1F2A2E;">{{expert_name}}</p>
+                              </td>
+                            </tr>
+                          </table>
+                          <p style="margin:20px 0 0;font-family:'Lora',Georgia,serif;font-style:italic;font-size:18px;line-height:30px;color:#3A3532;">
+                            «{{expert_note}}»
+                          </p>
+                          <p style="margin:14px 0 0;font-family:'Lora',Georgia,serif;font-size:16px;line-height:24px;color:#9A6B57;">
+                            — {{expert_first_name}}
+                          </p>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <!-- /MENSAGEM DO ESPECIALISTA -->
+
+                <tr>
+                  <td style="font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:16px;line-height:26px;color:#33302E;">
+                    <p style="margin:0 0 18px;">
+                      E da nossa parte, um agradecimento sincero: por ter escolhido a Eleva Care para procurar
+                      cuidados, e pela confiança e pelo apoio que nos deu ao longo deste ano. Cada marcação,
+                      cada mensagem e cada recomendação ajudam-nos a construir um lugar onde a saúde da mulher
+                      é ouvida com tempo e com carinho.
+                    </p>
+                    <p style="margin:0 0 30px;">
+                      Desejamos-lhe um Natal tranquilo, rodeado de quem mais gosta, e um Ano Novo cheio de
+                      coisas boas. Esperamos reencontrar-nos em 2027 — estaremos sempre aqui quando precisar.
+                    </p>
+                  </td>
+                </tr>
+
+                <!-- Botão discreto -->
+                <tr>
+                  <td align="center" style="padding:0 0 34px;">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td align="center" style="border:1.5px solid #006D77;border-radius:999px;">
+                          <a href="{{expert_profile_url}}" style="display:inline-block;padding:12px 28px;font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:15px;font-weight:500;line-height:20px;color:#006D77;text-decoration:none;border-radius:999px;">
+                            Visitar a página de {{expert_first_name}}
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <!-- Despedida -->
+                <tr>
+                  <td style="border-top:1px solid #EFE6DC;padding:28px 0 36px;font-family:'Lora',Georgia,serif;font-size:17px;line-height:27px;color:#33302E;">
+                    Com carinho,<br>
+                    <span style="font-style:italic;">Toda a equipa Eleva Care</span>
+                    <p style="margin:16px 0 0;font-family:Georgia,serif;font-size:14px;letter-spacing:8px;color:#E9C46A;">✦ ✧ ✦</p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Rodapé -->
+          <tr>
+            <td align="center" class="px" style="padding:28px 40px 8px;font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:12px;line-height:19px;color:#8A8178;">
+              <p style="margin:0 0 8px;">Recebe este email porque teve uma sessão através da Eleva Care.</p>
+              <p style="margin:0 0 8px;">
+                Não quer receber mensagens como esta?
+                <a href="{{unsubscribe_url}}" style="color:#8A8178;text-decoration:underline;">Cancelar subscrição</a>
+                · <a href="https://eleva.care/pt/legal/privacy" style="color:#8A8178;text-decoration:underline;">Privacidade</a>
+              </p>
+              <p style="margin:0;">Búzios e Tartarugas, Lda. · NIF PT515001708 · Portugal</p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

@@ -3,6 +3,7 @@ import {
   Banknote,
   Bell,
   CreditCard,
+  Gift,
   type LucideIcon,
   Shield,
   Tags,
@@ -25,7 +26,8 @@ export type AccountNavItem = {
     | 'identity'
     | 'users'
     | 'categories'
-    | 'payments';
+    | 'payments'
+    | 'campaigns';
   icon: LucideIcon;
   /** Only experts get paid and verify their identity. */
   expertOnly?: boolean;
@@ -43,6 +45,7 @@ export const ADMIN_NAV: readonly AccountNavItem[] = [
   { href: '/admin/users', labelKey: 'users', icon: Users },
   { href: '/admin/categories', labelKey: 'categories', icon: Tags },
   { href: '/admin/payments', labelKey: 'payments', icon: Banknote },
+  { href: '/admin/campaigns', labelKey: 'campaigns', icon: Gift },
 ];
 
 export const EXPERT_ROLES = ['community_expert', 'top_expert'] as const;

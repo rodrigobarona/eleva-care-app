@@ -169,6 +169,112 @@
       "description": "Esta transferência não existe ou foi excluída."
     }
   },
+  "campaigns": {
+    "metaTitle": "Campanhas | Administração",
+    "loadError": "Não foi possível carregar a campanha.",
+    "christmas": {
+      "title": "Natal 2026",
+      "description": "Um e-mail de agradecimento para cada cliente, com uma mensagem de cada especialista que o atendeu. Previsto para {date} (Lisboa)."
+    },
+    "summary": {
+      "title": "Resumo",
+      "byLanguage": "pt {pt} · en {en}",
+      "unsubscribed": "Cancelaram a inscrição",
+      "unsubscribedHint": "Não aparecem abaixo"
+    },
+    "send": {
+      "title": "Envio",
+      "description": "Só são enviados os clientes prontos (com a mensagem aprovada de pelo menos um dos seus especialistas). Quem já recebeu é ignorado, então você pode enviar de novo depois sem duplicar.",
+      "testRecipient": "Testar com o e-mail de",
+      "testRecipientPlaceholder": "Escolha um cliente",
+      "test": "Enviar teste para mim",
+      "testSent": "Teste enviado para {to} (o e-mail que {recipient} vai receber)",
+      "all": "Enviar para todos os prontos ({count})",
+      "sending": "Enviando…",
+      "confirmTitle": "Enviar o e-mail de Natal agora?",
+      "confirmDescription": "{count, plural, one {# cliente vai recebê-lo} other {# clientes vão recebê-lo}} agora. Leva cerca de um segundo por e-mail; mantenha esta página aberta.",
+      "confirm": "Enviar para {count}",
+      "cancel": "Cancelar",
+      "done": "Enviados: {sent}; falharam: {failed}; ignorados: {skipped}."
+    },
+    "experts": {
+      "title": "Especialistas",
+      "description": "Cada especialista aprova sua mensagem no painel, ou você aprova em nome dele depois de confirmar com ele. Até lá, os clientes dele não recebem o e-mail.",
+      "clients": "{count, plural, one {# cliente} other {# clientes}}",
+      "status": {
+        "draft": "Aguardando aprovação",
+        "approved": "Aprovada",
+        "declined": "Recusada",
+        "none": "Sem mensagem"
+      },
+      "approvedByExpert": "aprovada pelo especialista, {date}",
+      "approvedByAdmin": "aprovada por um administrador, {date}",
+      "edit": "Editar",
+      "approve": "Aprovar em nome dele",
+      "decline": "Marcar como recusada",
+      "reset": "Voltar para rascunho",
+      "editTitle": "Mensagem de {name}",
+      "editDescription": "Escreva na voz do especialista, nos dois idiomas. Ao aprovar aqui, você fica registrado como quem aprovou.",
+      "saveDraft": "Salvar rascunho",
+      "saveApprove": "Salvar e aprovar",
+      "saved": {
+        "draft": "Mensagem de {name} salva como rascunho",
+        "approve": "Mensagem de {name} aprovada",
+        "decline": "Mensagem de {name} recusada"
+      },
+      "emptyNote": "Vazia: será usada a mensagem padrão",
+      "noNote": "Ainda sem mensagem: edite para escrever.",
+      "empty": "Nenhum especialista com clientes."
+    },
+    "recipients": {
+      "title": "Destinatários",
+      "description": "{count, plural, one {# cliente} other {# clientes}}, um e-mail cada, com as mensagens aprovadas dos seus especialistas.",
+      "search": "Buscar nome, e-mail ou especialista",
+      "filter": "Status",
+      "allStatuses": "Todos os status",
+      "columns": {
+        "name": "Nome",
+        "email": "E-mail",
+        "experts": "Especialistas",
+        "language": "Idioma",
+        "status": "Status",
+        "actions": "Ações"
+      },
+      "status": {
+        "ready": "Pronto",
+        "waiting": "Aguardando",
+        "excluded": "Excluído",
+        "sending": "Enviando",
+        "sent": "Enviado",
+        "failed": "Falhou"
+      },
+      "notApproved": "não aprovada",
+      "languageAuto": "{language} (automático)",
+      "preview": "Visualizar",
+      "previewTitle": "E-mail para {email}",
+      "from": "De: {from}",
+      "fromMissing": "De: RESEND_EMAIL_BOOKINGS_FROM não está definido",
+      "subject": "Assunto: {subject}",
+      "exclude": "Excluir",
+      "include": "Incluir",
+      "empty": "Nenhum destinatário encontrado."
+    },
+    "languages": {
+      "pt": "Português",
+      "en": "Inglês"
+    },
+    "errors": {
+      "notAuthorized": "Só administradores podem fazer isso.",
+      "notFound": "Não encontrado. Recarregue a página.",
+      "invalid": "Confira os valores e tente de novo.",
+      "notesRequired": "A mensagem precisa estar nos dois idiomas para ser aprovada.",
+      "noApprovedNotes": "Nenhum dos especialistas deste cliente aprovou a mensagem ainda.",
+      "noRecipient": "Não há nenhum cliente pronto para testar.",
+      "noAdminEmail": "Sua conta não tem endereço de e-mail.",
+      "failed": "Algo deu errado. Tente de novo.",
+      "generic": "Algo deu errado: {message}"
+    }
+  },
   "sections": {
     "users": {
       "title": "Usuários",
@@ -181,6 +287,10 @@
     "payments": {
       "title": "Pagamentos",
       "description": "Transferências para os especialistas e o status de cada uma."
+    },
+    "campaigns": {
+      "title": "Campanhas",
+      "description": "E-mails pontuais para os clientes, com a aprovação de cada especialista."
     }
   }
 }

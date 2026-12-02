@@ -169,6 +169,112 @@
       "description": "Esta transferencia no existe o se ha eliminado."
     }
   },
+  "campaigns": {
+    "metaTitle": "Campañas | Administración",
+    "loadError": "No se ha podido cargar la campaña.",
+    "christmas": {
+      "title": "Navidad 2026",
+      "description": "Un correo de agradecimiento a cada cliente, con un mensaje de cada experto que le atendió. Previsto para el {date} (Lisboa)."
+    },
+    "summary": {
+      "title": "Resumen",
+      "byLanguage": "pt {pt} · en {en}",
+      "unsubscribed": "Se dieron de baja",
+      "unsubscribedHint": "No aparecen abajo"
+    },
+    "send": {
+      "title": "Envío",
+      "description": "Solo se envía a los clientes listos (con el mensaje aprobado de al menos uno de sus expertos). A quien ya lo recibió se le omite, así que puedes volver a enviar más tarde sin duplicar.",
+      "testRecipient": "Probar con el correo de",
+      "testRecipientPlaceholder": "Elige un cliente",
+      "test": "Enviarme una prueba",
+      "testSent": "Prueba enviada a {to} (el correo que recibirá {recipient})",
+      "all": "Enviar a todos los listos ({count})",
+      "sending": "Enviando…",
+      "confirmTitle": "¿Enviar ya el correo de Navidad?",
+      "confirmDescription": "{count, plural, one {# cliente lo recibirá} other {# clientes lo recibirán}} ahora. Tarda alrededor de un segundo por correo; mantén esta página abierta.",
+      "confirm": "Enviar a {count}",
+      "cancel": "Cancelar",
+      "done": "Enviados: {sent}; fallidos: {failed}; omitidos: {skipped}."
+    },
+    "experts": {
+      "title": "Expertos",
+      "description": "Cada experto aprueba su mensaje en su panel, o lo apruebas tú en su nombre tras confirmarlo con él. Hasta entonces, sus clientes no reciben el correo.",
+      "clients": "{count, plural, one {# cliente} other {# clientes}}",
+      "status": {
+        "draft": "Pendiente de aprobación",
+        "approved": "Aprobado",
+        "declined": "Rechazado",
+        "none": "Sin mensaje"
+      },
+      "approvedByExpert": "aprobado por el experto, {date}",
+      "approvedByAdmin": "aprobado por un administrador, {date}",
+      "edit": "Editar",
+      "approve": "Aprobar en su nombre",
+      "decline": "Marcar como rechazado",
+      "reset": "Volver a borrador",
+      "editTitle": "Mensaje de {name}",
+      "editDescription": "Escríbelo con la voz del experto, en los dos idiomas. Si lo apruebas aquí, quedas registrado como quien lo aprobó.",
+      "saveDraft": "Guardar borrador",
+      "saveApprove": "Guardar y aprobar",
+      "saved": {
+        "draft": "Mensaje de {name} guardado como borrador",
+        "approve": "Mensaje de {name} aprobado",
+        "decline": "Mensaje de {name} rechazado"
+      },
+      "emptyNote": "Vacío: se usa el mensaje predeterminado",
+      "noNote": "Aún sin mensaje: edítalo para escribirlo.",
+      "empty": "Ningún experto con clientes."
+    },
+    "recipients": {
+      "title": "Destinatarios",
+      "description": "{count, plural, one {# cliente} other {# clientes}}, un correo cada uno, con los mensajes aprobados de sus expertos.",
+      "search": "Buscar nombre, correo o experto",
+      "filter": "Estado",
+      "allStatuses": "Todos los estados",
+      "columns": {
+        "name": "Nombre",
+        "email": "Correo",
+        "experts": "Expertos",
+        "language": "Idioma",
+        "status": "Estado",
+        "actions": "Acciones"
+      },
+      "status": {
+        "ready": "Listo",
+        "waiting": "En espera",
+        "excluded": "Excluido",
+        "sending": "Enviando",
+        "sent": "Enviado",
+        "failed": "Fallido"
+      },
+      "notApproved": "no aprobado",
+      "languageAuto": "{language} (automático)",
+      "preview": "Vista previa",
+      "previewTitle": "Correo para {email}",
+      "from": "De: {from}",
+      "fromMissing": "De: RESEND_EMAIL_BOOKINGS_FROM no está configurado",
+      "subject": "Asunto: {subject}",
+      "exclude": "Excluir",
+      "include": "Incluir",
+      "empty": "Ningún destinatario coincide."
+    },
+    "languages": {
+      "pt": "Portugués",
+      "en": "Inglés"
+    },
+    "errors": {
+      "notAuthorized": "Solo los administradores pueden hacer esto.",
+      "notFound": "No encontrado. Recarga la página.",
+      "invalid": "Revisa los valores e inténtalo de nuevo.",
+      "notesRequired": "El mensaje tiene que estar en los dos idiomas para aprobarlo.",
+      "noApprovedNotes": "Ninguno de los expertos de este cliente ha aprobado aún su mensaje.",
+      "noRecipient": "No hay ningún cliente listo para probar.",
+      "noAdminEmail": "Tu cuenta no tiene dirección de correo.",
+      "failed": "Algo ha fallado. Inténtalo de nuevo.",
+      "generic": "Algo ha fallado: {message}"
+    }
+  },
   "sections": {
     "users": {
       "title": "Usuarios",
@@ -181,6 +287,10 @@
     "payments": {
       "title": "Pagos",
       "description": "Transferencias a expertos y el estado de cada una."
+    },
+    "campaigns": {
+      "title": "Campañas",
+      "description": "Correos puntuales a los clientes, con la aprobación de cada experto."
     }
   }
 }

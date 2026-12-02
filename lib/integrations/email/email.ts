@@ -29,7 +29,10 @@ function getResendClient(): Resend {
  * @property {string} [replyTo] - Reply-to address
  * @property {string | string[]} [cc] - CC recipients
  * @property {string | string[]} [bcc] - BCC recipients
- * @property {Record<string, string>} [headers] - Custom headers (e.g., Idempotency-Key)
+ * @property {Record<string, string>} [headers] - Custom email headers (e.g., List-Unsubscribe).
+ *   An `Idempotency-Key` entry is sent to Resend as the request's idempotency key,
+ *   not as an email header.
+ * @property {string} [idempotencyKey] - Resend sends a given key at most once (24 h).
  */
 type SendEmailParams = {
   from?: string;
@@ -41,6 +44,7 @@ type SendEmailParams = {
   cc?: string | string[];
   bcc?: string | string[];
   headers?: Record<string, string>;
+  idempotencyKey?: string;
 };
 
 /**
@@ -98,7 +102,14 @@ export async function sendEmail({
   cc,
   bcc,
   headers,
-}: SendEmailParams) {
+  idempotencyKey,
+}: SendEmailParams): Promise<{
+  success: boolean;
+  messageId?: string;
+  error?: string;
+  /** Resend's error name (e.g. `rate_limit_exceeded`), when Resend refused it. */
+  errorName?: string;
+}> {
   try {
     // Use default from address if not provided
     const fromAddress = from || process.env.RESEND_EMAIL_BOOKINGS_FROM;
@@ -129,15 +140,22 @@ export async function sendEmail({
     if (replyTo) emailParams.replyTo = replyTo;
     if (cc) emailParams.cc = cc;
     if (bcc) emailParams.bcc = bcc;
-    if (headers) emailParams.headers = headers;
+    // Resend reads the idempotency key from the request, not the email's headers.
+    const { 'Idempotency-Key': headerKey, ...emailHeaders } = headers ?? {};
+    const key = idempotencyKey ?? headerKey;
+    if (Object.keys(emailHeaders).length > 0) emailParams.headers = emailHeaders;
 
-    const { data, error } = await getResendClient().emails.send(emailParams as CreateEmailOptions);
+    const { data, error } = await getResendClient().emails.send(
+      emailParams as CreateEmailOptions,
+      key ? { idempotencyKey: key } : undefined,
+    );
 
     if (error) {
       console.error('Error sending email via Resend:', error);
       return {
         success: false,
         error: error.message,
+        errorName: error.name,
       };
     }
 

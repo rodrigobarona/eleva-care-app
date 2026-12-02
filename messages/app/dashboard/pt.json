@@ -168,5 +168,45 @@
     "descriptionFull": "Não tem horários livres de momento, por isso ninguém consegue marcar. Deixe que lhe digam quando dá jeito e responda com um link privado.",
     "action": "Ligar",
     "dismiss": "Esconder esta sugestão"
+  },
+  "christmas": {
+    "title": "A sua mensagem de Natal aos clientes",
+    "description": "Na {date}, a Eleva envia um agradecimento de Natal {count, plural, one {ao seu cliente} other {aos seus # clientes}}, com uma mensagem sua. Escrevemos um rascunho — edite-o ou aprove-o tal como está.",
+    "status": {
+      "draft": "A aguardar a sua aprovação",
+      "approved": "Aprovada",
+      "declined": "Não será enviada"
+    },
+    "tabs": {
+      "pt": "Português",
+      "en": "English"
+    },
+    "noteLabel": {
+      "pt": "A sua mensagem em português",
+      "en": "A sua mensagem em inglês"
+    },
+    "characters": "{count} / {max}",
+    "approve": "Aprovar",
+    "saveDraft": "Guardar rascunho",
+    "preview": "Pré-visualizar email",
+    "previewTitle": "Pré-visualização do email",
+    "previewDescription": "O que um cliente chamado {name} vai receber.",
+    "decline": "Não enviar aos meus clientes",
+    "undoDecline": "Afinal, quero enviar aos meus clientes",
+    "approvedHint": "Obrigado! Os seus clientes vão recebê-la na {date}. Até lá, ainda a pode alterar.",
+    "declinedHint": "Os seus clientes não vão receber o email de Natal com a sua mensagem. Pode mudar de ideias até {date}.",
+    "approvedToast": "Aprovada. Obrigado!",
+    "savedToast": "Rascunho guardado",
+    "declinedToast": "Os seus clientes não a vão receber",
+    "undoneToast": "De volta a rascunho: aprove-a quando quiser",
+    "error": "Não foi possível carregar a sua mensagem de Natal.",
+    "errors": {
+      "notAuthorized": "Só os especialistas podem alterar esta mensagem.",
+      "notFound": "Não tem nenhuma mensagem de Natal.",
+      "closed": "O email de Natal já não pode ser alterado.",
+      "invalid": "A mensagem é demasiado longa.",
+      "notesRequired": "Escreva a mensagem nas duas línguas para a aprovar.",
+      "failed": "Algo correu mal. Tente novamente."
+    }
   }
 }

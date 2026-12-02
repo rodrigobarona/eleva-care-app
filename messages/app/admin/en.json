@@ -169,6 +169,112 @@
       "description": "This transfer doesn't exist or has been deleted."
     }
   },
+  "campaigns": {
+    "metaTitle": "Campaigns | Administration",
+    "loadError": "The campaign couldn't be loaded.",
+    "christmas": {
+      "title": "Christmas 2026",
+      "description": "A thank-you email to every past client, with a note from each expert they saw. Planned for {date} (Lisbon)."
+    },
+    "summary": {
+      "title": "Summary",
+      "byLanguage": "pt {pt} · en {en}",
+      "unsubscribed": "Unsubscribed",
+      "unsubscribedHint": "Not shown below"
+    },
+    "send": {
+      "title": "Sending",
+      "description": "Only ready clients are sent (an approved note from at least one of their experts). Clients already sent are skipped, so it's safe to send again later.",
+      "testRecipient": "Test with the email of",
+      "testRecipientPlaceholder": "Choose a client",
+      "test": "Send test to me",
+      "testSent": "Test sent to {to} (the email {recipient} would get)",
+      "all": "Send to all ready ({count})",
+      "sending": "Sending…",
+      "confirmTitle": "Send the Christmas email now?",
+      "confirmDescription": "{count, plural, one {# client} other {# clients}} will get it now. It takes about a second per email; keep this page open.",
+      "confirm": "Send to {count}",
+      "cancel": "Cancel",
+      "done": "Sent {sent}, failed {failed}, skipped {skipped}."
+    },
+    "experts": {
+      "title": "Experts",
+      "description": "Each expert approves their note on their dashboard, or you approve it on their behalf after confirming with them. Their clients aren't sent until then.",
+      "clients": "{count, plural, one {# client} other {# clients}}",
+      "status": {
+        "draft": "Waiting for approval",
+        "approved": "Approved",
+        "declined": "Declined",
+        "none": "No note"
+      },
+      "approvedByExpert": "approved by the expert, {date}",
+      "approvedByAdmin": "approved by an admin, {date}",
+      "edit": "Edit",
+      "approve": "Approve on behalf",
+      "decline": "Mark declined",
+      "reset": "Reset to draft",
+      "editTitle": "Note from {name}",
+      "editDescription": "Write it in the expert's voice, in both languages. Approving here records you as the approver.",
+      "saveDraft": "Save draft",
+      "saveApprove": "Save and approve",
+      "saved": {
+        "draft": "Note from {name} saved as draft",
+        "approve": "Note from {name} approved",
+        "decline": "Note from {name} declined"
+      },
+      "emptyNote": "Empty: the default note is used",
+      "noNote": "No note yet: edit to write one.",
+      "empty": "No experts with past clients."
+    },
+    "recipients": {
+      "title": "Recipients",
+      "description": "{count, plural, one {# past client} other {# past clients}}, one email each, with the notes of their experts who approved.",
+      "search": "Search name, email or expert",
+      "filter": "Status",
+      "allStatuses": "All statuses",
+      "columns": {
+        "name": "Name",
+        "email": "Email",
+        "experts": "Experts",
+        "language": "Language",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "status": {
+        "ready": "Ready",
+        "waiting": "Waiting",
+        "excluded": "Excluded",
+        "sending": "Sending",
+        "sent": "Sent",
+        "failed": "Failed"
+      },
+      "notApproved": "not approved",
+      "languageAuto": "{language} (auto)",
+      "preview": "Preview",
+      "previewTitle": "Email to {email}",
+      "from": "From: {from}",
+      "fromMissing": "From: RESEND_EMAIL_BOOKINGS_FROM is not set",
+      "subject": "Subject: {subject}",
+      "exclude": "Exclude",
+      "include": "Include",
+      "empty": "No recipients match."
+    },
+    "languages": {
+      "pt": "Portuguese",
+      "en": "English"
+    },
+    "errors": {
+      "notAuthorized": "Only admins can do this.",
+      "notFound": "Not found. Reload the page.",
+      "invalid": "Check the values and try again.",
+      "notesRequired": "The note needs both languages to be approved.",
+      "noApprovedNotes": "None of this client's experts have approved their note yet.",
+      "noRecipient": "There's no ready client to test with.",
+      "noAdminEmail": "Your account has no email address.",
+      "failed": "Something went wrong. Try again.",
+      "generic": "Something went wrong: {message}"
+    }
+  },
   "sections": {
     "users": {
       "title": "Users",
@@ -181,6 +287,10 @@
     "payments": {
       "title": "Payments",
       "description": "Transfers to experts and where each one stands."
+    },
+    "campaigns": {
+      "title": "Campaigns",
+      "description": "One-off emails to past clients, with each expert's approval."
     }
   }
 }

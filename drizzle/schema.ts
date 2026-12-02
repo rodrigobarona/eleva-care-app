@@ -873,3 +873,80 @@ export const bookingRequestRelations = relations(BookingRequestTable, ({ one }) 
     references: [EventTable.id],
   }),
 }));
+
+export const CAMPAIGN_NOTE_STATUSES = ['draft', 'approved', 'declined'] as const;
+export type CampaignNoteStatus = (typeof CAMPAIGN_NOTE_STATUSES)[number];
+
+/**
+ * An expert's personal note in a one-off email campaign to their past
+ * clients (e.g. `christmas-2026`), in pt and en. Clients are only emailed
+ * once the note is approved, by the expert or by an admin on their behalf.
+ */
+export const CampaignExpertNoteTable = pgTable(
+  'campaign_expert_notes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    campaign: text('campaign').notNull(),
+    expertClerkUserId: text('expert_clerk_user_id').notNull(),
+    notePt: text('note_pt').notNull().default(''),
+    noteEn: text('note_en').notNull().default(''),
+    status: text('status', { enum: CAMPAIGN_NOTE_STATUSES }).notNull().default('draft'),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    /** Clerk id of whoever approved: the expert, or an admin on their behalf. */
+    approvedBy: text('approved_by'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => ({
+    campaignExpertUnique: unique('campaign_expert_notes_campaign_expert_key').on(
+      table.campaign,
+      table.expertClerkUserId,
+    ),
+  }),
+);
+
+export const CAMPAIGN_SEND_STATUSES = ['sending', 'sent', 'failed'] as const;
+export type CampaignSendStatus = (typeof CAMPAIGN_SEND_STATUSES)[number];
+
+/**
+ * One client of a campaign. Rows are created lazily: when an admin overrides
+ * the language or excludes the client, and when the email is sent (the row
+ * is claimed with `sending` first, so a second run never sends twice).
+ */
+export const CampaignRecipientTable = pgTable(
+  'campaign_recipients',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    campaign: text('campaign').notNull(),
+    /** Lowercased. */
+    email: text('email').notNull(),
+    localeOverride: text('locale_override', { enum: ['pt', 'en'] }),
+    excluded: boolean('excluded').notNull().default(false),
+    sendStatus: text('send_status', { enum: CAMPAIGN_SEND_STATUSES }),
+    resendId: text('resend_id'),
+    error: text('error'),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => ({
+    campaignEmailUnique: unique('campaign_recipients_campaign_email_key').on(
+      table.campaign,
+      table.email,
+    ),
+  }),
+);
+
+/** Addresses that asked not to get marketing emails (campaigns). Lowercased. */
+export const EmailUnsubscribeTable = pgTable('email_unsubscribes', {
+  email: text('email').primaryKey(),
+  /** What they unsubscribed from, e.g. `christmas-2026`. */
+  source: text('source'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
