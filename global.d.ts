@@ -11,6 +11,7 @@ import type { default as appPacks } from './messages/app/packs/en.json';
 import type { default as appProfile } from './messages/app/profile/en.json';
 import type { default as appSchedule } from './messages/app/schedule/en.json';
 import type { default as appSetup } from './messages/app/setup/en.json';
+import type { default as appShare } from './messages/app/share/en.json';
 import type { default as messagesEn } from './messages/en.json';
 
 declare module 'next-intl' {
@@ -32,6 +33,7 @@ declare module 'next-intl' {
         billing: typeof appBilling;
         setup: typeof appSetup;
         admin: typeof appAdmin;
+        share: typeof appShare;
       };
     };
   }

@@ -20,13 +20,10 @@ import {
 } from '@/lib/constants/scheduling';
 import { EVENT_TRANSLATABLE_FIELDS, localizeContent } from '@/lib/i18n/content';
 import { Link } from '@/lib/i18n/navigation';
-import {
-  contentLang,
-  expertContentOptions,
-  expertLanguages,
-} from '@/lib/i18n/public-content';
+import { contentLang, expertContentOptions, expertLanguages } from '@/lib/i18n/public-content';
 import type { Locale } from '@/lib/i18n/routing';
-import { getIntlLocale } from '@/lib/i18n/utils';
+import { getServiceCardData } from '@/lib/og/data';
+import { serviceCardPath } from '@/lib/og/urls';
 import { generatePageMetadata } from '@/lib/seo/metadata-utils';
 import { hasTimedCalendarConflict } from '@/lib/utils/server/calendar-conflicts';
 import {
@@ -168,6 +165,7 @@ function toMetaDescription(markdown: string, maxLength = 155): string {
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // images
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1') // links -> text
     .replace(/[#>*_`~|]/g, '')
+    .replace(/\\$/gm, '') // Markdown hard line breaks
     .replace(/\s+/g, ' ')
     .trim();
   if (text.length <= maxLength) return text;
@@ -189,7 +187,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     // "soft 404". Metadata resolves first, which makes unknown events a real 404.
     if (!data?.event) notFound();
 
-    const { user, profile, event } = data;
+    const { profile, event, validInvite } = data;
 
     // Unpublished profiles are only visible to their owner: don't describe them.
     if (!profile?.published) {
@@ -203,13 +201,14 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     const expertName = getExpertName(data, t('expertFallbackName'));
     const display = getEventDisplay(event, profile, locale);
     const description = display.description ? toMetaDescription(display.description) : '';
-    const price =
-      event.price > 0
-        ? new Intl.NumberFormat(getIntlLocale(locale), {
-            style: 'currency',
-            currency: event.currency.toUpperCase(),
-          }).format(event.price / 100)
-        : undefined;
+    // Private links get a card with the reserved time on it.
+    const card = await getServiceCardData(
+      username,
+      eventSlug,
+      locale as Locale,
+      validInvite ? inviteToken : null,
+    );
+    const seo = await getTranslations({ locale, namespace: 'seo' });
 
     return await generatePageMetadata({
       locale: locale as Locale,
@@ -219,14 +218,12 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
         description ||
         t('metadata.fallbackDescription', { event: display.name, expert: expertName }),
       ogImage: {
-        type: 'event',
-        data: {
-          title: display.name,
-          expertName,
-          expertImage: profile.profilePicture || user.imageUrl || undefined,
-          duration: t('durationMinutes', { minutes: event.durationInMinutes }),
-          price,
-        },
+        path: serviceCardPath(username, eventSlug, {
+          locale,
+          version: card?.version,
+          invite: validInvite ? inviteToken : null,
+        }),
+        alt: seo('event.imageAlt', { event: display.name, expert: expertName }),
       },
       type: 'website',
       // Private invite links and inactive (invite-only) events must not be indexed.

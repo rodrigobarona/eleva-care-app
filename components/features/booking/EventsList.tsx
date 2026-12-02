@@ -2,6 +2,7 @@
 
 import { CopyEventButton } from '@/components/features/booking/CopyEventButton';
 import { PrivateBookingLinkDialog } from '@/components/features/booking/PrivateBookingLinkDialog';
+import { ShareKitDialog } from '@/components/features/share/ShareKitDialog';
 import { EmptyState, Panel, PanelRow, StatusBadge } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -33,6 +34,7 @@ import {
   ExternalLink,
   GripVertical,
   Pencil,
+  Share2,
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -211,6 +213,7 @@ function SortableEventRow({
   onToggleActive: (eventId: string, currentState: boolean) => Promise<void>;
 }) {
   const t = useTranslations('app.events');
+  const tShare = useTranslations('app.share');
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: event.id,
     disabled: reordering,
@@ -320,6 +323,28 @@ function SortableEventRow({
               wrapped
               className="rounded-none border-r border-eleva-neutral-200"
             />
+
+            {event.isActive && (
+              <Tooltip>
+                <ShareKitDialog
+                  username={username}
+                  target={{ kind: 'service', eventSlug: event.slug, eventName: event.name }}
+                  trigger={
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="rounded-none border-r border-eleva-neutral-200"
+                        aria-label={tShare('button')}
+                      >
+                        <Share2 aria-hidden />
+                      </Button>
+                    </TooltipTrigger>
+                  }
+                />
+                <TooltipContent>{tShare('button')}</TooltipContent>
+              </Tooltip>
+            )}
 
             <PrivateBookingLinkDialog
               eventId={event.id}

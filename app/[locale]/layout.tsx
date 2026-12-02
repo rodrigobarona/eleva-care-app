@@ -2,6 +2,7 @@ import { isValidLocale } from '@/app/i18n';
 import { IntlProvider } from '@/app/providers';
 import { SmoothScrollProvider } from '@/components/providers/SmoothScrollProvider';
 import { locales } from '@/lib/i18n/routing';
+import { pageCardPath } from '@/lib/og/urls';
 import { getMessages, getTimeZone, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import type React from 'react';
@@ -61,9 +62,10 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
       description: meta?.og?.description || description,
       images: [
         {
-          url: `${baseUrl}/img/eleva-care-share.png`, // Relative URL with metadataBase
+          url: `${baseUrl}${pageCardPath('home', { locale })}`,
           width: 1200,
-          height: 680,
+          height: 630,
+          type: 'image/jpeg',
           alt: 'Eleva Care',
         },
       ],

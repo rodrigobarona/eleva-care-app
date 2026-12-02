@@ -76,7 +76,7 @@ lib/
 │   ├── index.ts
 │   ├── core.ts
 │   └── payment.ts
-├── og-images/       # Open Graph image generation
+├── og/              # Share images (Open Graph cards, posts, stories)
 ├── redis/           # Redis-specific utilities
 │   ├── index.ts
 │   ├── manager.ts

@@ -29,7 +29,7 @@
 
 - `tests/integration/services/security.test.ts` - Enhanced security system
 - `tests/integration/services/env-visibility.test.ts` - Environment variable management
-- `tests/integration/services/og-images.test.ts` - OG image generation
+- `tests/lib/og.test.ts` - Share image URLs and text fitting
 - `tests/integration/novu-workflow-execution.test.ts` - Novu workflow testing
 
 **Coverage Quality**: Good - covers service integrations and business logic

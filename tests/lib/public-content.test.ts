@@ -95,16 +95,31 @@ describe('generatePageMetadata', () => {
     });
   });
 
-  it('asks the OG image for labels in the page locale', async () => {
+  it("uses the page's share card in the page locale, as JPEG", async () => {
     const metadata = await generatePageMetadata({
       locale: 'es',
-      path: '/patimota/consulta',
-      title: 'Consulta',
+      path: '/legal/privacy',
+      title: 'Privacidad',
       description: 'Descripción',
-      ogImage: { type: 'event', data: { title: 'Consulta', expertName: 'Patricia' } },
     });
-    const images = metadata.openGraph?.images as Array<{ url: string; alt: string }>;
-    expect(images[0].url).toContain('/api/og/image?');
-    expect(images[0].url).toContain('locale=es');
+    const images = metadata.openGraph?.images as Array<{ url: string; type: string }>;
+    expect(images[0].url).toBe(
+      'https://eleva.care/api/og/page/legal?locale=es&doc=privacy',
+    );
+    expect(images[0].type).toBe('image/jpeg');
+  });
+
+  it('uses the given card and Open Graph profile fields for experts', async () => {
+    const metadata = await generatePageMetadata({
+      locale: 'pt',
+      path: '/patimota',
+      title: 'Patricia',
+      description: 'Bio',
+      ogImage: { path: '/api/og/expert/patimota?locale=pt&v=abc', alt: 'Patricia Mota' },
+      profile: { firstName: 'Patricia', lastName: 'Mota', username: 'patimota' },
+    });
+    const og = metadata.openGraph as { type: string; images: Array<{ url: string }> };
+    expect(og.type).toBe('profile');
+    expect(og.images[0].url).toBe('https://eleva.care/api/og/expert/patimota?locale=pt&v=abc');
   });
 });

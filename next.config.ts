@@ -51,6 +51,8 @@ const config: NextConfig = {
   // Ensure content/ MDX files are included in serverless functions for ISR
   outputFileTracingIncludes: {
     '/*': ['./content/**'],
+    // Share images (lib/og) read their fonts and the site's photos from disk.
+    '/api/og/**': ['./assets/og-fonts/**', './public/img/*.jpg'],
   },
 
   // Crawlers that receive blocking metadata: <title>, description, canonical and
@@ -67,6 +69,8 @@ const config: NextConfig = {
       '[\\w-]+-Google|Google-[\\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight',
       // Search
       'Googlebot',
+      // Link previews in messaging and social apps (share cards, lib/og)
+      'TelegramBot|Pinterestbot|Pinterest|MicrosoftPreview|SkypeShell|Mastodon|Viber|Snapchat|Embedly|Iframely',
       // AI / LLM crawlers and assistants
       'GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-User|Claude-SearchBot|anthropic-ai|PerplexityBot|Perplexity-User|CCBot|Amazonbot|Meta-ExternalAgent|meta-externalfetcher|DuckAssistBot|MistralAI-User|cohere-ai|YouBot|Bytespider',
     ].join('|'),

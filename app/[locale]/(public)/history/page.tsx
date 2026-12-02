@@ -40,12 +40,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       ogDescription: t('og.description') || undefined,
       siteName: t('og.siteName') || undefined,
       keywords: ['eleva care story', 'company history', 'mission', 'women healthcare journey'],
-      image: {
-        url: '/img/about/team-photo.png',
-        width: 1200,
-        height: 630,
-        alt: 'Eleva Care Story',
-      },
     });
   } catch (error) {
     console.error('Error generating metadata:', error);
@@ -57,12 +51,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       description:
         "Discover the journey behind Eleva Care and the passion that drives our mission to transform women's healthcare.",
       keywords: ['eleva care story', 'company history', 'mission', 'women healthcare journey'],
-      image: {
-        url: '/img/about/team-photo.png',
-        width: 1200,
-        height: 630,
-        alt: 'Eleva Care Story',
-      },
     });
   }
 }

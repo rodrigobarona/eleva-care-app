@@ -17,4 +17,5 @@ export const APP_MESSAGE_AREAS = [
   'billing',
   'setup',
   'admin',
+  'share',
 ] as const;

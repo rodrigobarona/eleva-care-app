@@ -621,6 +621,7 @@ export function MeetingFormContent({
           onTimezoneChange={handleTimezoneChange}
           showCalendar={currentStep === '1'}
           blockedDates={blockedDates}
+          shareable={!inviteToken}
         >
           {currentStep === '2' && selectedTime ? (
             redirecting ? (

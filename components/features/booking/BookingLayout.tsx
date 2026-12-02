@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { useBookingContent } from '@/components/features/booking/BookingContentContext';
+import { ShareButton } from '@/components/features/share/ShareButton';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -120,6 +121,8 @@ interface BookingLayoutProps {
   showCalendar?: boolean;
   children?: React.ReactNode;
   blockedDates?: BlockedDate[];
+  /** Show "Share" (not on private invitation links, which are for one person). */
+  shareable?: boolean;
 }
 
 export function BookingLayout({
@@ -135,8 +138,10 @@ export function BookingLayout({
   showCalendar = true,
   children,
   blockedDates,
+  shareable = false,
 }: BookingLayoutProps) {
   const t = useTranslations('BookingPage');
+  const tShare = useTranslations('Share');
   const locale = useLocale();
   const { sessionLanguagesLabel, titleLang, descriptionLang } = useBookingContent();
   const intlLocale = getIntlLocale(locale);
@@ -307,6 +312,13 @@ export function BookingLayout({
                 <p className="text-sm text-muted-foreground">{expert.location}</p>
               )}
             </div>
+            {shareable && (
+              <ShareButton
+                variant="pill"
+                title={tShare('serviceTitle', { service: event.title, expert: expert.name })}
+                className="!ml-auto mr-6"
+              />
+            )}
           </div>
 
           <div>

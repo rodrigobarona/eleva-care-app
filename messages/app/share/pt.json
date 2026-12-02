@@ -1,0 +1,21 @@
+{
+  "button": "Kit de partilha",
+  "profileTitle": "Partilhar o seu perfil",
+  "serviceTitle": "Partilhar «{service}»",
+  "description": "Imagens com a marca Eleva para as suas redes sociais, no idioma do seu público. Quando partilha um link no WhatsApp, LinkedIn ou Facebook, a pré-visualização aparece automaticamente.",
+  "language": "Idioma",
+  "formats": {
+    "og": "Pré-visualização do link",
+    "square": "Publicação",
+    "story": "Story"
+  },
+  "formatHints": {
+    "og": "WhatsApp, LinkedIn, Facebook, X",
+    "square": "Instagram, Facebook, LinkedIn",
+    "story": "Instagram, estado do WhatsApp"
+  },
+  "download": "Transferir",
+  "copyLink": "Copiar link",
+  "copied": "Link copiado",
+  "loading": "A criar a imagem…"
+}

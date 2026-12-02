@@ -1458,9 +1458,47 @@
     }
   },
   "OgImage": {
-    "tagline": "Cuidados de saúde especializados para mulheres",
-    "bookConsultation": "Marcar consulta",
-    "withExpert": "com {expert}"
+    "expertEyebrow": "Especialista em saúde da mulher",
+    "bookSession": "Marcar sessão",
+    "bookNow": "Marcar agora",
+    "privateInvitation": "Convite privado",
+    "reservedForYou": "Reservado para si",
+    "withExpert": "com {expert}",
+    "fromPrice": "Sessões a partir de {price}",
+    "free": "Gratuita",
+    "minutes": "{minutes} min",
+    "durationLabel": "Duração",
+    "priceLabel": "Preço",
+    "formatLabel": "Formato",
+    "videoCall": "Videochamada",
+    "timeIn": "{time} · hora de {city}",
+    "pages": {
+      "home": {
+        "eyebrow": "Saúde da mulher, online",
+        "title": "Cuidados especializados em todas as fases da vida da mulher",
+        "subtitle": "Marque consultas com especialistas de confiança em saúde pélvica, gravidez, menopausa, saúde mental e sexual."
+      },
+      "about": {
+        "eyebrow": "Sobre a Eleva Care",
+        "title": "As pessoas e o propósito por trás da Eleva Care",
+        "subtitle": "A nossa missão, os nossos valores e a equipa que aproxima as mulheres de cuidados especializados."
+      },
+      "history": {
+        "eyebrow": "A nossa história",
+        "title": "Porque criámos a Eleva Care",
+        "subtitle": "Uma carta do nosso fundador sobre o percurso para transformar os cuidados de saúde das mulheres."
+      },
+      "trust": {
+        "eyebrow": "Centro de Confiança",
+        "title": "Os seus dados de saúde, protegidos",
+        "subtitle": "Segurança, privacidade e conformidade na Eleva Care."
+      },
+      "legal": {
+        "eyebrow": "Informação legal",
+        "title": "Termos, privacidade e políticas",
+        "subtitle": "Os documentos que regem o funcionamento da Eleva Care e a forma como o protegemos."
+      }
+    }
   },
   "MyPacks": {
     "title": "Os meus packs de sessões",
@@ -1483,5 +1521,13 @@
     "purchased": "Comprado a {date}",
     "noneTitle": "Nenhum pack encontrado",
     "noneDescription": "Não encontrámos packs de sessões para este endereço de email."
+  },
+  "Share": {
+    "share": "Partilhar",
+    "copyLink": "Copiar link",
+    "copied": "Link copiado",
+    "email": "Email",
+    "profileTitle": "{name} na Eleva Care",
+    "serviceTitle": "{service} com {expert} na Eleva Care"
   }
 }

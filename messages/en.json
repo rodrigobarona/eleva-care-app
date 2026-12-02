@@ -1458,9 +1458,47 @@
     }
   },
   "OgImage": {
-    "tagline": "Expert Healthcare for Women",
-    "bookConsultation": "Book Consultation",
-    "withExpert": "with {expert}"
+    "expertEyebrow": "Women's health expert",
+    "bookSession": "Book a session",
+    "bookNow": "Book now",
+    "privateInvitation": "Private invitation",
+    "reservedForYou": "Reserved for you",
+    "withExpert": "with {expert}",
+    "fromPrice": "Sessions from {price}",
+    "free": "Free",
+    "minutes": "{minutes} min",
+    "durationLabel": "Duration",
+    "priceLabel": "Price",
+    "formatLabel": "Format",
+    "videoCall": "Video call",
+    "timeIn": "{time} · {city} time",
+    "pages": {
+      "home": {
+        "eyebrow": "Women's health, online",
+        "title": "Expert care for every stage of a woman's life",
+        "subtitle": "Book trusted specialists in pelvic health, pregnancy, menopause, mental and sexual health."
+      },
+      "about": {
+        "eyebrow": "About Eleva Care",
+        "title": "The people and purpose behind Eleva Care",
+        "subtitle": "Our mission, our values and the team making specialist women's health care easier to reach."
+      },
+      "history": {
+        "eyebrow": "Our story",
+        "title": "Why we started Eleva Care",
+        "subtitle": "A letter from our founder on the journey to transform women's health care."
+      },
+      "trust": {
+        "eyebrow": "Trust Center",
+        "title": "Your health data, protected",
+        "subtitle": "Security, privacy and compliance at Eleva Care."
+      },
+      "legal": {
+        "eyebrow": "Legal",
+        "title": "Terms, privacy and policies",
+        "subtitle": "The documents that govern how Eleva Care works and protects you."
+      }
+    }
   },
   "MyPacks": {
     "title": "My Session Packs",
@@ -1483,5 +1521,13 @@
     "purchased": "Purchased {date}",
     "noneTitle": "No packs found",
     "noneDescription": "No session packs were found for this email address."
+  },
+  "Share": {
+    "share": "Share",
+    "copyLink": "Copy link",
+    "copied": "Link copied",
+    "email": "Email",
+    "profileTitle": "{name} on Eleva Care",
+    "serviceTitle": "{service} with {expert} on Eleva Care"
   }
 }

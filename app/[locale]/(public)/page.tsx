@@ -62,12 +62,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
         'healthcare experts',
         'menopause care',
       ],
-      image: {
-        url: '/img/eleva-care-share.png',
-        width: 1200,
-        height: 680,
-        alt: 'Eleva Care - Expert Healthcare for Women',
-      },
     });
   } catch (error) {
     console.error('Error generating home page metadata:', error);

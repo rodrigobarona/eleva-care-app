@@ -2,6 +2,7 @@ import { getProfileAccessData, ProfileAccessControl } from '@/components/auth/Pr
 import { EventBookingList } from '@/components/features/booking/EventBookingList';
 import { SessionLanguages } from '@/components/features/booking/SessionLanguages';
 import { ProfileColumnSkeleton } from '@/components/features/profile/ProfilePageLoadingSkeleton';
+import { ShareButton } from '@/components/features/share/ShareButton';
 import { db } from '@/drizzle/db';
 import {
   CATEGORY_TRANSLATABLE_FIELDS,
@@ -16,6 +17,8 @@ import {
   expertLanguages,
 } from '@/lib/i18n/public-content';
 import type { Locale } from '@/lib/i18n/routing';
+import { getExpertCardData } from '@/lib/og/data';
+import { expertCardPath } from '@/lib/og/urls';
 import { generateUserProfileMetadata } from '@/lib/seo/metadata-utils';
 import { auth } from '@clerk/nextjs/server';
 import { Instagram, Linkedin, Music, Twitter, Youtube } from 'lucide-react';
@@ -111,25 +114,17 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
         )
       : undefined;
 
-    // Prepare data for OG image and metadata
-    const name = profile ? `${profile.firstName} ${profile.lastName}` : user.fullName || username;
     const bio = profile?.shortBio || profile?.longBio || undefined;
-    const headline = profile?.headline;
-    const image = (profile?.profilePicture || user.imageUrl) ?? undefined;
-
-    // Extract specialties from categories
-    const specialties = [profile?.primaryCategory, profile?.secondaryCategory]
-      .map((category) => localizeCategory(category, locale)?.name)
-      .filter((name): name is string => Boolean(name));
+    // The share card's content version busts social networks' image caches.
+    const card = await getExpertCardData(username, locale as Locale);
 
     return await generateUserProfileMetadata({
       locale: locale as Locale,
       username,
-      name,
-      bio: bio || undefined,
-      image: image || undefined,
-      headline: headline || undefined,
-      specialties,
+      firstName: profile?.firstName ?? user.firstName ?? username,
+      lastName: profile?.lastName ?? user.lastName ?? '',
+      bio,
+      ogImage: { path: expertCardPath(username, { locale, version: card?.version }) },
     });
   } catch (error) {
     unstable_rethrow(error);
@@ -217,7 +212,7 @@ async function ProfileInfo({
     // User data is now passed from UserLayout, no need to fetch Clerk user here.
     // The 'user' object previously fetched here is replaced by passed props.
 
-    const [storedProfile, t] = await Promise.all([
+    const [storedProfile, t, tShare] = await Promise.all([
       db.query.ProfileTable.findFirst({
         where: ({ clerkUserId: profileClerkUserId }, { eq }) => eq(profileClerkUserId, clerkUserId),
         with: {
@@ -226,6 +221,7 @@ async function ProfileInfo({
         },
       }),
       getTranslations({ locale, namespace: 'experts' }),
+      getTranslations({ locale, namespace: 'Share' }),
     ]);
 
     console.log(
@@ -253,6 +249,15 @@ async function ProfileInfo({
             priority
             sizes="(max-width: 768px) 100vw, 50vw"
           />
+          {storedProfile?.published && (
+            <ShareButton
+              title={tShare('profileTitle', {
+                name: `${storedProfile.firstName} ${storedProfile.lastName}`.trim(),
+              })}
+              text={profile?.headline ?? undefined}
+              className="absolute right-3 top-3"
+            />
+          )}
           {/* Top Expert Badge */}
           {profile?.isTopExpert && (
             <div className="absolute bottom-4 left-3">

@@ -1,13 +1,6 @@
 import { languageAlternates, localizedUrl } from '@/lib/i18n/public-content';
 import { type Locale, locales } from '@/lib/i18n/routing';
-import {
-  constructEventImage,
-  constructGenericImage,
-  constructUserProfileImage,
-  type EventImageProps,
-  type GenericImageProps,
-  type UserProfileImageProps,
-} from '@/lib/og-images/components';
+import { pageCardPath } from '@/lib/og/urls';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 
@@ -19,23 +12,17 @@ interface SEOConfig {
   ogTitle?: string;
   ogDescription?: string;
   siteName?: string;
-  image?: {
-    url: string;
-    width: number;
-    height: number;
-    alt: string;
-  };
-  ogImage?: {
-    type: 'profile' | 'generic' | 'event';
-    data: UserProfileImageProps | GenericImageProps | EventImageProps;
-  };
+  /**
+   * The share card (see lib/og/urls.ts): a path under /api/og/ and its alt
+   * text. Without one, the site page card matching `path` is used.
+   */
+  ogImage?: { path: string; alt: string };
+  /** Open Graph `profile` fields (expert pages). */
+  profile?: { firstName: string; lastName: string; username: string };
   keywords?: string[];
   type?: 'website' | 'article';
   noIndex?: boolean;
-  /**
-   * Locales listed as hreflang alternates (plus `x-default`). Defaults to every
-   * locale; expert pages pass only the languages the expert offers.
-   */
+  /** Locales listed as hreflang alternates (plus `x-default`). Defaults to every locale. */
   alternateLocales?: readonly Locale[];
 }
 
@@ -47,9 +34,11 @@ const OG_LOCALES: Record<Locale, string> = {
   'pt-BR': 'pt_BR',
 };
 
-/** The OG image route renders its labels in this locale. */
-function withImageLocale(url: string, locale: Locale): string {
-  return `${url}${url.includes('?') ? '&' : '?'}locale=${encodeURIComponent(locale)}`;
+/** The site page card for a path: /about → about, /legal/privacy → legal + privacy, … */
+function sitePageCardPath(path: string, locale: Locale): string {
+  const [section, doc] = path.split('/').filter(Boolean);
+  const key = ['about', 'history', 'trust', 'legal'].includes(section ?? '') ? section : 'home';
+  return pageCardPath(key, { locale, doc: key === 'legal' || key === 'trust' ? doc : null });
 }
 
 /**
@@ -58,64 +47,32 @@ function withImageLocale(url: string, locale: Locale): string {
  */
 export async function generatePageMetadata(config: SEOConfig): Promise<Metadata> {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-  const t = await getTranslations({ locale: config.locale, namespace: 'seo' });
 
   const currentUrl = localizedUrl(baseUrl, config.locale, config.path);
   const alternateLocales = config.alternateLocales ?? locales;
 
-  // Generate dynamic OG image if specified, otherwise use default
-  let image;
-
-  if (config.ogImage) {
-    let ogImageUrl: string;
-    let altText: string;
-
-    switch (config.ogImage.type) {
-      case 'profile': {
-        const profileData = config.ogImage.data as UserProfileImageProps;
-        ogImageUrl = constructUserProfileImage(profileData);
-        altText = t('profile.imageAlt', { name: profileData.name });
-        break;
-      }
-      case 'generic': {
-        const genericData = config.ogImage.data as GenericImageProps;
-        ogImageUrl = constructGenericImage(genericData);
-        altText = genericData.title;
-        break;
-      }
-      case 'event': {
-        const eventData = config.ogImage.data as EventImageProps;
-        ogImageUrl = constructEventImage(eventData);
-        altText = t('event.imageAlt', { event: eventData.title, expert: eventData.expertName });
-        break;
-      }
-      default:
-        ogImageUrl = '/img/eleva-care-share.png';
-        altText = config.title;
-    }
-
-    image = {
-      url: `${baseUrl}${ogImageUrl.startsWith('/api/og/') ? withImageLocale(ogImageUrl, config.locale) : ogImageUrl}`,
-      width: 1200,
-      height: 630,
-      alt: altText,
-    };
-  } else if (config.image) {
-    image = {
-      ...config.image,
-      url: config.image.url.startsWith('http') ? config.image.url : `${baseUrl}${config.image.url}`,
-    };
-  } else {
-    // Default image configuration
-    image = {
-      url: `${baseUrl}/img/eleva-care-share.png`,
-      width: 1200,
-      height: 680,
-      alt: t('defaultImageAlt'),
-    };
-  }
+  const image = {
+    url: `${baseUrl}${config.ogImage?.path ?? sitePageCardPath(config.path, config.locale)}`,
+    width: 1200,
+    height: 630,
+    type: 'image/jpeg',
+    alt: config.ogImage?.alt ?? config.ogTitle ?? config.title,
+  };
 
   const ogLocale = OG_LOCALES[config.locale] ?? OG_LOCALES.en;
+  const ogTitle = config.ogTitle || config.title;
+  const ogDescription = config.ogDescription || config.description;
+  const openGraphBase = {
+    title: ogTitle,
+    description: ogDescription,
+    siteName: config.siteName || 'Eleva Care',
+    url: currentUrl,
+    locale: ogLocale,
+    alternateLocale: alternateLocales
+      .map((locale) => OG_LOCALES[locale])
+      .filter((locale) => locale && locale !== ogLocale),
+    images: [image],
+  };
 
   return {
     metadataBase: new URL(baseUrl),
@@ -129,33 +86,15 @@ export async function generatePageMetadata(config: SEOConfig): Promise<Metadata>
       languages: languageAlternates(baseUrl, config.path, alternateLocales),
     },
 
-    // OpenGraph configuration
-    openGraph: {
-      title: config.ogTitle || config.title,
-      description: config.ogDescription || config.description,
-      siteName: config.siteName || 'Eleva Care',
-      url: currentUrl,
-      type: config.type || 'website',
-      locale: ogLocale,
-      alternateLocale: alternateLocales
-        .map((locale) => OG_LOCALES[locale])
-        .filter((locale) => locale && locale !== ogLocale),
-      images: [
-        {
-          url: image.url,
-          width: image.width,
-          height: image.height,
-          alt: image.alt,
-        },
-      ],
-    },
+    openGraph: config.profile
+      ? { ...openGraphBase, type: 'profile', ...config.profile }
+      : { ...openGraphBase, type: config.type || 'website' },
 
-    // Twitter configuration
     twitter: {
       card: 'summary_large_image',
-      title: config.ogTitle || config.title,
-      description: config.ogDescription || config.description,
-      images: [image.url],
+      title: ogTitle,
+      description: ogDescription,
+      images: [{ url: image.url, alt: image.alt }],
     },
 
     // Robots configuration
@@ -203,6 +142,7 @@ function excerpt(markdown: string, maxLength: number): string {
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[#>*_`~|]/g, '')
+    .replace(/\\$/gm, '') // Markdown hard line breaks
     .replace(/\s+/g, ' ')
     .trim();
   if (text.length <= maxLength) return text;
@@ -212,30 +152,28 @@ function excerpt(markdown: string, maxLength: number): string {
 }
 
 /**
- * Generate metadata for user profile pages with dynamic OG image. Pass the
- * expert's text already in the page's language (see lib/i18n/content.ts).
+ * Metadata for an expert's profile page. Pass the expert's text already in
+ * the page's language (see lib/i18n/content.ts) and their share card.
  */
 export async function generateUserProfileMetadata({
   locale,
   username,
-  name,
+  firstName,
+  lastName,
   bio,
-  image,
-  headline,
-  specialties,
+  ogImage,
   alternateLocales,
 }: {
   locale: Locale;
   username: string;
-  name: string;
+  firstName: string;
+  lastName: string;
   bio?: string;
-  image?: string;
-  headline?: string;
-  specialties?: string[];
-  /** The expert's languages as route locales (hreflang). */
+  ogImage: { path: string };
   alternateLocales?: readonly Locale[];
 }): Promise<Metadata> {
   const t = await getTranslations({ locale, namespace: 'seo' });
+  const name = `${firstName} ${lastName}`.trim();
   const title = t('profile.title', { name });
   const description = bio
     ? t('profile.descriptionWithBio', { name, bio: excerpt(bio, 120) })
@@ -247,105 +185,19 @@ export async function generateUserProfileMetadata({
     title,
     description,
     keywords: ['healthcare expert', 'consultation', 'pregnancy', 'postpartum', 'women health'],
-    ogImage: {
-      type: 'profile',
-      data: {
-        name,
-        username,
-        headline,
-        image,
-        specialties,
-      },
-    },
-    type: 'website',
+    ogImage: { path: ogImage.path, alt: t('profile.imageAlt', { name }) },
+    profile: { firstName, lastName, username },
     alternateLocales,
   });
 }
 
-/**
- * Generate metadata for generic pages with dynamic OG image
- */
+/** Metadata for a site page; its share card follows from `path`. */
 export function generateGenericPageMetadata(
   locale: Locale,
   path: string,
   title: string,
   description: string,
-  variant: 'primary' | 'secondary' | 'accent' = 'primary',
   keywords?: string[],
 ): Promise<Metadata> {
-  return generatePageMetadata({
-    locale,
-    path,
-    title,
-    description,
-    keywords,
-    ogImage: {
-      type: 'generic',
-      data: {
-        title,
-        description,
-        variant,
-      },
-    },
-    type: 'website',
-  });
-}
-
-/**
- * Generate metadata for event pages with dynamic OG image. Pass the event's
- * text already in the page's language.
- */
-export async function generateEventMetadata({
-  locale,
-  username,
-  eventSlug,
-  title,
-  expertName,
-  description,
-  expertImage,
-  duration,
-  price,
-  alternateLocales,
-  noIndex,
-}: {
-  locale: Locale;
-  username: string;
-  eventSlug: string;
-  title: string;
-  expertName: string;
-  description?: string;
-  expertImage?: string;
-  duration?: string;
-  price?: string;
-  alternateLocales?: readonly Locale[];
-  noIndex?: boolean;
-}): Promise<Metadata> {
-  const t = await getTranslations({ locale, namespace: 'seo' });
-
-  return generatePageMetadata({
-    locale,
-    path: `/${username}/${eventSlug}`,
-    title: t('event.title', { event: title, expert: expertName }),
-    description: description || t('event.description', { event: title, expert: expertName }),
-    keywords: [
-      'healthcare consultation',
-      'expert appointment',
-      'women health',
-      'pregnancy',
-      'postpartum',
-    ],
-    ogImage: {
-      type: 'event',
-      data: {
-        title,
-        expertName,
-        expertImage,
-        duration,
-        price,
-      },
-    },
-    type: 'website',
-    alternateLocales,
-    noIndex,
-  });
+  return generatePageMetadata({ locale, path, title, description, keywords, type: 'website' });
 }

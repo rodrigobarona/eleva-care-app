@@ -41,7 +41,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       '/about',
       t('title'),
       t('description'),
-      'secondary', // Use secondary variant for about page
       ['about eleva care', 'mission', 'vision', 'healthcare team', 'women health'],
     );
   } catch (error) {
@@ -52,7 +51,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       '/about',
       'About Eleva Care',
       'Learn about our mission, vision, and team at Eleva Care.',
-      'secondary',
       ['about eleva care', 'mission', 'vision', 'healthcare team', 'women health'],
     );
   }
