@@ -1,6 +1,7 @@
 import { db } from '@/drizzle/db';
 import { alertAdmin } from '@/lib/monitoring/admin-alert';
 import {
+  isUnknownToStripe,
   loadClientBillingDetails,
   recordClientBillingDetails,
   recordClientRefund,
@@ -131,6 +132,21 @@ describe('recordClientRefund', () => {
     // A refund that failed: the total goes back down.
     await recordClientRefund({ payment_intent: { id: 'pi_1' } }, async () => 0);
     expect(updateSet).toHaveBeenLastCalledWith({ amountRefunded: 0 });
+  });
+
+  it('tells a payment Stripe does not hold from a real failure', () => {
+    // An event about an expert's own account names a payment the platform can't look up.
+    const missing = Object.assign(new Error("No such payment_intent: 'pi_other_account'"), {
+      statusCode: 404,
+      code: 'resource_missing',
+    });
+    const refused = Object.assign(new Error('Invalid expand'), { statusCode: 400 });
+
+    expect(isUnknownToStripe(missing)).toBe(true);
+    expect(isUnknownToStripe({ code: 'resource_missing' })).toBe(true);
+    expect(isUnknownToStripe(refused)).toBe(false);
+    expect(isUnknownToStripe(new Error('socket hang up'))).toBe(false);
+    expect(isUnknownToStripe(null)).toBe(false);
   });
 
   it('does nothing without a payment, or when Stripe cannot tell', async () => {

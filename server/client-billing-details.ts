@@ -32,15 +32,32 @@ export type RefundReader = (paymentIntentId: string) => Promise<number | null>;
 
 let stripeClient: Stripe | null = null;
 
+/**
+ * True for a payment this Stripe account doesn't hold. The refund handlers
+ * also run for events about an expert's own (connected) account, whose
+ * payments the platform can't look up: nothing to record there, and nothing
+ * to alert about.
+ */
+export function isUnknownToStripe(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { statusCode, code } = error as { statusCode?: unknown; code?: unknown };
+  return statusCode === 404 || code === 'resource_missing';
+}
+
 const readRefundedFromStripe: RefundReader = async (paymentIntentId) => {
   stripeClient ??= new Stripe(process.env.STRIPE_SECRET_KEY ?? '', {
     apiVersion: STRIPE_CONFIG.API_VERSION as Stripe.LatestApiVersion,
   });
-  const intent = await stripeClient.paymentIntents.retrieve(paymentIntentId, {
-    expand: ['latest_charge'],
-  });
-  const charge = intent.latest_charge;
-  return charge && typeof charge === 'object' ? charge.amount_refunded : null;
+  try {
+    const intent = await stripeClient.paymentIntents.retrieve(paymentIntentId, {
+      expand: ['latest_charge'],
+    });
+    const charge = intent.latest_charge;
+    return charge && typeof charge === 'object' ? charge.amount_refunded : null;
+  } catch (error) {
+    if (isUnknownToStripe(error)) return null;
+    throw error;
+  }
 };
 
 /**
