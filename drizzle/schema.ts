@@ -11,6 +11,11 @@ import type {
   PackTranslatableField,
   ProfileTranslatableField,
 } from '@/lib/i18n/content';
+import {
+  BILLING_PROFILE_SOURCES,
+  BILLING_PROFILE_STATUSES,
+  FEE_INVOICE_STATUSES,
+} from '@/lib/invoicing/billing-profile';
 import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
@@ -950,3 +955,98 @@ export const EmailUnsubscribeTable = pgTable('email_unsubscribes', {
   source: text('source'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Who Eleva invoices for an expert's service fee: the person or company, tax
+ * number, address and the mailbox that receives invoices. Written by the
+ * expert (Account → Billing) or copied from Eleva's TOConline account, and
+ * confirmed once by an admin before the first invoice. A later edit sets it
+ * back to `pending`.
+ */
+export const ExpertBillingProfileTable = pgTable('expert_billing_profiles', {
+  clerkUserId: text('clerk_user_id').primaryKey(),
+  legalName: text('legal_name').notNull().default(''),
+  /** No spaces or punctuation, upper case (a Portuguese NIF is 9 digits). */
+  taxId: text('tax_id').notNull().default(''),
+  addressLine: text('address_line').notNull().default(''),
+  postcode: text('postcode').notNull().default(''),
+  city: text('city').notNull().default(''),
+  /** ISO 3166-1 alpha-2. */
+  country: text('country').notNull().default('PT'),
+  /** Lowercased. */
+  invoiceEmail: text('invoice_email').notNull().default(''),
+  /** The matching "cliente" in Eleva's TOConline account, once known. */
+  toconlineCustomerId: text('toconline_customer_id'),
+  status: text('status', { enum: BILLING_PROFILE_STATUSES }).notNull().default('pending'),
+  source: text('source', { enum: BILLING_PROFILE_SOURCES }).notNull().default('expert'),
+  confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+  /** Clerk id of the admin who confirmed the details. */
+  confirmedBy: text('confirmed_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+export const FEE_INVOICE_ORIGINS = ['import', 'app'] as const;
+
+/**
+ * Eleva's invoice to an expert for the service fee of one paid session or
+ * one pack sale (TOConline series ELEVA). One row per TOConline invoice.
+ * Amounts are what TOConline holds, in cents. A row with neither a transfer
+ * nor a pack is an invoice that could not be matched to a payment.
+ */
+export const PlatformFeeInvoiceTable = pgTable(
+  'platform_fee_invoices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    expertClerkUserId: text('expert_clerk_user_id').notNull(),
+    paymentTransferId: integer('payment_transfer_id').references(() => PaymentTransferTable.id),
+    packPurchaseId: uuid('pack_purchase_id').references(() => PackPurchaseTable.id),
+    /** The charge the fee was taken from; TOConline's `external_reference`. */
+    stripeChargeId: text('stripe_charge_id'),
+    stripePaymentIntentId: text('stripe_payment_intent_id'),
+    currency: text('currency').notNull().default('eur'),
+    /** The fee, VAT included. */
+    grossAmount: integer('gross_amount').notNull(),
+    netAmount: integer('net_amount').notNull(),
+    vatAmount: integer('vat_amount').notNull(),
+    /** The date printed on the invoice (YYYY-MM-DD). */
+    invoiceDate: date('invoice_date', { mode: 'string' }).notNull(),
+    status: text('status', { enum: FEE_INVOICE_STATUSES }).notNull().default('issued'),
+    /** `import`: issued outside the app and read from TOConline. */
+    origin: text('origin', { enum: FEE_INVOICE_ORIGINS }).notNull().default('app'),
+    toconlineDocumentId: text('toconline_document_id').notNull(),
+    /** e.g. "FT ELEVA/90". */
+    toconlineDocumentNo: text('toconline_document_no').notNull(),
+    toconlineCustomerId: text('toconline_customer_id'),
+    toconlineReceiptId: text('toconline_receipt_id'),
+    /** e.g. "RC ELEVA/90". */
+    toconlineReceiptNo: text('toconline_receipt_no'),
+    /** TOConline's `communication_status`: `success` once the tax authority has it. */
+    atStatus: text('at_status'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => ({
+    documentUnique: unique('platform_fee_invoices_toconline_document_key').on(
+      table.toconlineDocumentId,
+    ),
+    transferUnique: unique('platform_fee_invoices_payment_transfer_key').on(
+      table.paymentTransferId,
+    ),
+    packUnique: unique('platform_fee_invoices_pack_purchase_key').on(table.packPurchaseId),
+    chargeUnique: unique('platform_fee_invoices_stripe_charge_key').on(table.stripeChargeId),
+    expertDateIndex: index('platform_fee_invoices_expert_date_idx').on(
+      table.expertClerkUserId,
+      table.invoiceDate,
+    ),
+    paymentIntentIndex: index('platform_fee_invoices_payment_intent_idx').on(
+      table.stripePaymentIntentId,
+    ),
+  }),
+);

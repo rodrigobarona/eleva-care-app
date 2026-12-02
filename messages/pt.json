@@ -1174,7 +1174,8 @@
       "comingUp": "A seguir",
       "paid": "Pago para o seu banco",
       "activity": "Toda a atividade",
-      "clients": "Clientes"
+      "clients": "Clientes",
+      "invoices": "Faturas"
     },
     "comingUp": {
       "title": "A seguir",
@@ -1239,7 +1240,8 @@
         "description": "Cliente e serviço",
         "clientPaid": "O cliente pagou",
         "youEarn": "Recebe",
-        "status": "Estado"
+        "status": "Estado",
+        "invoice": "Fatura"
       },
       "booked": "Marcado a {date}",
       "purchased": "Comprado a {date}",
@@ -1248,6 +1250,31 @@
       "fee": "Taxa Eleva {fee}",
       "stripeTitle": "Saldo e pagamentos Stripe",
       "stripeDescription": "Dados em tempo real da sua conta Stripe."
+    },
+    "invoices": {
+      "title": "Faturas da taxa da Eleva",
+      "description": "As faturas que a Eleva lhe emitiu pela taxa de serviço, com data de {period}. A taxa já foi descontada de cada pagamento: não há nada a pagar.",
+      "summary": "{count, plural, one {# fatura} other {# faturas}} · {amount} com IVA",
+      "empty": "Não há faturas com data de {period}.",
+      "emptyDescription": "Escolha outro período para ver faturas anteriores.",
+      "loadError": "Não foi possível carregar as faturas. Recarregue a página para tentar novamente.",
+      "columns": {
+        "number": "Fatura",
+        "date": "Data",
+        "subject": "Referente a",
+        "net": "Sem IVA",
+        "vat": "IVA",
+        "total": "Total",
+        "receipt": "Recibo"
+      },
+      "sessionOn": "Sessão de {date}",
+      "packSale": "Venda de pack",
+      "packOn": "Comprado a {date}",
+      "serviceFee": "Taxa de serviço",
+      "receipt": "Recibo",
+      "download": "Descarregar a fatura {number} (PDF)",
+      "downloadReceipt": "Descarregar o recibo {number} (PDF)",
+      "downloadError": "Não é possível descarregar o ficheiro neste momento. Tente novamente dentro de um minuto."
     },
     "clients": {
       "title": "Clientes em {period}",

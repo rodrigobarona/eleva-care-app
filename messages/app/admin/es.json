@@ -291,6 +291,111 @@
     "campaigns": {
       "title": "Campañas",
       "description": "Correos puntuales a los clientes, con la aprobación de cada experto."
+    },
+    "invoices": {
+      "title": "Facturas",
+      "description": "Las facturas de la tarifa de servicio de Eleva a los expertos, guardadas en TOConline."
+    }
+  },
+  "invoices": {
+    "metaTitle": "Facturas | Administración",
+    "loadError": "No se han podido cargar las facturas. Recarga la página para intentarlo de nuevo.",
+    "readOnly": {
+      "title": "Por ahora, solo lectura",
+      "body": "La aplicación lee las facturas de TOConline y permite que cada experto descargue las suyas. Todavía no emite facturas."
+    },
+    "connection": {
+      "title": "TOConline",
+      "description": "Se comprueba cada vez que se abre esta página, solo con peticiones de lectura.",
+      "status": "Conexión",
+      "connected": "Conectado",
+      "notConnected": "Sin conexión",
+      "invoiceSeries": "Serie de facturas FT {prefix}",
+      "receiptSeries": "Serie de recibos RC {prefix}",
+      "creditNoteSeries": "Serie de notas de crédito NC {prefix}",
+      "seriesReady": "Lista · último número {number}",
+      "seriesNotRegistered": "No comunicada a la autoridad tributaria",
+      "seriesMissing": "No encontrada",
+      "tax": "IVA al 23 %",
+      "service": "Artículo de servicio ELEVA",
+      "found": "Encontrado",
+      "missing": "No encontrado",
+      "stored": "Facturas en la aplicación",
+      "storedValue": "{stored} de {total}",
+      "upToDate": "Al día",
+      "behind": "Faltan algunas: lee de TOConline",
+      "sync": "Leer de TOConline",
+      "syncing": "Leyendo…",
+      "synced": "{found} facturas en TOConline, {added} nuevas en la aplicación.",
+      "syncedUnlinked": "{count, plural, one {# factura no se ha podido asociar} other {# facturas no se han podido asociar}} a un pago.",
+      "errors": {
+        "not_configured": "Faltan los ajustes de TOConline en este servidor.",
+        "auth": "TOConline no ha aceptado el inicio de sesión.",
+        "rate_limited": "TOConline está ocupado. Inténtalo de nuevo en un minuto.",
+        "timeout": "TOConline no ha respondido a tiempo.",
+        "provider": "TOConline ha respondido con un error.",
+        "invalid_response": "TOConline ha respondido de forma inesperada.",
+        "unknown": "No se ha podido comprobar TOConline.",
+        "notAuthorized": "Solo los administradores pueden hacer esto.",
+        "failed": "Algo ha fallado. Inténtalo de nuevo."
+      }
+    },
+    "details": {
+      "title": "Datos de facturación de los expertos",
+      "description": "Revisa los datos de cada experto una vez. Si los cambian, vuelven aquí para revisarlos de nuevo.",
+      "empty": "Todavía no hay expertos.",
+      "status": {
+        "missing": "Sin rellenar",
+        "incomplete": "Incompletos",
+        "pending": "Por revisar",
+        "confirmed": "Confirmados"
+      },
+      "source": {
+        "toconline": "Copiados de TOConline",
+        "expert": "Introducidos por el experto",
+        "admin": "Introducidos por un administrador"
+      },
+      "taxId": "NIF {value}",
+      "invoicesTo": "Facturas a {email}",
+      "customer": "Cliente {id} en TOConline",
+      "confirm": "Confirmar",
+      "confirming": "Confirmando…",
+      "confirmLabel": "Confirmar los datos de facturación de {name}",
+      "confirmed": "Datos confirmados.",
+      "errors": {
+        "notAuthorized": "Solo los administradores pueden hacer esto.",
+        "invalid": "No se han podido confirmar estos datos. Recarga la página.",
+        "notFound": "Estos datos ya no existen. Recarga la página.",
+        "incomplete": "Falta algún dato o no es válido. El experto tiene que completarlo primero.",
+        "changed": "El experto ha cambiado estos datos. Recarga la página y revísalos de nuevo.",
+        "failed": "Algo ha fallado. Inténtalo de nuevo."
+      }
+    },
+    "list": {
+      "title": "Facturas",
+      "summary": "{count, plural, one {# factura} other {# facturas}} · {amount} con IVA",
+      "empty": "Todavía no hay facturas en la aplicación.",
+      "emptyDescription": "Usa «Leer de TOConline», arriba, para traerlas.",
+      "columns": {
+        "number": "Factura",
+        "date": "Fecha",
+        "expert": "Experto",
+        "subject": "Concepto",
+        "net": "Sin IVA",
+        "vat": "IVA",
+        "total": "Total",
+        "receipt": "Recibo"
+      },
+      "sessionOn": "Sesión del {date}",
+      "packSale": "Venta de pack",
+      "packOn": "Comprado el {date}",
+      "notMatched": "Sin pago asociado",
+      "voided": "Anulada",
+      "notReported": "No comunicada a la autoridad tributaria",
+      "receipt": "Recibo",
+      "download": "Descargar la factura {number} (PDF)",
+      "downloadReceipt": "Descargar el recibo {number} (PDF)",
+      "downloadError": "No se puede descargar el archivo ahora mismo. Inténtalo de nuevo en un minuto."
     }
   }
 }

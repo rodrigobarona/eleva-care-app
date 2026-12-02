@@ -5,6 +5,7 @@ import {
   EarningsFiltersProvider,
   EarningsPendingArea,
 } from '@/components/features/earnings/EarningsFilters';
+import { EarningsInvoices } from '@/components/features/earnings/EarningsInvoices';
 import {
   ActivityLedger,
   ClientsBreakdown,
@@ -35,11 +36,17 @@ import { isExpert } from '@/lib/auth/roles.server';
 import { getPrivateLocale } from '@/lib/i18n/private-locale';
 import { cn } from '@/lib/utils';
 import { type ExpertEarningsDashboardData, loadExpertEarningsDashboard } from '@/server/earnings';
+import {
+  type FeeInvoiceLinks,
+  getFeeInvoiceLinks,
+  listExpertFeeInvoices,
+  NO_FEE_INVOICE_LINKS,
+} from '@/server/invoicing/invoices';
 import { auth } from '@clerk/nextjs/server';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Suspense } from 'react';
+import { type ComponentProps, Suspense } from 'react';
 
 export const dynamic = 'force-dynamic';
 
@@ -124,6 +131,16 @@ function AccountNotices({ data, t }: { data: ExpertEarningsDashboardData; t: Ear
   return null;
 }
 
+/** The activity list once the invoice of each record is known. */
+async function LedgerWithInvoices({
+  links,
+  ...ledger
+}: Omit<ComponentProps<typeof ActivityLedger>, 'invoiceLinks'> & {
+  links: Promise<FeeInvoiceLinks>;
+}) {
+  return <ActivityLedger {...ledger} invoiceLinks={await links} />;
+}
+
 export default async function EarningsPage({
   searchParams,
 }: {
@@ -145,6 +162,16 @@ export default async function EarningsPage({
   // Starts the database queries and the Stripe calls together; nothing on
   // the page waits for them except the sections that show their data.
   const { database, live } = loadExpertEarningsDashboard({ clerkUserId: userId, year, month });
+  // Eleva's fee invoices load on their own: a failure only affects their tab
+  // and the invoice column, never the earnings themselves.
+  const invoices = listExpertFeeInvoices(userId, { year, month }).catch((error: unknown) => {
+    console.error('Error loading fee invoices:', error);
+    return null;
+  });
+  const invoiceLinks = getFeeInvoiceLinks(userId).catch((error: unknown) => {
+    console.error('Error loading fee invoice links:', error);
+    return NO_FEE_INVOICE_LINKS;
+  });
   const t = await getTranslations({ locale, namespace: 'earnings' });
 
   const view: ViewContext = { t, locale, year, month };
@@ -240,6 +267,9 @@ export default async function EarningsPage({
               <TabsTrigger value="activity" className={TAB_TRIGGER_CLASS}>
                 {t('tabs.activity')}
               </TabsTrigger>
+              <TabsTrigger value="invoices" className={TAB_TRIGGER_CLASS}>
+                {t('tabs.invoices')}
+              </TabsTrigger>
               <TabsTrigger value="clients" className={TAB_TRIGGER_CLASS}>
                 {t('tabs.clients')}
               </TabsTrigger>
@@ -321,10 +351,11 @@ export default async function EarningsPage({
                   render={(data) => {
                     const { fmt, periodLabel } = formatting(data, view);
                     return (
-                      <ActivityLedger
+                      <LedgerWithInvoices
                         entries={data.earningsLedger}
                         periodLabel={periodLabel}
                         userId={userId}
+                        links={invoiceLinks}
                         t={t}
                         fmt={fmt}
                       />
@@ -348,6 +379,25 @@ export default async function EarningsPage({
                   />
                 </Suspense>
               </section>
+            </TabsContent>
+
+            <TabsContent value="invoices" className="mt-0">
+              <Suspense key={`invoices-${periodKey}`} fallback={<EarningsListSkeleton />}>
+                <EarningsData
+                  data={database}
+                  render={(data) => {
+                    const { fmt, periodLabel } = formatting(data, view);
+                    return (
+                      <EarningsInvoices
+                        invoices={invoices}
+                        periodLabel={periodLabel}
+                        t={t}
+                        fmt={fmt}
+                      />
+                    );
+                  }}
+                />
+              </Suspense>
             </TabsContent>
 
             <TabsContent value="clients" className="mt-0">

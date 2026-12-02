@@ -1174,7 +1174,8 @@
       "comingUp": "Próximos",
       "paid": "Pagado a tu banco",
       "activity": "Toda la actividad",
-      "clients": "Clientes"
+      "clients": "Clientes",
+      "invoices": "Facturas"
     },
     "comingUp": {
       "title": "Próximos",
@@ -1239,7 +1240,8 @@
         "description": "Cliente y servicio",
         "clientPaid": "El cliente pagó",
         "youEarn": "Ganas",
-        "status": "Estado"
+        "status": "Estado",
+        "invoice": "Factura"
       },
       "booked": "Reservado el {date}",
       "purchased": "Comprado el {date}",
@@ -1248,6 +1250,31 @@
       "fee": "Comisión de Eleva {fee}",
       "stripeTitle": "Saldo y pagos de Stripe",
       "stripeDescription": "Datos en tiempo real de tu cuenta de Stripe."
+    },
+    "invoices": {
+      "title": "Facturas de la tarifa de Eleva",
+      "description": "Las facturas que Eleva te ha emitido por su tarifa de servicio, con fecha de {period}. La tarifa ya se descontó de cada pago: no tienes nada que pagar.",
+      "summary": "{count, plural, one {# factura} other {# facturas}} · {amount} con IVA",
+      "empty": "No hay facturas con fecha de {period}.",
+      "emptyDescription": "Elige otro periodo para ver facturas anteriores.",
+      "loadError": "No se han podido cargar las facturas. Recarga la página para intentarlo de nuevo.",
+      "columns": {
+        "number": "Factura",
+        "date": "Fecha",
+        "subject": "Concepto",
+        "net": "Sin IVA",
+        "vat": "IVA",
+        "total": "Total",
+        "receipt": "Recibo"
+      },
+      "sessionOn": "Sesión del {date}",
+      "packSale": "Venta de pack",
+      "packOn": "Comprado el {date}",
+      "serviceFee": "Tarifa de servicio",
+      "receipt": "Recibo",
+      "download": "Descargar la factura {number} (PDF)",
+      "downloadReceipt": "Descargar el recibo {number} (PDF)",
+      "downloadError": "No se puede descargar el archivo ahora mismo. Inténtalo de nuevo en un minuto."
     },
     "clients": {
       "title": "Clientes en {period}",

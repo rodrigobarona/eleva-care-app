@@ -1174,7 +1174,8 @@
       "comingUp": "Coming up",
       "paid": "Paid to your bank",
       "activity": "All activity",
-      "clients": "Clients"
+      "clients": "Clients",
+      "invoices": "Invoices"
     },
     "comingUp": {
       "title": "Coming up",
@@ -1239,7 +1240,8 @@
         "description": "Client and service",
         "clientPaid": "Client paid",
         "youEarn": "You earn",
-        "status": "Status"
+        "status": "Status",
+        "invoice": "Invoice"
       },
       "booked": "Booked {date}",
       "purchased": "Purchased {date}",
@@ -1248,6 +1250,31 @@
       "fee": "Eleva fee {fee}",
       "stripeTitle": "Stripe balance and payouts",
       "stripeDescription": "Live data from your connected Stripe account."
+    },
+    "invoices": {
+      "title": "Eleva's fee invoices",
+      "description": "The invoices Eleva issued to you for its service fee, dated in {period}. The fee was already taken from each payment: nothing is owed.",
+      "summary": "{count, plural, one {# invoice} other {# invoices}} · {amount} with VAT",
+      "empty": "No invoices dated in {period}.",
+      "emptyDescription": "Choose another period to see earlier invoices.",
+      "loadError": "The invoices couldn't be loaded. Reload the page to try again.",
+      "columns": {
+        "number": "Invoice",
+        "date": "Date",
+        "subject": "For",
+        "net": "Without VAT",
+        "vat": "VAT",
+        "total": "Total",
+        "receipt": "Receipt"
+      },
+      "sessionOn": "Session on {date}",
+      "packSale": "Pack sale",
+      "packOn": "Bought on {date}",
+      "serviceFee": "Service fee",
+      "receipt": "Receipt",
+      "download": "Download invoice {number} (PDF)",
+      "downloadReceipt": "Download receipt {number} (PDF)",
+      "downloadError": "The file can't be downloaded right now. Try again in a minute."
     },
     "clients": {
       "title": "Clients in {period}",

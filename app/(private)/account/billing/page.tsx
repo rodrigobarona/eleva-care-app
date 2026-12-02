@@ -3,6 +3,7 @@ import { getMinimumPayoutDelay, STRIPE_CONFIG } from '@/config/stripe';
 import { isExpert } from '@/lib/auth/roles.server';
 import { getPrivateLocale } from '@/lib/i18n/private-locale';
 import { getBillingData } from '@/server/billing';
+import { getBillingProfile } from '@/server/invoicing/billing-profiles';
 import { auth } from '@clerk/nextjs/server';
 import { getTranslations } from 'next-intl/server';
 import { redirect } from 'next/navigation';
@@ -14,7 +15,14 @@ import { BillingPageClient } from './billing-client';
 export const dynamic = 'force-dynamic';
 
 async function BillingContent({ clerkUserId }: { clerkUserId: string }) {
-  const data = await getBillingData(clerkUserId);
+  const [data, billingProfile] = await Promise.all([
+    getBillingData(clerkUserId),
+    // The rest of the page still works without the invoice details.
+    getBillingProfile(clerkUserId).catch((error: unknown) => {
+      console.error('Error loading invoice details:', error);
+      return null;
+    }),
+  ]);
 
   // Rendered by app/(private)/error.tsx, which offers a retry.
   if (!data) {
@@ -35,6 +43,18 @@ async function BillingContent({ clerkUserId }: { clerkUserId: string }) {
       country={data.user.country}
       payoutDelayDays={getMinimumPayoutDelay(data.user.country)}
       platformFeeRate={STRIPE_CONFIG.PLATFORM_FEE_PERCENTAGE}
+      invoiceDetails={
+        billingProfile && {
+          legalName: billingProfile.legalName,
+          taxId: billingProfile.taxId,
+          addressLine: billingProfile.addressLine,
+          postcode: billingProfile.postcode,
+          city: billingProfile.city,
+          country: billingProfile.country,
+          invoiceEmail: billingProfile.invoiceEmail,
+          status: billingProfile.status,
+        }
+      }
     />
   );
 }

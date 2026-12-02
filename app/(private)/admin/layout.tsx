@@ -14,11 +14,13 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     <PageContainer>
       <AdminHeader
         fallback={{ title: t('title'), description: t('description') }}
-        sections={(['users', 'categories', 'payments', 'campaigns'] as const).map((section) => ({
-          href: `/admin/${section}`,
-          title: t(`sections.${section}.title`),
-          description: t(`sections.${section}.description`),
-        }))}
+        sections={(['users', 'categories', 'payments', 'invoices', 'campaigns'] as const).map(
+          (section) => ({
+            href: `/admin/${section}`,
+            title: t(`sections.${section}.title`),
+            description: t(`sections.${section}.description`),
+          }),
+        )}
       />
       {children}
     </PageContainer>

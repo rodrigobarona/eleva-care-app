@@ -37,6 +37,47 @@
       "platformFee": "Eleva fee",
       "ofBooking": "{percent} of the booking amount"
     },
+    "invoiceDetails": {
+      "title": "Invoice details",
+      "description": "Who Eleva makes its service-fee invoices out to.",
+      "intro": "Eleva invoices its service fee for each paid session to these details. The fee is already taken from the payment, so these invoices never ask you to pay anything.",
+      "status": {
+        "missing": "Not filled in",
+        "pending": "Waiting for Eleva to check",
+        "confirmed": "Checked by Eleva"
+      },
+      "fields": {
+        "legalName": "Name or company",
+        "legalNameHint": "As it should appear on the invoice. Use your company's name if you invoice through one.",
+        "taxId": "Tax number (NIF)",
+        "country": "Country",
+        "countryPlaceholder": "Choose a country",
+        "addressLine": "Address",
+        "postcode": "Postcode",
+        "city": "City",
+        "invoiceEmail": "Email for invoices",
+        "invoiceEmailHint": "Eleva sends your invoices here."
+      },
+      "validation": {
+        "required": "Fill in this field.",
+        "tooLong": "This is too long.",
+        "email": "Enter a valid email address.",
+        "taxId": "Enter a valid tax number.",
+        "taxIdPt": "Enter a valid NIF: 9 digits.",
+        "postcode": "Enter a valid postcode.",
+        "postcodePt": "Use the format 1234-567."
+      },
+      "save": "Save details",
+      "saving": "Saving…",
+      "saved": "Details saved. Eleva checks them before your next invoice.",
+      "savedUnchanged": "Nothing changed.",
+      "changeNote": "If you change these details, Eleva checks them again.",
+      "errors": {
+        "notAuthorized": "You can't change these details.",
+        "invalid": "Check the fields and try again.",
+        "failed": "The details couldn't be saved. Try again."
+      }
+    },
     "timing": {
       "title": "Payout timing",
       "description": "When the money for a session reaches your bank.",

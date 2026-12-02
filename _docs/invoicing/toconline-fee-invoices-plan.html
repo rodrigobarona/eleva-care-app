@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Service-fee invoices through TOConline — plan</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --p-fg: var(--foreground, #1c1917);
+    --p-soft: var(--muted-foreground, #6b645d);
+    --p-card: var(--card, #faf7f3);
+    --p-border: var(--border, #e3dcd3);
+    --p-primary: var(--primary, #006d77);
+    --p-on-primary: var(--primary-foreground, #ffffff);
+    --p-success: var(--success, #2f7d50);
+    --p-warning: var(--warning, #a8690f);
+    --p-danger: var(--destructive, #b93a2b);
+    --p-info: var(--info, #2a69a8);
+    --p-code: var(--code-background, #f0ebe4);
+    --p-radius: var(--radius, 10px);
+    --p-sans: var(--font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+    --p-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --p-fg: var(--foreground, #f1ede8);
+      --p-soft: var(--muted-foreground, #a9a199);
+      --p-card: var(--card, #211f1d);
+      --p-border: var(--border, #3a3531);
+      --p-primary: var(--primary, #63c5ce);
+      --p-on-primary: var(--primary-foreground, #06292d);
+      --p-success: var(--success, #6fcf97);
+      --p-warning: var(--warning, #e6b35a);
+      --p-danger: var(--destructive, #f08a7c);
+      --p-info: var(--info, #7fb6ea);
+      --p-code: var(--code-background, #2a2725);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--p-sans); color: var(--p-fg); font-size: 15px; line-height: 1.6; }
+  .plan { max-width: 780px; margin: 0 auto; }
+  h1 { font-size: 26px; line-height: 1.25; margin: 20px 0 6px; letter-spacing: -0.01em; }
+  .embedded h1 { display: none; }
+  h2 { font-size: 20px; line-height: 1.3; margin: 44px 0 10px; letter-spacing: -0.01em; }
+  h2 .n { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin-right: 8px;
+    border-radius: 50%; background: var(--p-primary); color: var(--p-on-primary); font-size: 13px; font-weight: 600; vertical-align: 2px; }
+  h3 { font-size: 15.5px; margin: 24px 0 6px; }
+  p { margin: 0 0 12px; }
+  ul, ol { margin: 0 0 12px; padding-left: 22px; }
+  li { margin: 4px 0; }
+  .meta { color: var(--p-soft); font-size: 13.5px; margin-bottom: 18px; }
+  .lead { font-size: 16.5px; line-height: 1.55; }
+  .soft { color: var(--p-soft); }
+  code { font-family: var(--p-mono); font-size: 12.5px; background: var(--p-code); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .card { background: var(--p-card); border: 1px solid var(--p-border); border-radius: var(--p-radius); padding: 16px; margin: 14px 0; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 18px 0; }
+  .stat { background: var(--p-card); border: 1px solid var(--p-border); border-radius: var(--p-radius); padding: 14px 16px; }
+  .stat b { display: block; font-size: 24px; line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; }
+  .stat span { display: block; font-size: 13px; color: var(--p-soft); margin-top: 4px; line-height: 1.4; }
+  .note { border-left: 3px solid var(--p-info); padding: 2px 0 2px 14px; margin: 14px 0; }
+  .note.warn { border-color: var(--p-warning); }
+  .note.stop { border-color: var(--p-danger); }
+  .note b:first-child { display: block; margin-bottom: 2px; }
+  .scroll { overflow-x: auto; margin: 12px 0 16px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--p-border); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--p-soft); font-weight: 600; white-space: nowrap; }
+  td.k { white-space: nowrap; font-weight: 600; }
+  table.calls td:nth-child(2) { min-width: 270px; }
+  .tag { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap;
+    border: 1px solid currentColor; line-height: 1.6; }
+  .tag.ok { color: var(--p-success); } .tag.wait { color: var(--p-warning); } .tag.bad { color: var(--p-danger); }
+  .tag.info { color: var(--p-info); } .tag.plain { color: var(--p-soft); }
+
+  /* six-step strip */
+  .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; margin: 14px 0; }
+  .strip div { background: var(--p-card); border: 1px solid var(--p-border); border-radius: var(--p-radius); padding: 10px 12px; font-size: 13px; line-height: 1.4; }
+  .strip i { display: block; font-style: normal; font-size: 11.5px; color: var(--p-soft); font-weight: 600; letter-spacing: 0.05em; }
+  .strip b { display: block; margin: 2px 0; font-size: 14px; }
+
+  /* timeline */
+  .tl { list-style: none; padding: 0; margin: 16px 0; }
+  .tl li { position: relative; padding: 0 0 18px 30px; margin: 0; }
+  .tl li::before { content: ""; position: absolute; left: 6px; top: 6px; width: 11px; height: 11px; border-radius: 50%;
+    border: 2px solid var(--p-soft); background: transparent; }
+  .tl li::after { content: ""; position: absolute; left: 11px; top: 22px; bottom: 0; width: 1px; background: var(--p-border); }
+  .tl li:last-child::after { display: none; }
+  .tl li.new::before { border-color: var(--p-primary); background: var(--p-primary); }
+  .tl .when { font-size: 12.5px; color: var(--p-soft); display: block; }
+  .tl b { font-weight: 600; }
+
+  /* mockups */
+  .mock { border: 1px dashed var(--p-border); border-radius: var(--p-radius); padding: 12px; margin: 12px 0; }
+  .mock > .cap { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--p-soft); font-weight: 600; margin-bottom: 8px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px;
+    padding: 10px 2px; border-bottom: 1px solid var(--p-border); font-size: 13.5px; }
+  .row:last-child { border-bottom: 0; }
+  .row .who { min-width: 190px; }
+  .row .who small { display: block; color: var(--p-soft); }
+  .btn { display: inline-block; font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+    border: 1px solid var(--p-primary); color: var(--p-primary); white-space: nowrap; }
+  .btn.solid { background: var(--p-primary); color: var(--p-on-primary); }
+
+  .phase { background: var(--p-card); border: 1px solid var(--p-border); border-radius: var(--p-radius); padding: 14px 16px; margin: 10px 0; }
+  .phase h3 { margin: 0 0 4px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .phase p { margin: 6px 0; }
+  .phase ul { margin: 6px 0 4px; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+  hr { border: 0; border-top: 1px solid var(--p-border); margin: 36px 0 0; }
+  .foot { font-size: 12.5px; color: var(--p-soft); margin: 14px 0 8px; }
+</style>
+</head>
+<body>
+<div class="plan">
+
+<h1>Service-fee invoices through TOConline</h1>
+<p class="meta">Plan for eleva-care-app · 2 December 2026 · Draft for your review. Nothing is built yet and nothing was sent to TOConline.</p>
+
+<p class="lead">After each paid session, once the money is released to the expert, the app issues the invoice (fatura) for Eleva's service fee in TOConline, reports it to the tax authority, marks it as paid with a receipt, emails it to the expert, and puts a Download button on that session's record. It is the same sequence the script ran by hand in October, done by the app, one session at a time.</p>
+
+<div class="stats">
+  <div class="stat"><b>90</b><span>fee invoices already issued in the ELEVA series (73 of them by the October script)</span></div>
+  <div class="stat"><b>10</b><span>released sessions since 14 October with no invoice yet, €101.00 in fees. To confirm against TOConline.</span></div>
+  <div class="stat"><b>5–15</b><span>paid sessions a month in 2026. Small volume, so one invoice at a time is fine.</span></div>
+  <div class="stat"><b>0</b><span>expert tax details stored in this app today: no NIF, no legal name, no address.</span></div>
+</div>
+
+<div class="note stop">
+  <b>One thing decides the schedule</b>
+  The accountant's reply of 15 September approved the model "with conditions": tax codes, rates and legal wording must be confirmed in writing before automatic issuing starts. The notes in the monorepo still mark the 23% treatment used in October as not confirmed. The plan is built around that: the app first issues with one click from you (what the script does today), and switches to fully automatic only after that confirmation.
+</div>
+
+<h2><span class="n">1</span>What we already have</h2>
+
+<p>The monorepo holds three useful things. Only the first is proven on the real account.</p>
+
+<div class="scroll"><table>
+<tr><th>What</th><th>Where</th><th>State</th></tr>
+<tr><td class="k">The October script</td><td><code>~/Documents/eleva-2026-issue-remaining.py</code> with its progress file. It issued FT ELEVA/18–90 in 2.5 minutes, all reported to AT, settled and emailed.</td><td><span class="tag ok">Proven live</span></td></tr>
+<tr><td class="k">The written flow</td><td><code>docs/eleva-v3/toconline-platform-fee-issuance-flow.md</code>, the decision log (12–13 October), the API reference, the accountant's reply.</td><td><span class="tag ok">Matches the script</span></td></tr>
+<tr><td class="k">The accounting package</td><td><code>packages/accounting</code>: TOConline lookups, VAT classifier, table design, retry logic.</td><td><span class="tag wait">Issuing is switched off on purpose</span></td></tr>
+</table></div>
+
+<p>The package's <code>issuePlatformFeeInvoice</code> never posts to TOConline. It only records rows as "blocked" or "skipped" until the accountant signs off. It is also written for the new database and login system. So the plan ports the proven sequence into this app and borrows ideas from the package, not the package itself.</p>
+
+<h3>The sequence that works</h3>
+<div class="strip">
+  <div><i>STEP 1</i><b>Draft invoice</b>Header for the expert, series ELEVA, Stripe charge id as reference</div>
+  <div><i>STEP 2</i><b>Add the line</b>Service fee, VAT included, 23%</div>
+  <div><i>STEP 3</i><b>Finalize</b>Gets its number, e.g. FT ELEVA/91</div>
+  <div><i>STEP 4</i><b>Report to AT</b>Then read back that the status is "success"</div>
+  <div><i>STEP 5</i><b>Receipt</b>RC ELEVA/91 marks the invoice as paid</div>
+  <div><i>STEP 6</i><b>Email</b>The expert gets the invoice</div>
+</div>
+
+<div class="scroll"><table class="calls">
+<tr><th>Step</th><th>TOConline call</th><th>Notes from the live run</th></tr>
+<tr><td class="k">Sign in</td><td><code>GET {oauth}/auth</code> → code in the redirect, then <code>POST {oauth}/token</code></td><td>Works with no person at a screen, using only the client id and secret. Token lasts 4 hours.</td></tr>
+<tr><td class="k">1 Draft</td><td><code>POST /api/commercial_sales_documents</code></td><td><code>document_type FT</code>, <code>document_series_prefix ELEVA</code>, <code>customer_id</code>, <code>vat_included_prices true</code>, <code>payment_mechanism DDA</code>, <code>external_reference</code> = charge id</td></tr>
+<tr><td class="k">2 Line</td><td><code>POST /api/commercial_sales_document_lines</code></td><td>Service item 5, tax id 1 (normal rate, 23%). If this fails, the draft is deleted.</td></tr>
+<tr><td class="k">3 Finalize</td><td><code>PATCH /api/commercial_sales_documents/{id}</code> <code>status: 1</code></td><td>From here the invoice is a legal document and can't be edited.</td></tr>
+<tr><td class="k">4 AT</td><td><code>PATCH /api/send_document_at_webservice</code></td><td>Needs the tax-portal user and password. The copy stored in TOConline was rejected in October.</td></tr>
+<tr><td class="k">5 Receipt</td><td><code>POST /api/v1/commercial_sales_receipts</code> with <code>lines</code></td><td>Series RC ELEVA (id 303). Without it the invoice shows as unpaid in TOConline.</td></tr>
+<tr><td class="k">6 Email</td><td><code>PATCH /api/email/document/{id}</code></td><td>Sender name and subject can be set.</td></tr>
+<tr><td class="k">PDF</td><td><code>GET /api/url_for_print/{id}?filter[type]=Document</code></td><td><span class="tag wait">Documented, not tried yet</span> on our account.</td></tr>
+<tr><td class="k">Credit note</td><td><code>POST /api/v1/commercial_sales_documents</code> <code>document_type NC</code></td><td><span class="tag wait">Documented, not tried yet.</span> This call finalizes at once, with no draft.</td></tr>
+</table></div>
+
+<p class="soft">Two cautions carried over from the monorepo notes. Never use <code>POST /api/v1/commercial_sales_documents</code> for invoices: it finalizes immediately. And one reference file there still describes an older sign-in method; the script and the flow document are the ones that match reality.</p>
+
+<h2><span class="n">2</span>How it will work in this app</h2>
+
+<ul class="tl">
+  <li><span class="when">Day of booking</span><b>The client pays.</b> Stripe keeps Eleva's fee and holds the expert's share. Nothing changes here.</li>
+  <li><span class="when">Session day</span><b>The session happens.</b></li>
+  <li><span class="when">At least 24 hours after the session, 08:00 UTC</span><b>The daily job releases the expert's share</b> (status "Completed"). At this point the fee is final: discounts paid from Eleva's fee have been settled.</li>
+  <li class="new"><span class="when">Within 30 minutes</span><b>New: the invoice job runs the six steps.</b> It finds released sessions with no invoice, creates the invoice in TOConline, and saves the numbers and links.</li>
+  <li class="new"><span class="when">Right after</span><b>New: the expert gets the invoice by email</b> and a Download button appears on the session record.</li>
+  <li><span class="when">Next morning, 06:00 UTC</span><b>The payout to the bank is created.</b> The payout email follows when Stripe confirms it, and will now name the invoices it covers.</li>
+</ul>
+
+<h3>Why at release, and not when the bank payout lands</h3>
+<ul>
+  <li>The accountant asked that issuing not depend on the transfer to the professional. A slow or failed bank payout should not hold back a tax document.</li>
+  <li>Release is the first moment the fee is certain. Before it, a refund just cancels the pending invoice and nothing has to be corrected.</li>
+  <li>The expert still receives it together with the payout, usually the day before the money arrives.</li>
+</ul>
+
+<h3>The rules the app follows</h3>
+<div class="scroll"><table>
+<tr><td class="k">Amount</td><td>The fee Eleva actually kept on Stripe for that charge (application fee minus any part given back), VAT included. It is read from Stripe at issue time, not recalculated as 15%. Five sessions since June kept about 3% instead of 15%, because a discount code was paid from Eleva's fee.</td></tr>
+<tr><td class="k">Date</td><td>The session day, as decided on 12 October. If an earlier invoice in the series already has a later date, the date moves forward to match, so the series stays in order. Packs use the purchase day.</td></tr>
+<tr><td class="k">One per charge</td><td>One invoice for each paid session and each pack purchase. The Stripe charge id is saved on the invoice, and the app checks TOConline for it before creating anything.</td></tr>
+<tr><td class="k">No invoice when</td><td>The fee is zero (sessions paid with a pack code), the session is in the future, or the payment was refunded before release.</td></tr>
+<tr><td class="k">Held for you when</td><td>The expert's invoice details are missing or not confirmed, the billing country is not Portugal, the fee on Stripe differs from the app's record, or the session is from before 2026.</td></tr>
+<tr><td class="k">One at a time</td><td>A lock makes sure only one invoice is being created at any moment, oldest session first.</td></tr>
+</table></div>
+
+<h3>If a step fails</h3>
+<div class="scroll"><table>
+<tr><th>Fails at</th><th>What the app does</th></tr>
+<tr><td class="k">Draft or line</td><td>Deletes the draft. No number was used. Tries again on the next run.</td></tr>
+<tr><td class="k">Report to AT</td><td>Keeps the invoice, retries only this step, and alerts you after three tries. It never creates a second invoice.</td></tr>
+<tr><td class="k">Receipt or email</td><td>Retries only that step.</td></tr>
+<tr><td class="k">TOConline is down</td><td>Everything waits in the queue. Payments and payouts are not affected: invoicing only reads the payment tables.</td></tr>
+</table></div>
+
+<h3>Refunds after an invoice exists</h3>
+<p>Portuguese invoices can't be deleted. A refund that returns Eleva's fee needs a credit note (nota de crédito) pointing to the original invoice. The accountant approved this rule. The API call for it has never been tried on our account, so the first one should be done by hand in TOConline with the accountant, and automated after. Until then the app flags these cases on the admin page with all the numbers. Because invoices are issued after the complaint window, this should be rare.</p>
+
+<h2><span class="n">3</span>What the expert sees</h2>
+
+<div class="mock">
+  <div class="cap">Each session record: Earnings, client page and appointments</div>
+  <div class="row"><div class="who">Ana M. · Pelvic health consult<small>Thu 26 Nov, 15:00 · fee €10.50</small></div><span class="tag ok">FT ELEVA/97</span><span class="btn">Download PDF</span></div>
+  <div class="row"><div class="who">Rita S. · Follow-up<small>Mon 30 Nov, 12:00 · fee €6.00</small></div><span class="tag info">Invoice on the way</span><span></span></div>
+  <div class="row"><div class="who">Joana C. · First session<small>Thu 3 Dec, 11:00</small></div><span class="tag plain">Available after payout</span><span></span></div>
+  <div class="row"><div class="who">Marta P. · Pelvic health consult<small>Tue 20 Oct, 10:00 · fee €10.50</small></div><span class="tag wait">No invoice yet</span><span class="btn solid">Request invoice</span></div>
+  <div class="row"><div class="who">Any session, details missing<small>Shown once at the top of the list</small></div><span class="tag bad">Add your invoice details</span><span class="btn">Open form</span></div>
+</div>
+
+<div class="two">
+  <div class="card">
+    <b>Invoice details form</b>
+    <p class="soft" style="margin:6px 0 0">A new card on Account → Billing: name or company to invoice, NIF, address, postcode, city, country, and the email that should receive invoices. An expert can choose a company (Julio already invoices through one). You confirm the details once before the first invoice.</p>
+  </div>
+  <div class="card">
+    <b>Invoices list</b>
+    <p class="soft" style="margin:6px 0 0">A new tab under Earnings with every invoice: number, date, session, amount without VAT, VAT, total, PDF. Filter by month, and export a month for the expert's accountant.</p>
+  </div>
+</div>
+
+<div class="card">
+  <b>The email</b>
+  <p class="soft" style="margin:6px 0 0">Subject: "A sua fatura da taxa de serviço Eleva · FT ELEVA/97". It says which session it is for, shows base, VAT and total, and states clearly that <b>nothing is owed</b>: the fee was already taken from the session payment. PDF attached, in the expert's language, pt-PT first.</p>
+</div>
+
+<p>"Request invoice" covers the cases the automatic path skips: older sessions, a failed attempt, or details added late. In one-click mode it lands in your queue. In automatic mode it issues at once if every rule passes.</p>
+
+<h2><span class="n">4</span>What you see</h2>
+
+<div class="mock">
+  <div class="cap">Admin → Invoices</div>
+  <div class="row"><div class="who"><b>Mode</b><small>Applies to every expert. Each expert also has their own on/off.</small></div><span><span class="tag plain">Off</span> <span class="tag info">One click</span> <span class="tag plain">Automatic</span></span></div>
+  <div class="row"><div class="who"><b>Connection</b><small>Checked before every run</small></div><span class="tag ok">Series ELEVA active · tax 23% found · service item found</span></div>
+  <div class="row"><div class="who"><b>Needs attention · 2</b><small>Raquel C. · 12 Nov · €10.50</small></div><span class="tag bad">AT did not accept</span><span class="btn">Retry step</span></div>
+  <div class="row"><div class="who">&nbsp;<small>Joana R. · 26 Nov · €9.00</small></div><span class="tag wait">Invoice details not confirmed</span><span class="btn">Review details</span></div>
+  <div class="row"><div class="who"><b>Ready to issue · 10</b><small>Oldest first, with the exact values that will be sent</small></div><span class="btn solid">Issue all in order</span></div>
+  <div class="row"><div class="who"><b>This month</b><small>Fees kept on Stripe compared with invoices issued</small></div><span class="tag ok">€65.00 = €65.00</span></div>
+</div>
+
+<p>Every row links to the invoice in TOConline and to the payment in Stripe. "Link existing invoice" attaches an invoice you made by hand in TOConline, so the app never issues a duplicate for it.</p>
+
+<h2><span class="n">5</span>What gets built</h2>
+
+<div class="scroll"><table>
+<tr><th>Piece</th><th>Where in eleva-care-app</th><th>What it does</th></tr>
+<tr><td class="k">TOConline client</td><td><code>lib/integrations/toconline/</code></td><td>Sign-in, the six calls, lookups by NIF and by charge id, PDF link. Ported from the Python script, with timeouts and typed errors.</td></tr>
+<tr><td class="k">Invoice engine</td><td><code>server/invoicing/</code></td><td>Finds what needs an invoice, applies the rules, runs the steps, saves progress after each one so a retry continues where it stopped.</td></tr>
+<tr><td class="k">Scheduled job</td><td><code>app/api/cron/issue-fee-invoices</code> + <code>config/qstash.ts</code></td><td>Every 30 minutes, same security as the other jobs. Reads <code>payment_transfers</code> and <code>pack_purchases</code>; it does not change the payment code.</td></tr>
+<tr><td class="k">Tables</td><td><code>drizzle/schema.ts</code> + one SQL script</td><td><code>expert_billing_profiles</code> (details, TOConline customer id, confirmed by, per-expert switch) and <code>platform_fee_invoices</code> (one row per charge: amounts, status, current step, invoice and receipt numbers, AT status, errors). A third table for credit notes comes in phase 4.</td></tr>
+<tr><td class="k">PDF download</td><td><code>app/api/invoices/[id]/pdf</code></td><td>Checks that the invoice belongs to the signed-in expert (or an admin), then fetches the PDF from TOConline. No public links, no copies in public storage.</td></tr>
+<tr><td class="k">Expert screens</td><td><code>account/billing</code>, <code>dashboard/earnings</code>, <code>appointments</code></td><td>Details form, invoice cell on each record, invoices tab.</td></tr>
+<tr><td class="k">Admin screens</td><td><code>admin/invoices</code>, <code>admin/payments/[transferId]</code></td><td>Queue, mode switch, retries, monthly check, invoice panel on each payment.</td></tr>
+<tr><td class="k">Email</td><td><code>emails/payments/expert-fee-invoice.tsx</code>, <code>config/email-workflows.ts</code>, <code>lib/integrations/email/email.ts</code></td><td>New template in four languages. <code>sendEmail</code> gains attachments, which it doesn't support today.</td></tr>
+<tr><td class="k">Settings</td><td>Vercel environment</td><td>The TOConline credentials and addresses the monorepo already uses. I copy them across without displaying them.</td></tr>
+<tr><td class="k">One-off import</td><td><code>scripts/invoicing/</code></td><td>Reads the 90 existing invoices from TOConline (read only) and attaches each to its session, so October's invoices are downloadable too. Dry run first.</td></tr>
+</table></div>
+
+<h2><span class="n">6</span>Phases</h2>
+
+<div class="phase">
+  <h3>Phase 0 · Decisions and access <span class="tag plain">You and the accountant</span></h3>
+  <ul>
+    <li>Send the accountant the four questions in section 7 and get the answer in writing.</li>
+    <li>Fix the tax-portal access for the AT step (options in section 7).</li>
+    <li>Tell me your choices on the other points in section 7.</li>
+  </ul>
+  <p class="soft">Phase 1 doesn't wait for the accountant. Phase 2 can be built without the answer too, but every invoice you issue in it uses October's 23% treatment. The fewer issued before the answer, the fewer to correct if it changes.</p>
+</div>
+
+<div class="phase">
+  <h3>Phase 1 · Read-only foundation <span class="tag ok">No tax risk</span> <span class="tag plain">Medium</span></h3>
+  <ul>
+    <li>TOConline connection with read calls only; the connection check on the admin page.</li>
+    <li>The two tables and the invoice details form. Details for the five experts already in TOConline are filled in from there for you to confirm.</li>
+    <li>Import of the 90 existing invoices and PDF download.</li>
+  </ul>
+  <p><b>Result:</b> experts can download their October invoices from each session record. No new invoice is created.</p>
+</div>
+
+<div class="phase">
+  <h3>Phase 2 · Issue with one click <span class="tag info">Same risk as the script</span> <span class="tag plain">Large</span></h3>
+  <ul>
+    <li>The engine, the job in "prepare only" mode, and the admin queue.</li>
+    <li>"Request invoice" on session records.</li>
+    <li>Pack purchases included.</li>
+    <li>You issue the 10 pending sessions from the admin page, in order, and we check each in TOConline.</li>
+  </ul>
+  <p><b>Result:</b> the Python script is retired. Every invoice still starts with your click.</p>
+</div>
+
+<div class="phase">
+  <h3>Phase 3 · Automatic <span class="tag wait">Needs the accountant's written yes</span> <span class="tag plain">Small</span></h3>
+  <ul>
+    <li>Eleva's own invoice email with the PDF attached; invoice numbers in the payout email.</li>
+    <li>Turn automatic mode on for Patricia first, watch two weeks of real sessions, then for every confirmed expert in Portugal.</li>
+  </ul>
+  <p><b>Result:</b> invoices go out with no one pressing anything.</p>
+</div>
+
+<div class="phase">
+  <h3>Phase 4 · Corrections and control <span class="tag plain">Medium</span></h3>
+  <ul>
+    <li>Credit notes for refunds, after the first one is done by hand with the accountant.</li>
+    <li>Monthly check: fees on Stripe against invoices in TOConline, emailed to you on the 1st.</li>
+    <li>Month export for the expert's accountant.</li>
+    <li>Rules for experts outside Portugal, once the accountant defines them.</li>
+  </ul>
+</div>
+
+<p class="soft">Testing note: the accountant ruled out fake invoices, and TOConline's TEST series can't issue. So the engine is tested against recorded TOConline answers, and its first real run is a real session in one-click mode with you watching.</p>
+
+<h2><span class="n">7</span>Decisions I need from you</h2>
+
+<div class="scroll"><table>
+<tr><th>#</th><th>Question</th><th>My recommendation</th></tr>
+<tr><td class="k">1</td><td><b>For the accountant, in writing.</b> (a) Is 23% VAT with the normal tax code right for experts in Portugal? (b) Is "session day" the right invoice date when the client paid days earlier and the invoice is created a few days after, and for the 10 pending sessions from October and November? (c) Is the line wording fine? (d) When exactly is a credit note required?</td><td>Needed before phase 3. If any answer changes what was done in October, the accountant decides how those 90 are corrected.</td></tr>
+<tr><td class="k">2</td><td><b>When to issue.</b> At release (usually about 3 days after the session, at most about 8), or the day after the session regardless of release?</td><td>At release. Switch to "day after the session" only if the accountant wants a tighter deadline.</td></tr>
+<tr><td class="k">3</td><td><b>Tax-portal access for the AT step.</b> Fix the password stored inside TOConline, or give the app its own credentials?</td><td>Fix it in TOConline, so the app holds no tax-portal password. If that fails, a sub-user limited to invoice communication, to confirm with the accountant.</td></tr>
+<tr><td class="k">4</td><td><b>Wording on the invoice.</b> October's lines name the client in masked form, with a masked email.</td><td>Drop the client and use date, time and a short reference: "Taxa de serviço da plataforma Eleva relativa à sessão de 2026-12-03, 11:00 (ref. A1B2)". Client data then stays out of the accounting system.</td></tr>
+<tr><td class="k">5</td><td><b>Who sends the email.</b> TOConline's own email (as in October) or Eleva's?</td><td>TOConline's in phase 2, Eleva's from phase 3: branded, translated, and it can say "nothing is owed".</td></tr>
+<tr><td class="k">6</td><td><b>Experts outside Portugal.</b></td><td>Always held for you until the accountant gives the rule. All current experts invoice in Portugal.</td></tr>
+</table></div>
+
+<h2><span class="n">8</span>Risks and how the plan handles them</h2>
+
+<div class="scroll"><table>
+<tr><th>Risk</th><th>Protection</th></tr>
+<tr><td class="k">Two invoices for one session</td><td>One row per charge in the database, a check in TOConline by charge id before creating, and a single-runner lock.</td></tr>
+<tr><td class="k">Invoice finalized but not reported to AT</td><td>The step is retried alone; you are alerted. The admin page lists anything not reported.</td></tr>
+<tr><td class="k">Wrong name or NIF on an invoice</td><td>You confirm each expert's details once. A later change applies to future invoices only and asks for confirmation again.</td></tr>
+<tr><td class="k">Fee changes after the invoice</td><td>Flagged for a credit note. Issuing after release keeps this rare.</td></tr>
+<tr><td class="k">Tax treatment changes later</td><td>The mode switch stops issuing in one click. Corrections follow the accountant, by credit note and new invoice.</td></tr>
+<tr><td class="k">Credentials leak</td><td>Stored only as protected Vercel values, never written to logs or error reports. NIFs and addresses are visible only to the expert and admins.</td></tr>
+<tr><td class="k">Invoicing breaks payments</td><td>It can't: the job only reads the payment tables and runs separately from checkout, release and payout.</td></tr>
+</table></div>
+
+<h2><span class="n">9</span>Not in this plan</h2>
+<ul>
+  <li><b>The invoice from the expert to the client.</b> That stays with the expert and their own invoicing software. This plan covers only Eleva's fee invoice to the expert.</li>
+  <li><b>Sessions from 2025 with no invoice.</b> The accountant asked for those to be handled separately. "Request invoice" on them goes to you, never to automatic issuing.</li>
+  <li><b>Clinics and subscriptions.</b> They belong to the new platform.</li>
+</ul>
+
+<h3>Found along the way</h3>
+<ul>
+  <li>The NIF a client types at checkout stays inside Stripe. The app never reads it, so the expert can't see it, and they need it for their own invoice to the client. Worth a separate small fix.</li>
+  <li>For packs, the fee saved in the database ignores discounts. The invoice will read the real fee from Stripe, so it is not affected, but the Earnings page can show a slightly wrong number for a discounted pack.</li>
+  <li>Julio's session on 17 December was left out of the October batch because it was in the future. It will be picked up like any other session.</li>
+</ul>
+
+<hr>
+<p class="foot">Sources: the October script and its progress file in <code>~/Documents</code>; in elevacare-monorepo, <code>docs/eleva-v3/toconline-platform-fee-issuance-flow.md</code>, <code>accountant-approval-2026-09-15.md</code>, <code>decision-log.md</code>, <code>toconline-api-reference.md</code>, <code>spikes/07-toconline.md</code>, <code>packages/accounting</code>; the official TOConline API docs; this app's payment code and live payment tables (read only, totals only). Session counts are from the database on 2 December 2026. I did not call TOConline.</p>
+
+</div>
+<script>
+  // Inside the T3 frame the title is shown by the frame itself.
+  try {
+    if (getComputedStyle(document.documentElement).getPropertyValue('--background').trim()) {
+      document.documentElement.classList.add('embedded');
+    }
+  } catch (e) {}
+</script>
+</body>
+</html>

@@ -37,6 +37,47 @@
       "platformFee": "Taxa da Eleva",
       "ofBooking": "{percent} do valor do agendamento"
     },
+    "invoiceDetails": {
+      "title": "Dados de faturamento",
+      "description": "Em nome de quem a Eleva emite as faturas da taxa de serviço.",
+      "intro": "A Eleva fatura a taxa de serviço de cada sessão paga com estes dados. A taxa já é descontada do pagamento, então estas faturas nunca pedem que você pague nada.",
+      "status": {
+        "missing": "Não preenchido",
+        "pending": "Aguardando verificação da Eleva",
+        "confirmed": "Verificado pela Eleva"
+      },
+      "fields": {
+        "legalName": "Nome ou empresa",
+        "legalNameHint": "Como deve aparecer na fatura. Use o nome da sua empresa se você fatura por ela.",
+        "taxId": "Número fiscal (NIF)",
+        "country": "País",
+        "countryPlaceholder": "Escolha um país",
+        "addressLine": "Endereço",
+        "postcode": "Código postal",
+        "city": "Cidade",
+        "invoiceEmail": "E-mail para faturas",
+        "invoiceEmailHint": "A Eleva envia suas faturas para este e-mail."
+      },
+      "validation": {
+        "required": "Preencha este campo.",
+        "tooLong": "Este texto é longo demais.",
+        "email": "Informe um e-mail válido.",
+        "taxId": "Informe um número fiscal válido.",
+        "taxIdPt": "Informe um NIF válido, com 9 dígitos.",
+        "postcode": "Informe um código postal válido.",
+        "postcodePt": "Use o formato 1234-567."
+      },
+      "save": "Salvar dados",
+      "saving": "Salvando…",
+      "saved": "Dados salvos. A Eleva verifica antes da próxima fatura.",
+      "savedUnchanged": "Nada mudou.",
+      "changeNote": "Se você alterar estes dados, a Eleva verifica de novo.",
+      "errors": {
+        "notAuthorized": "Você não pode alterar estes dados.",
+        "invalid": "Verifique os campos e tente de novo.",
+        "failed": "Não foi possível salvar os dados. Tente de novo."
+      }
+    },
     "timing": {
       "title": "Prazos de pagamento",
       "description": "Quando o dinheiro de uma sessão chega ao seu banco.",
