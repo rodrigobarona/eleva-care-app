@@ -212,7 +212,13 @@ export async function fetchToconlinePdf(url: string): Promise<ArrayBuffer> {
   if (declaredLength > MAX_FILE_BYTES) {
     throw new ToconlineError('invalid_response', 'The TOConline file is too large');
   }
-  const file = await response.arrayBuffer();
+  // The body can still stall or drop after the headers arrived.
+  const file = await response.arrayBuffer().catch((error: unknown) => {
+    const name = error instanceof Error ? error.name : '';
+    throw name === 'TimeoutError' || name === 'AbortError'
+      ? new ToconlineError('timeout', 'TOConline did not send the file in time')
+      : new ToconlineError('provider', 'The TOConline file could not be read');
+  });
   const start = new Uint8Array(file, 0, Math.min(4, file.byteLength));
   const isPdf =
     file.byteLength > 4 &&

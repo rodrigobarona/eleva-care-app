@@ -45,6 +45,8 @@ interface BillingPageClientProps {
   platformFeeRate: number;
   /** Who Eleva invoices its fee to; null until the expert fills it in. */
   invoiceDetails: InvoiceDetails | null;
+  /** They exist or not, but couldn't be read: the form is not shown. */
+  invoiceDetailsUnavailable: boolean;
 }
 
 /**
@@ -84,6 +86,7 @@ export function BillingPageClient({
   payoutDelayDays,
   platformFeeRate,
   invoiceDetails,
+  invoiceDetailsUnavailable,
 }: BillingPageClientProps) {
   const t = useTranslations('app.billing.billing');
   const locale = useLocale();
@@ -418,7 +421,10 @@ export function BillingPageClient({
         </Panel>
       </SettingsSection>
 
-      <InvoiceDetailsSection details={invoiceDetails} defaults={{ country, invoiceEmail: email }} />
+      <InvoiceDetailsSection
+        details={invoiceDetailsUnavailable ? 'unavailable' : invoiceDetails}
+        defaults={{ country, invoiceEmail: email }}
+      />
 
       <SettingsSection
         id="payout-timing"

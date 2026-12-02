@@ -31,6 +31,14 @@ async function main() {
     }
     links[value.slice(0, separator).trim()] = stripeId;
   });
+  // The app's own database (drizzle/db.ts reads DATABASE_URL): worth a look before writing.
+  let database = 'not set';
+  try {
+    database = new URL(process.env.DATABASE_URL ?? '').host;
+  } catch {
+    // Reported as "not set".
+  }
+  console.log(`Database: ${database}`);
   console.log(
     apply ? 'Importing (writing)…' : 'Dry run: nothing is written. Add --apply to write.',
   );

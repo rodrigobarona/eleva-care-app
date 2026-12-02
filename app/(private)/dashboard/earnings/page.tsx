@@ -136,9 +136,17 @@ async function LedgerWithInvoices({
   links,
   ...ledger
 }: Omit<ComponentProps<typeof ActivityLedger>, 'invoiceLinks'> & {
-  links: Promise<FeeInvoiceLinks>;
+  /** Null when they couldn't be loaded. */
+  links: Promise<FeeInvoiceLinks | null>;
 }) {
-  return <ActivityLedger {...ledger} invoiceLinks={await links} />;
+  const invoiceLinks = await links;
+  return (
+    <div className="space-y-3">
+      {/* An empty invoice column must not look like "no invoices". */}
+      {!invoiceLinks && <Callout tone="warning">{ledger.t('invoices.loadError')}</Callout>}
+      <ActivityLedger {...ledger} invoiceLinks={invoiceLinks ?? NO_FEE_INVOICE_LINKS} />
+    </div>
+  );
 }
 
 export default async function EarningsPage({
@@ -170,7 +178,7 @@ export default async function EarningsPage({
   });
   const invoiceLinks = getFeeInvoiceLinks(userId).catch((error: unknown) => {
     console.error('Error loading fee invoice links:', error);
-    return NO_FEE_INVOICE_LINKS;
+    return null;
   });
   const t = await getTranslations({ locale, namespace: 'earnings' });
 

@@ -69,6 +69,20 @@ describe('billingProfileSchema', () => {
     });
   });
 
+  it('stores a Portuguese NIF without the country prefix, and leaves other numbers alone', () => {
+    expect(billingProfileSchema.parse({ ...valid, taxId: 'PT 515 001 708' }).taxId).toBe(
+      '515001708',
+    );
+    expect(
+      billingProfileSchema.parse({
+        ...valid,
+        country: 'ES',
+        taxId: 'es-b1234567',
+        postcode: '28001',
+      }).taxId,
+    ).toBe('ESB1234567');
+  });
+
   it('names the field that is wrong', () => {
     const failed = (overrides: Partial<Record<keyof typeof valid, string>>) => {
       const result = billingProfileSchema.safeParse({ ...valid, ...overrides });

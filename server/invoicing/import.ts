@@ -247,13 +247,8 @@ export async function runFeeInvoiceImport({
  * confirms them. Returns how many were (or would be) added.
  */
 async function addMissingBillingProfiles(plan: ImportPlan, apply: boolean): Promise<number> {
-  // An expert invoiced under two customers keeps the one used most recently.
-  const customerByExpert = new Map<string, string>();
-  for (const invoice of plan.invoices) {
-    if (invoice.toconlineCustomerId) {
-      customerByExpert.set(invoice.expertClerkUserId, invoice.toconlineCustomerId);
-    }
-  }
+  // Only customers known, from matched payments, to be this expert's.
+  const customerByExpert = new Map(Object.entries(plan.billingCustomers));
   if (customerByExpert.size === 0) return 0;
 
   const existing = await db

@@ -11,7 +11,7 @@ import {
   listTaxes,
   type ToconlineSeries,
 } from '@/lib/integrations/toconline/read';
-import { count, eq } from 'drizzle-orm';
+import { count } from 'drizzle-orm';
 
 /**
  * Checks, with read-only calls, that TOConline is reachable and holds what
@@ -41,7 +41,10 @@ export type ConnectionCheck =
       creditNoteSeries: SeriesCheck;
       taxFound: boolean;
       serviceFound: boolean;
-      /** Issued invoices the app holds; compare with `invoiceSeries.lastNumber`. */
+      /**
+       * Invoices the app holds, voided ones included: the series' last number
+       * counts those too.
+       */
       storedInvoices: number;
     };
 
@@ -61,10 +64,7 @@ export async function checkToconlineConnection(): Promise<ConnectionCheck> {
       listDocumentSeries(seriesPrefix),
       listTaxes({ code: FEE_TAX.code, region: FEE_TAX.region }),
       listServices(),
-      db
-        .select({ value: count() })
-        .from(PlatformFeeInvoiceTable)
-        .where(eq(PlatformFeeInvoiceTable.status, 'issued')),
+      db.select({ value: count() }).from(PlatformFeeInvoiceTable),
     ]);
     const ownSeries = series.filter((item) => item.prefix === seriesPrefix);
 

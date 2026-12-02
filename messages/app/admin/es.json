@@ -323,7 +323,7 @@
       "stored": "Facturas en la aplicación",
       "storedValue": "{stored} de {total}",
       "upToDate": "Al día",
-      "behind": "Faltan algunas: lee de TOConline",
+      "behind": "No todas están en la aplicación",
       "sync": "Leer de TOConline",
       "syncing": "Leyendo…",
       "synced": "{found} facturas en TOConline, {added} nuevas en la aplicación.",

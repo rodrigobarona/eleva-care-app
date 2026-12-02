@@ -41,6 +41,7 @@
       "title": "Invoice details",
       "description": "Who Eleva makes its service-fee invoices out to.",
       "intro": "Eleva invoices its service fee for each paid session to these details. The fee is already taken from the payment, so these invoices never ask you to pay anything.",
+      "loadError": "Your invoice details couldn't be loaded. Reload the page to try again.",
       "status": {
         "missing": "Not filled in",
         "pending": "Waiting for Eleva to check",

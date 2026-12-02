@@ -63,26 +63,19 @@ export type ImportPlan = {
   added: number;
   skipped: Array<{ documentId: string; documentNo: string; reason: SkipReason }>;
   warnings: string[];
-  /** TOConline customer id → the expert it was invoiced for. */
+  /**
+   * TOConline customer id → the expert it invoices, for customers whose
+   * matched invoices all belong to one expert.
+   */
   customerExperts: Record<string, string>;
+  /** Expert → the TOConline customer their invoice details can be copied from. */
+  billingCustomers: Record<string, string>;
 };
 
 /** "FT ELEVA/12" → 12, so documents sort in the order they were issued. */
 function documentNumber(documentNo: string): number {
   const match = /(\d+)\s*$/.exec(documentNo);
   return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
-}
-
-function mostCommon(counts: Map<string, number>): string | null {
-  let best: string | null = null;
-  let bestCount = 0;
-  for (const [value, count] of counts) {
-    if (count > bestCount) {
-      best = value;
-      bestCount = count;
-    }
-  }
-  return best;
 }
 
 export function planFeeInvoiceImport({
@@ -116,7 +109,19 @@ export function planFeeInvoiceImport({
     if (row.stripeChargeId) chargeOwner.set(row.stripeChargeId, row.toconlineDocumentId);
   }
 
+  // A voided invoice gives its links up for every other invoice, whatever
+  // their numbers: its replacement can be an earlier one.
+  for (const document of documents) {
+    const previous = storedByDocument.get(document.id);
+    if (!previous || document.status !== TOCONLINE_STATUS_VOIDED) continue;
+    if (previous.paymentTransferId !== null) transferOwner.delete(previous.paymentTransferId);
+    if (previous.packPurchaseId) packOwner.delete(previous.packPurchaseId);
+    if (previous.stripeChargeId) chargeOwner.delete(previous.stripeChargeId);
+  }
+
   type Draft = Omit<PlannedInvoice, 'expertClerkUserId'> & { expertClerkUserId: string | null };
+  /** Invoices whose expert comes from the payment itself, not from an earlier guess. */
+  const matchedDocuments = new Set<string>();
   const drafts: Draft[] = [];
 
   const ordered = [...documents].sort(
@@ -139,7 +144,7 @@ export function planFeeInvoiceImport({
     }
 
     const previous = storedByDocument.get(document.id);
-    // Its own links are free to take again (or to give up, when voided).
+    // Its own links are free to take again.
     if (previous) {
       if (previous.paymentTransferId !== null) transferOwner.delete(previous.paymentTransferId);
       if (previous.packPurchaseId) packOwner.delete(previous.packPurchaseId);
@@ -209,22 +214,39 @@ export function planFeeInvoiceImport({
       invoiceDate: document.date,
       status: voided ? 'voided' : 'issued',
     });
+    if ((transfer ?? pack) && !voided) matchedDocuments.add(document.id);
   }
 
-  // Each TOConline customer is one expert: the one most of its invoices belong to.
-  const votes = new Map<string, Map<string, number>>();
+  // A TOConline customer stands for one expert only when every invoice
+  // matched to a payment says so. A customer shared by two experts tells
+  // nothing about whose an unmatched invoice is.
+  const expertsByCustomer = new Map<string, Set<string>>();
   for (const draft of drafts) {
+    if (!matchedDocuments.has(draft.toconlineDocumentId)) continue;
     if (!draft.toconlineCustomerId || !draft.expertClerkUserId) continue;
-    const counts = votes.get(draft.toconlineCustomerId) ?? new Map<string, number>();
-    counts.set(draft.expertClerkUserId, (counts.get(draft.expertClerkUserId) ?? 0) + 1);
-    votes.set(draft.toconlineCustomerId, counts);
+    const experts = expertsByCustomer.get(draft.toconlineCustomerId) ?? new Set<string>();
+    experts.add(draft.expertClerkUserId);
+    expertsByCustomer.set(draft.toconlineCustomerId, experts);
   }
   const customerExperts: Record<string, string> = {};
-  for (const [customerId, counts] of votes) {
-    const expert = mostCommon(counts);
-    if (expert) customerExperts[customerId] = expert;
-    if (counts.size > 1) {
-      warnings.push(`TOConline customer ${customerId} has invoices for more than one expert.`);
+  for (const [customerId, experts] of expertsByCustomer) {
+    if (experts.size === 1) {
+      customerExperts[customerId] = [...experts][0];
+    } else {
+      warnings.push(
+        `TOConline customer ${customerId} has invoices for more than one expert; its unmatched invoices are skipped.`,
+      );
+    }
+  }
+
+  // Whose details to copy from TOConline: the customer of the expert's
+  // latest matched invoice.
+  const billingCustomers: Record<string, string> = {};
+  for (const draft of drafts) {
+    const customerId = draft.toconlineCustomerId;
+    if (!customerId || !matchedDocuments.has(draft.toconlineDocumentId)) continue;
+    if (draft.expertClerkUserId && customerExperts[customerId] === draft.expertClerkUserId) {
+      billingCustomers[draft.expertClerkUserId] = customerId;
     }
   }
 
@@ -250,6 +272,7 @@ export function planFeeInvoiceImport({
     skipped,
     warnings,
     customerExperts,
+    billingCustomers,
   };
 }
 

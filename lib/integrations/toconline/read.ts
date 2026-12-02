@@ -250,65 +250,85 @@ function toSalesDocument(document: Resource, lines: Resource[] = []): ToconlineS
 const PAGE_SIZE = 100;
 const MAX_PAGES = 100;
 
+/**
+ * Reads every page of a list. It stops at the first page that brings nothing
+ * new, not at the first short one: that also holds if TOConline caps the page
+ * size, or ignores the page number and repeats itself.
+ */
+async function everyPage<Item>(
+  fetchPage: (page: number) => Promise<Item[]>,
+  idOf: (item: Item) => string,
+): Promise<Item[]> {
+  const seen = new Map<string, Item>();
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const sizeBefore = seen.size;
+    for (const item of await fetchPage(page)) {
+      const id = idOf(item);
+      if (!seen.has(id)) seen.set(id, item);
+    }
+    if (seen.size === sizeBefore) return [...seen.values()];
+  }
+  throw new ToconlineError('invalid_response', 'TOConline returned too many pages');
+}
+
 /** Every sales document of a series, with its lines, oldest first. */
 export async function listSalesDocuments(seriesPrefix: string): Promise<ToconlineSalesDocument[]> {
-  const documents: ToconlineSalesDocument[] = [];
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const body = await toconlineGet(
-      `/api/commercial_sales_documents?${query({
-        'filter[document_series_prefix]': seriesPrefix,
-        include: 'lines',
-        'page[size]': PAGE_SIZE,
-        'page[number]': page,
-      })}`,
-    );
-    const batch = dataOf(body);
-    const lines = new Map(
-      includedOf(body)
-        .filter((item) => item.type === 'commercial_sales_document_lines')
-        .map((line) => [line.id, line]),
-    );
-    for (const document of batch) {
-      const ownLines = relatedIds(document, 'lines').flatMap((id) => lines.get(id) ?? []);
-      const parsed = toSalesDocument(document, ownLines);
-      // The filter is trusted but checked: a wrong match must never be imported.
-      if (parsed.seriesPrefix === seriesPrefix) documents.push(parsed);
-    }
-    if (batch.length < PAGE_SIZE) return documents;
-  }
-  throw new ToconlineError('invalid_response', 'TOConline returned too many pages of documents');
+  const documents = await everyPage(
+    async (page) => {
+      const body = await toconlineGet(
+        `/api/commercial_sales_documents?${query({
+          'filter[document_series_prefix]': seriesPrefix,
+          include: 'lines',
+          'page[size]': PAGE_SIZE,
+          'page[number]': page,
+        })}`,
+      );
+      const lines = new Map(
+        includedOf(body)
+          .filter((item) => item.type === 'commercial_sales_document_lines')
+          .map((line) => [line.id, line]),
+      );
+      return dataOf(body).map((document) =>
+        toSalesDocument(
+          document,
+          relatedIds(document, 'lines').flatMap((id) => lines.get(id) ?? []),
+        ),
+      );
+    },
+    (document) => document.id,
+  );
+  // The filter is trusted but checked: a wrong match must never be imported.
+  return documents.filter((document) => document.seriesPrefix === seriesPrefix);
 }
 
 export type ToconlineReceipt = { id: string; documentNo: string };
 
 /**
- * Every receipt of a receipt series. One call instead of one per receipt:
- * TOConline pauses the `/api/v1` endpoints for about 20 seconds after 20
- * quick requests.
+ * Every receipt of a receipt series, in as few calls as possible: TOConline
+ * pauses the `/api/v1` endpoints for about 20 seconds after 20 quick requests.
  */
 export async function listReceipts(seriesId: string): Promise<ToconlineReceipt[]> {
-  const receipts: ToconlineReceipt[] = [];
-  const size = 200;
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const body = await toconlineGet(
-      `/api/v1/commercial_sales_receipts?${query({
-        'filter[document_series_id]': seriesId,
-        'page[size]': size,
-        'page[number]': page,
-      })}`,
-      { format: 'json' },
-    );
-    if (!Array.isArray(body)) {
-      throw new ToconlineError('invalid_response', 'Unexpected TOConline answer for receipts');
-    }
-    for (const item of body) {
-      if (isRecord(item) && text(item.id) && text(item.document_series_id) === seriesId) {
-        receipts.push({ id: text(item.id), documentNo: text(item.document_no) });
+  return everyPage(
+    async (page) => {
+      const body = await toconlineGet(
+        `/api/v1/commercial_sales_receipts?${query({
+          'filter[document_series_id]': seriesId,
+          'page[size]': 200,
+          'page[number]': page,
+        })}`,
+        { format: 'json' },
+      );
+      if (!Array.isArray(body)) {
+        throw new ToconlineError('invalid_response', 'Unexpected TOConline answer for receipts');
       }
-    }
-    if (body.length < size) return receipts;
-  }
-  throw new ToconlineError('invalid_response', 'TOConline returned too many pages of receipts');
+      return body.flatMap((item) =>
+        isRecord(item) && text(item.id) && text(item.document_series_id) === seriesId
+          ? [{ id: text(item.id), documentNo: text(item.document_no) }]
+          : [],
+      );
+    },
+    (receipt) => receipt.id,
+  );
 }
 
 /**

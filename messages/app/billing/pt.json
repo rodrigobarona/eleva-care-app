@@ -41,6 +41,7 @@
       "title": "Dados de faturação",
       "description": "Em nome de quem a Eleva emite as faturas da taxa de serviço.",
       "intro": "A Eleva fatura a sua taxa de serviço, por cada sessão paga, com estes dados. A taxa já é descontada do pagamento, por isso estas faturas nunca lhe pedem para pagar nada.",
+      "loadError": "Não foi possível carregar os seus dados de faturação. Recarregue a página para tentar novamente.",
       "status": {
         "missing": "Por preencher",
         "pending": "A aguardar verificação da Eleva",

@@ -41,6 +41,7 @@
       "title": "Datos de facturación",
       "description": "A nombre de quién emite Eleva las facturas de su tarifa de servicio.",
       "intro": "Eleva factura su tarifa de servicio, por cada sesión pagada, con estos datos. La tarifa ya se descuenta del pago, así que estas facturas nunca te piden que pagues nada.",
+      "loadError": "No se han podido cargar tus datos de facturación. Recarga la página para intentarlo de nuevo.",
       "status": {
         "missing": "Sin rellenar",
         "pending": "Pendiente de que Eleva lo revise",

@@ -17,10 +17,11 @@ export const dynamic = 'force-dynamic';
 async function BillingContent({ clerkUserId }: { clerkUserId: string }) {
   const [data, billingProfile] = await Promise.all([
     getBillingData(clerkUserId),
-    // The rest of the page still works without the invoice details.
+    // The rest of the page still works without the invoice details, but the
+    // form must not look empty when they simply failed to load.
     getBillingProfile(clerkUserId).catch((error: unknown) => {
       console.error('Error loading invoice details:', error);
-      return null;
+      return 'unavailable' as const;
     }),
   ]);
 
@@ -44,17 +45,20 @@ async function BillingContent({ clerkUserId }: { clerkUserId: string }) {
       payoutDelayDays={getMinimumPayoutDelay(data.user.country)}
       platformFeeRate={STRIPE_CONFIG.PLATFORM_FEE_PERCENTAGE}
       invoiceDetails={
-        billingProfile && {
-          legalName: billingProfile.legalName,
-          taxId: billingProfile.taxId,
-          addressLine: billingProfile.addressLine,
-          postcode: billingProfile.postcode,
-          city: billingProfile.city,
-          country: billingProfile.country,
-          invoiceEmail: billingProfile.invoiceEmail,
-          status: billingProfile.status,
-        }
+        billingProfile === null || billingProfile === 'unavailable'
+          ? null
+          : {
+              legalName: billingProfile.legalName,
+              taxId: billingProfile.taxId,
+              addressLine: billingProfile.addressLine,
+              postcode: billingProfile.postcode,
+              city: billingProfile.city,
+              country: billingProfile.country,
+              invoiceEmail: billingProfile.invoiceEmail,
+              status: billingProfile.status,
+            }
       }
+      invoiceDetailsUnavailable={billingProfile === 'unavailable'}
     />
   );
 }

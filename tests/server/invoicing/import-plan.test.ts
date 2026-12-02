@@ -50,7 +50,7 @@ function stored(number: number, overrides: Partial<StoredInvoiceRef> = {}): Stor
 describe('planFeeInvoiceImport', () => {
   it('attaches each invoice to its session or pack sale', () => {
     const plan = planFeeInvoiceImport({
-      documents: [invoice(1), invoice(2)],
+      documents: [invoice(1), invoice(2, { customerId: '18' })],
       transfers: [transfer(1)],
       packs: [{ id: 'pack-2', paymentIntentId: 'pi_2', expertClerkUserId: 'expert_b' }],
       stored: [],
@@ -58,7 +58,9 @@ describe('planFeeInvoiceImport', () => {
 
     expect(plan.added).toBe(2);
     expect(plan.skipped).toEqual([]);
-    expect(plan.warnings).toEqual(['TOConline customer 17 has invoices for more than one expert.']);
+    expect(plan.warnings).toEqual([]);
+    expect(plan.customerExperts).toEqual({ '17': 'expert_a', '18': 'expert_b' });
+    expect(plan.billingCustomers).toEqual({ expert_a: '17', expert_b: '18' });
     expect(plan.invoices[0]).toEqual({
       toconlineDocumentId: '101',
       toconlineDocumentNo: 'FT ELEVA/1',
@@ -119,6 +121,54 @@ describe('planFeeInvoiceImport', () => {
       paymentTransferId: null,
       stripeChargeId: null,
     });
+  });
+
+  it('does not guess when a TOConline customer is shared by two experts', () => {
+    const plan = planFeeInvoiceImport({
+      documents: [
+        invoice(1),
+        invoice(2),
+        invoice(3),
+        invoice(5, { paymentIntentId: null, chargeId: null }),
+      ],
+      transfers: [transfer(1), transfer(2), transfer(3, 'expert_b')],
+      packs: [],
+      stored: [],
+    });
+
+    // FT ELEVA/5 could be either expert's: nobody gets to see it.
+    expect(plan.invoices.map((item) => item.toconlineDocumentNo)).toEqual([
+      'FT ELEVA/1',
+      'FT ELEVA/2',
+      'FT ELEVA/3',
+    ]);
+    expect(plan.skipped).toEqual([
+      { documentId: '105', documentNo: 'FT ELEVA/5', reason: 'no_expert' },
+    ]);
+    expect(plan.customerExperts).toEqual({});
+    // Nor are the customer's details copied to either of them.
+    expect(plan.billingCustomers).toEqual({});
+    expect(plan.warnings).toEqual([
+      'TOConline customer 17 has invoices for more than one expert; its unmatched invoices are skipped.',
+    ]);
+  });
+
+  it('copies details from the customer of the latest matched invoice only', () => {
+    const plan = planFeeInvoiceImport({
+      documents: [
+        invoice(1, { customerId: '17' }),
+        invoice(2, { customerId: '18' }),
+        // Voided, and issued to someone else's customer by mistake.
+        invoice(3, { customerId: '21', status: 4 }),
+        // Not matched to any payment.
+        invoice(4, { customerId: '22', paymentIntentId: null, chargeId: null }),
+      ],
+      transfers: [transfer(1), transfer(2), transfer(3)],
+      packs: [],
+      stored: [stored(4, { toconlineCustomerId: '22', paymentTransferId: null })],
+    });
+    expect(plan.billingCustomers).toEqual({ expert_a: '18' });
+    expect(plan.customerExperts).toEqual({ '17': 'expert_a', '18': 'expert_a' });
   });
 
   it('skips an invoice nobody can be found for', () => {
@@ -194,6 +244,26 @@ describe('planFeeInvoiceImport', () => {
       stripeChargeId: null,
     });
     expect(plan.invoices[1]).toMatchObject({ status: 'issued', paymentTransferId: 1 });
+    expect(plan.warnings).toEqual([]);
+  });
+
+  it('frees it for an earlier invoice too, in the same run', () => {
+    const plan = planFeeInvoiceImport({
+      documents: [
+        invoice(5, { paymentIntentId: 'pi_9', chargeId: 'ch_9' }),
+        invoice(9, { status: 4 }),
+      ],
+      transfers: [transfer(9)],
+      packs: [],
+      stored: [stored(9), stored(5, { paymentTransferId: null, stripeChargeId: null })],
+    });
+    expect(plan.invoices.map((item) => [item.toconlineDocumentNo, item.paymentTransferId])).toEqual(
+      [
+        ['FT ELEVA/5', 9],
+        ['FT ELEVA/9', null],
+      ],
+    );
+    expect(plan.invoices[0].stripeChargeId).toBe('ch_9');
     expect(plan.warnings).toEqual([]);
   });
 });

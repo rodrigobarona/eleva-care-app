@@ -98,6 +98,8 @@ export async function saveBillingProfile(
       set: {
         ...values,
         ...pending,
+        // From now on these are the expert's own words, wherever they started.
+        source: 'expert',
         // A different tax number is a different customer in TOConline.
         ...(current && current.taxId !== values.taxId ? { toconlineCustomerId: null } : {}),
         updatedAt: new Date(),

@@ -105,32 +105,38 @@ export function createBillingProfileSchema(messages: BillingProfileMessages = DE
   const field = (max: number) =>
     z.string().trim().min(1, messages.required).max(max, messages.tooLong);
 
-  return z
-    .object({
-      legalName: z.string().trim().min(2, messages.required).max(160, messages.tooLong),
-      taxId: field(24).transform(normalizeTaxId),
-      addressLine: field(200),
-      postcode: field(12),
-      city: field(80),
-      country: z.enum(BILLING_COUNTRIES, { errorMap: () => ({ message: messages.required }) }),
-      invoiceEmail: z.string().trim().toLowerCase().email(messages.email).max(254),
-    })
-    .superRefine((value, context) => {
-      if (!isValidTaxId(value.taxId, value.country)) {
-        context.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['taxId'],
-          message: value.country === 'PT' ? messages.taxIdPt : messages.taxId,
-        });
-      }
-      if (!isValidPostcode(value.postcode, value.country)) {
-        context.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['postcode'],
-          message: value.country === 'PT' ? messages.postcodePt : messages.postcode,
-        });
-      }
-    });
+  return (
+    z
+      .object({
+        legalName: z.string().trim().min(2, messages.required).max(160, messages.tooLong),
+        taxId: field(24).transform(normalizeTaxId),
+        addressLine: field(200),
+        postcode: field(12),
+        city: field(80),
+        country: z.enum(BILLING_COUNTRIES, { errorMap: () => ({ message: messages.required }) }),
+        invoiceEmail: z.string().trim().toLowerCase().email(messages.email).max(254),
+      })
+      .superRefine((value, context) => {
+        if (!isValidTaxId(value.taxId, value.country)) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['taxId'],
+            message: value.country === 'PT' ? messages.taxIdPt : messages.taxId,
+          });
+        }
+        if (!isValidPostcode(value.postcode, value.country)) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['postcode'],
+            message: value.country === 'PT' ? messages.postcodePt : messages.postcode,
+          });
+        }
+      })
+      // "PT 515 001 708" is the same number as "515001708", and is stored like it.
+      .transform((value) =>
+        value.country === 'PT' ? { ...value, taxId: value.taxId.replace(/^PT/, '') } : value,
+      )
+  );
 }
 
 export const billingProfileSchema = createBillingProfileSchema();

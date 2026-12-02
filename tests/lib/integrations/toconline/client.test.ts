@@ -239,4 +239,18 @@ describe('fetchToconlinePdf', () => {
       'provider',
     );
   });
+
+  it('reports a file that stalls or drops after the headers arrived', async () => {
+    const failing = (error: Error) =>
+      ({ ...pdf(), arrayBuffer: () => Promise.reject(error) }) as unknown as Response;
+
+    queue(failing(Object.assign(new Error('late'), { name: 'TimeoutError' })));
+    expect(await kindOf(fetchToconlinePdf('https://app33.toconline.pt/public-file/abc'))).toBe(
+      'timeout',
+    );
+    queue(failing(new Error('terminated')));
+    expect(await kindOf(fetchToconlinePdf('https://app33.toconline.pt/public-file/abc'))).toBe(
+      'provider',
+    );
+  });
 });

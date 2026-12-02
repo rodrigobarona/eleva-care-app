@@ -211,10 +211,12 @@ describe('reading TOConline', () => {
   });
 
   it('reads sales documents with their lines, in cents', async () => {
-    get.mockResolvedValueOnce({
-      data: [document(299), document(182, { external_reference: '', receipts_ids: null }, 184)],
-      included: [line(184, 'Taxa\n#pi_3SoQabcdefgh'), line(1299, 'Taxa de serviço')],
-    });
+    get
+      .mockResolvedValueOnce({
+        data: [document(299), document(182, { external_reference: '', receipts_ids: null }, 184)],
+        included: [line(184, 'Taxa\n#pi_3SoQabcdefgh'), line(1299, 'Taxa de serviço')],
+      })
+      .mockResolvedValueOnce({ data: [] });
 
     const documents = await listSalesDocuments('ELEVA');
     expect(documents).toHaveLength(2);
@@ -237,29 +239,53 @@ describe('reading TOConline', () => {
     });
     expect(documents[1].receiptIds).toEqual([]);
     expect(documents[1].lineDescriptions).toEqual(['Taxa\n#pi_3SoQabcdefgh']);
-    expect(get).toHaveBeenCalledWith(
+    expect(get.mock.calls[0][0]).toBe(
       '/api/commercial_sales_documents?filter%5Bdocument_series_prefix%5D=ELEVA&include=lines&page%5Bsize%5D=100&page%5Bnumber%5D=1',
     );
   });
 
-  it('keeps asking for pages until one is not full, and drops other series', async () => {
+  it('keeps asking for pages until one brings nothing new, and drops other series', async () => {
     const fullPage = Array.from({ length: 100 }, (_, index) => document(index + 1));
-    get.mockResolvedValueOnce({ data: fullPage }).mockResolvedValueOnce({
-      data: [document(101), document(500, { document_series_prefix: '2026' })],
-    });
+    get
+      .mockResolvedValueOnce({ data: fullPage })
+      .mockResolvedValueOnce({
+        data: [document(101), document(500, { document_series_prefix: '2026' })],
+      })
+      .mockResolvedValueOnce({ data: [] });
 
     const documents = await listSalesDocuments('ELEVA');
     expect(documents).toHaveLength(101);
-    expect(get).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenCalledTimes(3);
     expect(get.mock.calls[1][0]).toContain('page%5Bnumber%5D=2');
   });
 
-  it('lists the receipts of a series in one call', async () => {
-    get.mockResolvedValueOnce([
-      { id: 200, document_no: 'RC ELEVA/90', document_series_id: 303 },
-      { id: 2, document_no: 'RC FRE/1', document_series_id: 64 },
-    ]);
+  it('misses nothing when TOConline sends smaller pages than asked for', async () => {
+    const page = (from: number) => Array.from({ length: 50 }, (_, index) => document(from + index));
+    get
+      .mockResolvedValueOnce({ data: page(1) })
+      .mockResolvedValueOnce({ data: page(51) })
+      .mockResolvedValueOnce({ data: [document(101)] })
+      .mockResolvedValueOnce({ data: [] });
+
+    expect(await listSalesDocuments('ELEVA')).toHaveLength(101);
+  });
+
+  it('stops, without duplicates, if TOConline repeats the same page', async () => {
+    get.mockResolvedValue({ data: [document(1), document(2)] });
+
+    expect(await listSalesDocuments('ELEVA')).toHaveLength(2);
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('lists the receipts of a series, a page at a time', async () => {
+    get
+      .mockResolvedValueOnce([
+        { id: 200, document_no: 'RC ELEVA/90', document_series_id: 303 },
+        { id: 2, document_no: 'RC FRE/1', document_series_id: 64 },
+      ])
+      .mockResolvedValueOnce([]);
     expect(await listReceipts('303')).toEqual([{ id: '200', documentNo: 'RC ELEVA/90' }]);
+    expect(get).toHaveBeenCalledTimes(2);
     expect(get).toHaveBeenCalledWith(
       '/api/v1/commercial_sales_receipts?filter%5Bdocument_series_id%5D=303&page%5Bsize%5D=200&page%5Bnumber%5D=1',
       { format: 'json' },

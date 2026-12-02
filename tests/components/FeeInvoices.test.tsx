@@ -110,6 +110,16 @@ describe('InvoiceDetailsSection', () => {
     expect(screen.getByText('Checked by Eleva')).toBeTruthy();
   });
 
+  it('shows an error instead of an empty form when the details could not be loaded', () => {
+    render(<InvoiceDetailsSection details="unavailable" defaults={defaults} />);
+
+    expect(
+      screen.getByText("Your invoice details couldn't be loaded. Reload the page to try again."),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save details' })).toBeNull();
+    expect(screen.queryByText('Not filled in')).toBeNull();
+  });
+
   it('asks for a country again when the stored one is not offered', async () => {
     render(
       <InvoiceDetailsSection

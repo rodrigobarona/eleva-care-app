@@ -323,7 +323,7 @@
       "stored": "Invoices in the app",
       "storedValue": "{stored} of {total}",
       "upToDate": "Up to date",
-      "behind": "Some are missing: read from TOConline",
+      "behind": "Not all of them are in the app",
       "sync": "Read from TOConline",
       "syncing": "Reading…",
       "synced": "{found} invoices in TOConline, {added} new in the app.",
