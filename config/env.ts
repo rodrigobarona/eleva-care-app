@@ -30,6 +30,15 @@ export const ENV_CONFIG = {
   // Unsubscribe links in marketing emails (HMAC secret; falls back like the one above)
   UNSUBSCRIBE_SECRET: process.env.UNSUBSCRIBE_SECRET || '',
 
+  // TOConline (Eleva's service-fee invoices). Read lazily, with their older
+  // names as fallbacks, by lib/integrations/toconline/config.ts.
+  TOCONLINE_API_BASE_URL: process.env.TOCONLINE_API_BASE_URL || '',
+  TOCONLINE_OAUTH_BASE_URL: process.env.TOCONLINE_OAUTH_BASE_URL || '',
+  TOCONLINE_CLIENT_ID: process.env.TOCONLINE_CLIENT_ID || '',
+  TOCONLINE_CLIENT_SECRET: process.env.TOCONLINE_CLIENT_SECRET || '',
+  TOCONLINE_OAUTH_REDIRECT: process.env.TOCONLINE_OAUTH_REDIRECT || '',
+  TOCONLINE_SERIES_PREFIX: process.env.TOCONLINE_SERIES_PREFIX || 'ELEVA',
+
   // Clerk Core 2 (v6) Redirect URLs - Use proper naming convention
   NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL:
     process.env.NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL || '/dashboard',

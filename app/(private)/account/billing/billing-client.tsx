@@ -22,6 +22,7 @@ import { useEffect, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
 import { ConnectEmbedded } from './connect-embedded';
+import { type InvoiceDetails, InvoiceDetailsSection } from './invoice-details-section';
 
 interface BillingPageClientProps {
   dbUser: {
@@ -42,6 +43,10 @@ interface BillingPageClientProps {
   payoutDelayDays: number;
   /** Platform fee as a fraction (0.15 = 15%), from STRIPE_CONFIG. */
   platformFeeRate: number;
+  /** Who Eleva invoices its fee to; null until the expert fills it in. */
+  invoiceDetails: InvoiceDetails | null;
+  /** They exist or not, but couldn't be read: the form is not shown. */
+  invoiceDetailsUnavailable: boolean;
 }
 
 /**
@@ -80,6 +85,8 @@ export function BillingPageClient({
   country,
   payoutDelayDays,
   platformFeeRate,
+  invoiceDetails,
+  invoiceDetailsUnavailable,
 }: BillingPageClientProps) {
   const t = useTranslations('app.billing.billing');
   const locale = useLocale();
@@ -413,6 +420,11 @@ export function BillingPageClient({
           </PanelRow>
         </Panel>
       </SettingsSection>
+
+      <InvoiceDetailsSection
+        details={invoiceDetailsUnavailable ? 'unavailable' : invoiceDetails}
+        defaults={{ country, invoiceEmail: email }}
+      />
 
       <SettingsSection
         id="payout-timing"

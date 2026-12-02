@@ -291,6 +291,112 @@
     "campaigns": {
       "title": "Campaigns",
       "description": "One-off emails to past clients, with each expert's approval."
+    },
+    "invoices": {
+      "title": "Invoices",
+      "description": "Eleva's service-fee invoices to experts, kept in TOConline."
+    }
+  },
+  "invoices": {
+    "metaTitle": "Invoices | Administration",
+    "loadError": "The invoices couldn't be loaded. Reload the page to try again.",
+    "readOnly": {
+      "title": "Read only for now",
+      "body": "The app reads the invoices from TOConline and lets each expert download theirs. It doesn't issue invoices yet."
+    },
+    "connection": {
+      "title": "TOConline",
+      "description": "Checked every time this page loads, with read-only calls.",
+      "status": "Connection",
+      "connected": "Connected",
+      "notConnected": "Not connected",
+      "invoiceSeries": "Invoice series FT {prefix}",
+      "receiptSeries": "Receipt series RC {prefix}",
+      "creditNoteSeries": "Credit-note series NC {prefix}",
+      "seriesReady": "Ready · last number {number}",
+      "seriesNotRegistered": "Not registered with the tax authority",
+      "seriesMissing": "Not found",
+      "tax": "VAT at 23%",
+      "service": "Service item ELEVA",
+      "found": "Found",
+      "missing": "Not found",
+      "stored": "Invoices in the app",
+      "storedValue": "{stored} of {total}",
+      "upToDate": "Up to date",
+      "behind": "Not all of them are in the app",
+      "sync": "Read from TOConline",
+      "syncing": "Reading…",
+      "synced": "{found} invoices in TOConline, {added} new in the app.",
+      "syncedUnlinked": "{count, plural, one {# invoice} other {# invoices}} could not be matched to a payment.",
+      "errors": {
+        "not_configured": "The TOConline settings are missing on this server.",
+        "auth": "TOConline did not accept the sign-in.",
+        "rate_limited": "TOConline is busy. Try again in a minute.",
+        "timeout": "TOConline did not answer in time.",
+        "provider": "TOConline answered with an error.",
+        "invalid_response": "TOConline answered in an unexpected way.",
+        "unknown": "TOConline could not be checked.",
+        "notAuthorized": "Only admins can do this.",
+        "failed": "Something went wrong. Try again."
+      }
+    },
+    "details": {
+      "title": "Experts' invoice details",
+      "description": "Check each expert's details once. If they change them, they come back here to be checked again.",
+      "empty": "No experts yet.",
+      "status": {
+        "missing": "Not filled in",
+        "incomplete": "Incomplete",
+        "pending": "To check",
+        "confirmed": "Confirmed"
+      },
+      "source": {
+        "toconline": "Copied from TOConline",
+        "expert": "Entered by the expert",
+        "admin": "Entered by an admin"
+      },
+      "taxId": "NIF {value}",
+      "invoicesTo": "Invoices to {email}",
+      "customer": "TOConline customer {id}",
+      "confirm": "Confirm",
+      "confirming": "Confirming…",
+      "confirmLabel": "Confirm the invoice details of {name}",
+      "confirmed": "Details confirmed.",
+      "errors": {
+        "notAuthorized": "Only admins can do this.",
+        "invalid": "These details couldn't be confirmed. Reload the page.",
+        "notFound": "These details no longer exist. Reload the page.",
+        "incomplete": "Something is missing or not valid. The expert has to complete it first.",
+        "changed": "The expert changed these details. Reload the page and check them again.",
+        "failed": "Something went wrong. Try again."
+      }
+    },
+    "list": {
+      "title": "Invoices",
+      "summary": "{count, plural, one {# invoice} other {# invoices}} · {amount} with VAT",
+      "summaryCount": "{count, plural, one {# invoice} other {# invoices}}",
+      "empty": "No invoices in the app yet.",
+      "emptyDescription": "Use \"Read from TOConline\" above to bring them in.",
+      "columns": {
+        "number": "Invoice",
+        "date": "Date",
+        "expert": "Expert",
+        "subject": "For",
+        "net": "Without VAT",
+        "vat": "VAT",
+        "total": "Total",
+        "receipt": "Receipt"
+      },
+      "sessionOn": "Session on {date}",
+      "packSale": "Pack sale",
+      "packOn": "Bought on {date}",
+      "notMatched": "Not matched to a payment",
+      "voided": "Voided",
+      "notReported": "Not reported to the tax authority",
+      "receipt": "Receipt",
+      "download": "Download invoice {number} (PDF)",
+      "downloadReceipt": "Download receipt {number} (PDF)",
+      "downloadError": "The file can't be downloaded right now. Try again in a minute."
     }
   }
 }

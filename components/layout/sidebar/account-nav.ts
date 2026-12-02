@@ -5,6 +5,7 @@ import {
   CreditCard,
   Gift,
   type LucideIcon,
+  ReceiptText,
   Shield,
   Tags,
   UserRound,
@@ -27,6 +28,7 @@ export type AccountNavItem = {
     | 'users'
     | 'categories'
     | 'payments'
+    | 'invoices'
     | 'campaigns';
   icon: LucideIcon;
   /** Only experts get paid and verify their identity. */
@@ -45,6 +47,7 @@ export const ADMIN_NAV: readonly AccountNavItem[] = [
   { href: '/admin/users', labelKey: 'users', icon: Users },
   { href: '/admin/categories', labelKey: 'categories', icon: Tags },
   { href: '/admin/payments', labelKey: 'payments', icon: Banknote },
+  { href: '/admin/invoices', labelKey: 'invoices', icon: ReceiptText },
   { href: '/admin/campaigns', labelKey: 'campaigns', icon: Gift },
 ];
 

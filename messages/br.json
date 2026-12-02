@@ -1140,7 +1140,8 @@
       "comingUp": "Próximos",
       "paid": "Pago para o seu banco",
       "activity": "Toda a atividade",
-      "clients": "Clientes"
+      "clients": "Clientes",
+      "invoices": "Faturas"
     },
     "comingUp": {
       "title": "Próximos",
@@ -1205,7 +1206,8 @@
         "description": "Cliente e serviço",
         "clientPaid": "O cliente pagou",
         "youEarn": "Você recebe",
-        "status": "Status"
+        "status": "Status",
+        "invoice": "Fatura"
       },
       "booked": "Agendado em {date}",
       "purchased": "Comprado em {date}",
@@ -1214,6 +1216,32 @@
       "fee": "Taxa Eleva {fee}",
       "stripeTitle": "Saldo e pagamentos Stripe",
       "stripeDescription": "Dados em tempo real da sua conta Stripe."
+    },
+    "invoices": {
+      "title": "Faturas da taxa da Eleva",
+      "description": "As faturas que a Eleva emitiu para você pela taxa de serviço, com data de {period}. A taxa já foi descontada de cada pagamento: não há nada a pagar.",
+      "summary": "{count, plural, one {# fatura} other {# faturas}} · {amount} com IVA",
+      "summaryCount": "{count, plural, one {# fatura} other {# faturas}}",
+      "empty": "Nenhuma fatura com data de {period}.",
+      "emptyDescription": "Escolha outro período para ver faturas anteriores.",
+      "loadError": "Não foi possível carregar as faturas. Recarregue a página para tentar de novo.",
+      "columns": {
+        "number": "Fatura",
+        "date": "Data",
+        "subject": "Referente a",
+        "net": "Sem IVA",
+        "vat": "IVA",
+        "total": "Total",
+        "receipt": "Recibo"
+      },
+      "sessionOn": "Sessão de {date}",
+      "packSale": "Venda de pacote",
+      "packOn": "Comprado em {date}",
+      "serviceFee": "Taxa de serviço",
+      "receipt": "Recibo",
+      "download": "Baixar a fatura {number} (PDF)",
+      "downloadReceipt": "Baixar o recibo {number} (PDF)",
+      "downloadError": "Não é possível baixar o arquivo agora. Tente de novo em um minuto."
     },
     "clients": {
       "title": "Clientes em {period}",

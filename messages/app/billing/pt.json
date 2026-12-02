@@ -37,6 +37,48 @@
       "platformFee": "Taxa da Eleva",
       "ofBooking": "{percent} do valor da marcação"
     },
+    "invoiceDetails": {
+      "title": "Dados de faturação",
+      "description": "Em nome de quem a Eleva emite as faturas da taxa de serviço.",
+      "intro": "A Eleva fatura a sua taxa de serviço, por cada sessão paga, com estes dados. A taxa já é descontada do pagamento, por isso estas faturas nunca lhe pedem para pagar nada.",
+      "loadError": "Não foi possível carregar os seus dados de faturação. Recarregue a página para tentar novamente.",
+      "status": {
+        "missing": "Por preencher",
+        "pending": "A aguardar verificação da Eleva",
+        "confirmed": "Verificado pela Eleva"
+      },
+      "fields": {
+        "legalName": "Nome ou empresa",
+        "legalNameHint": "Como deve aparecer na fatura. Use o nome da sua empresa se faturar através dela.",
+        "taxId": "NIF",
+        "country": "País",
+        "countryPlaceholder": "Escolha um país",
+        "addressLine": "Morada",
+        "postcode": "Código postal",
+        "city": "Localidade",
+        "invoiceEmail": "Email para faturas",
+        "invoiceEmailHint": "É para aqui que a Eleva envia as suas faturas."
+      },
+      "validation": {
+        "required": "Preencha este campo.",
+        "tooLong": "Este texto é demasiado longo.",
+        "email": "Introduza um email válido.",
+        "taxId": "Introduza um número fiscal válido.",
+        "taxIdPt": "Introduza um NIF válido, com 9 dígitos.",
+        "postcode": "Introduza um código postal válido.",
+        "postcodePt": "Use o formato 1234-567."
+      },
+      "save": "Guardar dados",
+      "saving": "A guardar…",
+      "saved": "Dados guardados. A Eleva verifica-os antes da próxima fatura.",
+      "savedUnchanged": "Não houve alterações.",
+      "changeNote": "Se alterar estes dados, a Eleva volta a verificá-los.",
+      "errors": {
+        "notAuthorized": "Não pode alterar estes dados.",
+        "invalid": "Verifique os campos e tente novamente.",
+        "failed": "Não foi possível guardar os dados. Tente novamente."
+      }
+    },
     "timing": {
       "title": "Prazos de pagamento",
       "description": "Quando o dinheiro de uma sessão chega ao seu banco.",

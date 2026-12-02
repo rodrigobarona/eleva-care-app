@@ -19,6 +19,7 @@ import type {
   EarningsSummary,
   NextPayment,
 } from '@/server/earnings';
+import type { FeeInvoiceLinks } from '@/server/invoicing/invoices';
 import {
   Banknote,
   CalendarClock,
@@ -33,6 +34,7 @@ import type { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 
 import type { EarningsFormatter } from './earnings-format';
+import { RecordInvoiceLink } from './EarningsInvoices';
 import { EarningsStatusBadge } from './EarningsStatusBadge';
 
 export type EarningsTranslator = Awaited<ReturnType<typeof getTranslations<'earnings'>>>;
@@ -472,9 +474,16 @@ export function ActivityLedger({
   entries,
   periodLabel,
   userId,
+  invoiceLinks,
   t,
   fmt,
-}: SectionProps & { entries: EarningsRecord[]; periodLabel: string; userId: string }) {
+}: SectionProps & {
+  entries: EarningsRecord[];
+  periodLabel: string;
+  userId: string;
+  /** Eleva's fee invoice for each record that has one. */
+  invoiceLinks: FeeInvoiceLinks;
+}) {
   return (
     <section aria-labelledby="earnings-ledger" className="space-y-3">
       <SectionHeading
@@ -495,6 +504,7 @@ export function ActivityLedger({
                   <TableHead className="text-right">{t('activity.columns.clientPaid')}</TableHead>
                   <TableHead className="text-right">{t('activity.columns.youEarn')}</TableHead>
                   <TableHead className="text-right">{t('activity.columns.status')}</TableHead>
+                  <TableHead>{t('activity.columns.invoice')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -564,6 +574,9 @@ export function ActivityLedger({
                         statusGroup={entry.statusGroup}
                         label={t(`status.${entry.statusGroup}`)}
                       />
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <RecordInvoiceLink record={entry} links={invoiceLinks} t={t} />
                     </TableCell>
                   </TableRow>
                 ))}
