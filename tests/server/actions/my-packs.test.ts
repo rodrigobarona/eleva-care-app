@@ -13,7 +13,7 @@ jest.mock('@/config/env', () => ({
 jest.mock('@sentry/nextjs', () => ({ captureException: jest.fn() }));
 jest.mock('@/lib/integrations/email', () => ({ triggerWorkflow: jest.fn() }));
 jest.mock('@/lib/redis/manager', () => ({
-  redisManager: { setNx: jest.fn(), incr: jest.fn(), expire: jest.fn() },
+  redisManager: { incr: jest.fn(), expire: jest.fn() },
 }));
 
 const mockLimit = jest.fn();
@@ -45,15 +45,16 @@ jest.mock('next/headers', () => ({
 }));
 
 const trigger = triggerWorkflow as unknown as jest.Mock;
-const setNx = redisManager.setNx as unknown as jest.Mock;
 const incr = redisManager.incr as unknown as jest.Mock;
 const expire = redisManager.expire as unknown as jest.Mock;
 
-/** Requests counted so far this hour, for the address and for the IP. */
-function counts(email: number, ip: number) {
-  incr.mockImplementation((...args: unknown[]) =>
-    Promise.resolve(String(args[0]).includes(':email:') ? email : ip),
-  );
+/** Requests counted in the current windows: the address (hour, day) and the IP (hour). */
+function counts({ emailHour = 1, emailDay = 1, ipHour = 1 }) {
+  incr.mockImplementation((...args: unknown[]) => {
+    const key = String(args[0]);
+    if (key.includes(':email-day:')) return Promise.resolve(emailDay);
+    return Promise.resolve(key.includes(':email:') ? emailHour : ipHour);
+  });
 }
 
 function form(email: string, locale = 'pt') {
@@ -83,7 +84,6 @@ describe('requestMyPacksLink', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockAfterCallbacks.length = 0;
-    setNx.mockResolvedValue(true);
     incr.mockResolvedValue(1);
     expire.mockResolvedValue(true);
     trigger.mockResolvedValue({ ok: true });
@@ -133,32 +133,46 @@ describe('requestMyPacksLink', () => {
     await submit(form('marta@example.com'));
 
     const keys = incr.mock.calls.map(([key]) => key as string);
-    expect(keys).toHaveLength(2);
-    expect(keys[0]).toMatch(/^my-packs-link:email:[a-f0-9]{64}$/);
-    expect(keys[1]).toBe('my-packs-link:ip:203.0.113.7');
+    expect(keys).toHaveLength(3);
+    // One counter per clock window, so the key ends with the window's number.
+    expect(keys[0]).toMatch(/^my-packs-link:email:[a-f0-9]{64}:\d+$/);
+    expect(keys[1]).toMatch(/^my-packs-link:email-day:[a-f0-9]{64}:\d+$/);
+    expect(keys[2]).toMatch(/^my-packs-link:ip:203\.0\.113\.7:\d+$/);
     expect(keys.join(' ')).not.toContain('marta');
-    // Each counter is created with its one-hour expiry before it is incremented.
-    expect(setNx.mock.calls.map(([key, , seconds]) => [key, seconds])).toEqual([
+    // Every counter gets its expiry on every request.
+    expect(expire.mock.calls).toEqual([
       [keys[0], 3600],
-      [keys[1], 3600],
+      [keys[1], 86400],
+      [keys[2], 3600],
     ]);
   });
 
   it('allows the third link in an hour to an address and refuses the fourth', async () => {
     mockLimit.mockResolvedValue([{ id: 'purchase_1' }]);
 
-    counts(3, 1);
+    counts({ emailHour: 3 });
     expect(await submit(form('marta@example.com'))).toBe('/pt/my-packs?status=sent');
     expect(trigger).toHaveBeenCalledTimes(1);
 
-    counts(4, 1);
+    counts({ emailHour: 4 });
+    expect(await submit(form('marta@example.com'))).toBe('/pt/my-packs?status=limited');
+    expect(trigger).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses the seventh link in a day to an address', async () => {
+    mockLimit.mockResolvedValue([{ id: 'purchase_1' }]);
+
+    counts({ emailDay: 6 });
+    expect(await submit(form('marta@example.com'))).toBe('/pt/my-packs?status=sent');
+
+    counts({ emailDay: 7 });
     expect(await submit(form('marta@example.com'))).toBe('/pt/my-packs?status=limited');
     expect(trigger).toHaveBeenCalledTimes(1);
   });
 
   it('refuses the eleventh request in an hour from one IP', async () => {
     mockLimit.mockResolvedValue([{ id: 'purchase_1' }]);
-    counts(1, 11);
+    counts({ ipHour: 11 });
 
     expect(await submit(form('marta@example.com'))).toBe('/pt/my-packs?status=limited');
     expect(trigger).not.toHaveBeenCalled();

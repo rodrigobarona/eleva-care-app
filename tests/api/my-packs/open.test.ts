@@ -14,7 +14,7 @@ type MockRedirect = {
   location: string;
   status: number;
   headers: Map<string, string>;
-  cookies: { set: jest.Mock };
+  cookies: { set: jest.Mock; delete: jest.Mock };
 };
 
 jest.mock('next/server', () => ({
@@ -23,7 +23,7 @@ jest.mock('next/server', () => ({
       location: url.toString(),
       status,
       headers: new Map<string, string>(),
-      cookies: { set: jest.fn() },
+      cookies: { set: jest.fn(), delete: jest.fn() },
     }),
   },
 }));
@@ -77,11 +77,13 @@ describe('GET /api/my-packs/open', () => {
     ['an expired link', () => createMyPacksToken({ scope: 'email', email: 'a@b.pt' }, new Date(0))],
     ['a tampered link', () => 'abc.def'],
     ['no token', () => ''],
-  ])('sets no cookie for %s and says the link is not valid', async (_name, makeToken) => {
+  ])('forgets any opened packs for %s and says the link is not valid', async (_name, makeToken) => {
     const response = await open(`?locale=es&token=${makeToken()}`);
 
     expect(response.location).toBe('https://eleva.care/es/my-packs?status=invalid-link');
     expect(response.cookies.set).not.toHaveBeenCalled();
+    // Packs opened earlier would otherwise show instead of the notice.
+    expect(response.cookies.delete).toHaveBeenCalledWith(MY_PACKS_COOKIE);
   });
 
   it('uses the site language for a locale it does not know', async () => {

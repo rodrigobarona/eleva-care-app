@@ -46,6 +46,10 @@ Sentry.init({
   debug: ENV_CONFIG.NODE_ENV === 'development',
   enabled: ENV_CONFIG.NODE_ENV !== 'test',
 
+  // The links to a client's packs carry a signed token in their URL: don't
+  // keep traces of the request that opens them.
+  ignoreTransactions: [/\/api\/my-packs\/open/],
+
   // Integrations
   integrations: [
     // HTTP integration for capturing HTTP requests

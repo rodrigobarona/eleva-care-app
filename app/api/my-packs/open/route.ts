@@ -12,8 +12,9 @@ import { NextRequest, NextResponse } from 'next/server';
  *
  * The token moves from the link into an http-only cookie and the visitor is
  * sent to the clean `/my-packs` URL. The page never has the token in its
- * address, so it does not reach analytics, error tracking or the browser
- * history of the page.
+ * address, so page analytics (PostHog) and browser error reports do not get it.
+ * This request's own URL does carry it; its Sentry traces are dropped in
+ * sentry.server.config.ts.
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
@@ -23,7 +24,10 @@ export async function GET(request: NextRequest) {
   const access = verifyMyPacksToken(token);
   if (!token || !access) {
     page.searchParams.set('status', 'invalid-link');
-    return redirect(page);
+    const response = redirect(page);
+    // Packs opened earlier would hide the "link not valid" notice.
+    response.cookies.delete(MY_PACKS_COOKIE);
+    return response;
   }
 
   const response = redirect(page);

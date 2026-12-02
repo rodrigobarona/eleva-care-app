@@ -109,8 +109,8 @@ describe('My packs link tokens', () => {
     expect(purchaseLinkExpiry(packEnd, bought)).toEqual(new Date('2027-07-01T00:00:00.000Z'));
     expect(purchaseLinkExpiry(packEnd, bought)).toEqual(purchaseLinkExpiry(packEnd, new Date()));
 
-    // A pack with no end date: 365 days of pack, then the 30 days.
-    expect(purchaseLinkExpiry(null, bought).getTime() - bought.getTime()).toBe(395 * DAY_MS);
+    // A purchase with no end date: 5 years from the day it was bought.
+    expect(purchaseLinkExpiry(null, bought).getTime() - bought.getTime()).toBe(5 * 365 * DAY_MS);
 
     // Signed twice, the token is identical: a resent email does not change.
     const access = { scope: 'purchase', purchaseId: PURCHASE_ID } as const;

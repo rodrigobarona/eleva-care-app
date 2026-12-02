@@ -19,25 +19,29 @@ import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import crypto from 'node:crypto';
 
-const WINDOW_SECONDS = 3600;
-/** Links sent to one address in an hour. */
-const MAX_PER_EMAIL = 3;
+const HOUR_SECONDS = 3600;
+const DAY_SECONDS = 24 * HOUR_SECONDS;
+/** Links sent to one address. */
+const MAX_PER_EMAIL_HOUR = 3;
+const MAX_PER_EMAIL_DAY = 6;
 /** Requests from one IP address in an hour. */
-const MAX_PER_IP = 10;
+const MAX_PER_IP_HOUR = 10;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Counts one request against `key` and returns the count in the current hour.
- * INCR is atomic, so requests sent at the same time cannot all slip under the
- * limit (a separate "check, then record" lets them).
+ * Counts one request against `key` and returns the count in the current
+ * window (an hour or a day by the clock). INCR is atomic, so requests sent at
+ * the same time cannot all slip under the limit (a separate "check, then
+ * record" lets them).
+ *
+ * Each window has its own counter, so a counter that lost its expiry (Redis
+ * failed between the two calls) is never read again: it cannot lock anyone out.
  */
-async function countRequest(key: string): Promise<number> {
-  // Creates the counter with its expiry; a no-op when it already exists.
-  await redisManager.setNx(key, '0', WINDOW_SECONDS);
-  const count = await redisManager.incr(key);
-  // The counter expired between the two calls: INCR recreated it without one.
-  if (count === 1) await redisManager.expire(key, WINDOW_SECONDS);
+async function countRequest(key: string, windowSeconds: number): Promise<number> {
+  const windowKey = `${key}:${Math.floor(Date.now() / 1000 / windowSeconds)}`;
+  const count = await redisManager.incr(windowKey);
+  await redisManager.expire(windowKey, windowSeconds);
   return count;
 }
 
@@ -64,11 +68,14 @@ export async function requestMyPacksLink(formData: FormData): Promise<never> {
   // No email addresses in Redis keys.
   const emailHash = crypto.createHash('sha256').update(email).digest('hex');
 
-  const [emailCount, ipCount] = await Promise.all([
-    countRequest(`my-packs-link:email:${emailHash}`),
-    countRequest(`my-packs-link:ip:${clientIp}`),
+  const [emailHour, emailDay, ipHour] = await Promise.all([
+    countRequest(`my-packs-link:email:${emailHash}`, HOUR_SECONDS),
+    countRequest(`my-packs-link:email-day:${emailHash}`, DAY_SECONDS),
+    countRequest(`my-packs-link:ip:${clientIp}`, HOUR_SECONDS),
   ]);
-  if (emailCount > MAX_PER_EMAIL || ipCount > MAX_PER_IP) redirect(`${page}?status=limited`);
+  if (emailHour > MAX_PER_EMAIL_HOUR || emailDay > MAX_PER_EMAIL_DAY || ipHour > MAX_PER_IP_HOUR) {
+    redirect(`${page}?status=limited`);
+  }
 
   after(async () => {
     try {

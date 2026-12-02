@@ -930,8 +930,9 @@ export const config = {
     // - api/checkout/   (guest releases a cancelled booking checkout)
     // - api/booking-requests (guest asks an expert for a time)
     // - api/unsubscribe (marketing email unsubscribe links, signed)
+    // - api/my-packs    (links to a client's packs from our emails, signed)
     // - i/              (short links: eleva.care/i/<code>)
     // - _vercel/, _botid/ (Vercel and BotID internal paths)
-    '/((?!_next/static|_next/image|favicon\\.ico|robots\\.txt|.*\\..*|\\.well-known|api/webhooks|api/cron|api/qstash|api/internal|api/healthcheck|api/health|api/create-payment-intent|api/create-pack-checkout|api/checkout|api/booking-requests|api/unsubscribe|i/|_vercel|_botid).*)',
+    '/((?!_next/static|_next/image|favicon\\.ico|robots\\.txt|.*\\..*|\\.well-known|api/webhooks|api/cron|api/qstash|api/internal|api/healthcheck|api/health|api/create-payment-intent|api/create-pack-checkout|api/checkout|api/booking-requests|api/unsubscribe|api/my-packs|i/|_vercel|_botid).*)',
   ],
 };

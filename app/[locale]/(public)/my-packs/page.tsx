@@ -36,11 +36,12 @@ function single(value: string | string[] | undefined): string {
   return typeof value === 'string' ? value : '';
 }
 
-const NOTICES = {
-  'invalid-link': 'linkInvalid',
-  invalid: 'emailInvalid',
-  limited: 'tooManyRequests',
-} as const;
+/** Message shown above the form for a `?status=` value. */
+const NOTICES = new Map([
+  ['invalid-link', 'linkInvalid'],
+  ['invalid', 'emailInvalid'],
+  ['limited', 'tooManyRequests'],
+] as const);
 
 /**
  * Clients have no account. Packs are shown only to someone who opened a signed
@@ -80,7 +81,10 @@ export default async function MyPacksPage(props: PageProps) {
       );
     }
 
-    const notice = status in NOTICES ? t(NOTICES[status as keyof typeof NOTICES]) : null;
+    const noticeKey = (
+      NOTICES as ReadonlyMap<string, 'linkInvalid' | 'emailInvalid' | 'tooManyRequests'>
+    ).get(status);
+    const notice = noticeKey ? t(noticeKey) : null;
 
     return (
       <div className="container flex min-h-[60vh] items-center justify-center py-16">

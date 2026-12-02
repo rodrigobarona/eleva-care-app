@@ -59,16 +59,17 @@ export function requestedLinkExpiry(now: Date = new Date()): Date {
 
 /**
  * Expiry of the link in the emails about one purchase: 30 days after the pack
- * ends (a pack without an end date: 395 days after it was bought; packs are
- * valid for 365 days at most). The same purchase always gets the same expiry,
- * so a resent email is byte-for-byte the one already sent.
+ * ends (packs are valid for 365 days at most), or 5 years after it was bought
+ * when the purchase has no end date. The same purchase always gets the same
+ * expiry, so a resent email is byte-for-byte the one already sent.
  */
 export function purchaseLinkExpiry(
   packExpiresAt: Date | null | undefined,
   purchasedAt: Date,
 ): Date {
-  const packEnd = packExpiresAt ?? new Date(purchasedAt.getTime() + 365 * DAY_MS);
-  return new Date(packEnd.getTime() + 30 * DAY_MS);
+  return packExpiresAt
+    ? new Date(packExpiresAt.getTime() + 30 * DAY_MS)
+    : new Date(purchasedAt.getTime() + 5 * 365 * DAY_MS);
 }
 
 function sign(body: string): string {
