@@ -37,38 +37,34 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   const { client, timezone } = result;
   const format = createClientFormatter({ locale, timeZone: timezone, now });
 
-  // What this client gave for their invoices, for the checkouts listed on the page.
+  // What this client gave for their invoices, for the checkouts listed on the
+  // page. A row exists only where something was charged.
   const billingDetails = await loadClientBillingDetails([
-    ...client.sessions.map((session) =>
-      session.payment === 'paid' ? session.checkoutSessionId : null,
-    ),
-    ...client.packs.map((pack) => (pack.status !== 'cancelled' ? pack.checkoutSessionId : null)),
+    ...client.sessions.map((session) => session.checkoutSessionId),
+    ...client.packs.map((pack) => pack.checkoutSessionId),
   ]).catch((error: unknown) => {
     console.error('Error loading client billing details:', error);
     return null;
   });
-  const detailsOf = (checkoutSessionId: string | null) =>
-    checkoutSessionId ? (billingDetails?.get(checkoutSessionId) ?? null) : null;
   const countryName = countryNamer(getIntlLocale(locale));
 
   /**
-   * What the "Invoice data" window shows for one checkout. A row exists only
-   * when something was charged there: a session booked with a pack code has
-   * none, and no button.
+   * What the "Invoice data" window shows for one checkout. No row, no button:
+   * nothing was charged there (a session booked with a pack code, or unpaid).
    */
   const invoiceDataOf = (
     kind: 'session' | 'pack',
     checkoutSessionId: string | null,
-    { serviceName, date, shown }: { serviceName: string; date: Date; shown: boolean },
+    { clientName, serviceName, date }: { clientName: string; serviceName: string; date: Date },
   ) => {
-    const details = shown ? detailsOf(checkoutSessionId) : null;
+    const details = checkoutSessionId ? billingDetails?.get(checkoutSessionId) : undefined;
     return details
       ? toClientInvoiceData({
           kind,
-          clientName: client.name,
+          clientName,
           details,
           serviceName,
-          date: format.numericDay(date),
+          date: format.isoDay(date),
           money: format.money,
           countryName,
         })
@@ -90,9 +86,10 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
     meetingUrl: session.meetingUrl,
     guestNotes: session.guestNotes,
     invoiceData: invoiceDataOf('session', session.checkoutSessionId, {
+      // The name this session was booked under, not the client's latest one.
+      clientName: session.bookedAs,
       serviceName: session.serviceName,
       date: session.startTime,
-      shown: session.payment === 'paid',
     }),
   });
 
@@ -126,13 +123,14 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
       expiresLabel: pack.expiresAt ? format.day(pack.expiresAt) : null,
       clientPaidLabel: format.money(pack.clientPaid, pack.currency),
       invoiceData: invoiceDataOf('pack', pack.checkoutSessionId, {
+        clientName: pack.boughtAs ?? client.name,
         serviceName: pack.name,
         date: pack.purchasedAt,
-        shown: pack.status !== 'cancelled',
       }),
     })),
     booking: events.length ? { username: user?.username ?? userId, events } : null,
     timeZone: timezone,
+    invoiceDataUnavailable: billingDetails === null,
   };
 
   return <ClientDetailView client={view} />;

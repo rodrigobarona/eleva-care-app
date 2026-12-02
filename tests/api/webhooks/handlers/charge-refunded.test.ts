@@ -2,6 +2,7 @@ import { handleChargeRefunded } from '@/app/api/webhooks/stripe/handlers/payment
 import { db } from '@/drizzle/db';
 import { createUserNotification } from '@/lib/notifications/core';
 import { redisManager } from '@/lib/redis/manager';
+import { recordClientRefund } from '@/server/client-billing-details';
 import type Stripe from 'stripe';
 
 const mockReturning = jest.fn();
@@ -32,6 +33,8 @@ jest.mock('@/lib/integrations/stripe', () => ({
 jest.mock('@/lib/integrations/email/email-service');
 jest.mock('@/lib/notifications/core', () => ({ createUserNotification: jest.fn() }));
 jest.mock('@/lib/integrations/email/trigger');
+// Keeps its own table: mocked so `db.update` below is only about the booking.
+jest.mock('@/server/client-billing-details', () => ({ recordClientRefund: jest.fn() }));
 
 const findPack = db.query.PackPurchaseTable.findFirst as unknown as jest.Mock;
 const findTransfer = db.query.PaymentTransferTable.findFirst as unknown as jest.Mock;
@@ -57,9 +60,12 @@ describe('handleChargeRefunded', () => {
   });
 
   it('leaves the booking valid on a partial refund', async () => {
-    await handleChargeRefunded(charge(2000, false));
+    const partial = charge(2000, false);
+    await handleChargeRefunded(partial);
     expect(db.update).not.toHaveBeenCalled();
     expect(findPack).not.toHaveBeenCalled();
+    // The expert still sees what the client got back, on the invoice data.
+    expect(recordClientRefund).toHaveBeenCalledWith(partial);
   });
 
   it('marks the booking refunded on a full refund', async () => {

@@ -3,13 +3,19 @@ import { alertAdmin } from '@/lib/monitoring/admin-alert';
 import {
   loadClientBillingDetails,
   recordClientBillingDetails,
+  recordClientRefund,
 } from '@/server/client-billing-details';
 
-jest.mock('@/drizzle/db', () => ({ db: { insert: jest.fn(), select: jest.fn() } }));
+jest.mock('@/drizzle/db', () => ({
+  db: { insert: jest.fn(), select: jest.fn(), update: jest.fn() },
+}));
 jest.mock('@/lib/monitoring/admin-alert', () => ({ alertAdmin: jest.fn() }));
 
 const insert = db.insert as unknown as jest.Mock;
 const select = db.select as unknown as jest.Mock;
+const update = db.update as unknown as jest.Mock;
+const updateWhere = jest.fn();
+const updateSet = jest.fn(() => ({ where: updateWhere }));
 const alert = alertAdmin as jest.MockedFunction<typeof alertAdmin>;
 const onConflictDoUpdate = jest.fn();
 const values = jest.fn(() => ({ onConflictDoUpdate }));
@@ -29,6 +35,8 @@ beforeEach(() => {
   alert.mockResolvedValue(undefined);
   onConflictDoUpdate.mockResolvedValue(undefined);
   insert.mockReturnValue({ values });
+  updateWhere.mockResolvedValue(undefined);
+  update.mockReturnValue({ set: updateSet });
 });
 
 describe('recordClientBillingDetails', () => {
@@ -50,6 +58,9 @@ describe('recordClientBillingDetails', () => {
       country: 'PT',
     });
     expect(onConflictDoUpdate).toHaveBeenCalledTimes(1);
+    // A checkout event that arrives again must not wipe a refund recorded since.
+    const [{ set }] = onConflictDoUpdate.mock.calls[0] as [{ set: Record<string, unknown> }];
+    expect(set).not.toHaveProperty('amountRefunded');
     expect(alert).not.toHaveBeenCalled();
   });
 
@@ -79,8 +90,32 @@ describe('recordClientBillingDetails', () => {
     // Each failure is reported, with what to do about it.
     expect(alert).toHaveBeenCalledTimes(3);
     expect(alert.mock.calls[0][0]).toMatchObject({
-      key: 'client-billing-details-not-saved',
+      key: 'client-billing-details-not-saved:cs_1',
       details: { checkoutSessionId: 'cs_1' },
+    });
+  });
+});
+
+describe('recordClientRefund', () => {
+  it('records what was refunded on the payment', async () => {
+    await recordClientRefund({ id: 'ch_1', payment_intent: 'pi_1', amount_refunded: 2000 });
+    expect(updateSet).toHaveBeenCalledWith({ amountRefunded: 2000 });
+    expect(updateWhere).toHaveBeenCalledTimes(1);
+
+    await recordClientRefund({ id: 'ch_1', payment_intent: { id: 'pi_1' }, amount_refunded: 7000 });
+    expect(updateSet).toHaveBeenLastCalledWith({ amountRefunded: 7000 });
+  });
+
+  it('does nothing for a charge without a payment, and never throws', async () => {
+    await recordClientRefund({ id: 'ch_2', payment_intent: null, amount_refunded: 500 });
+    expect(update).not.toHaveBeenCalled();
+
+    updateWhere.mockRejectedValue(new Error('database down'));
+    await expect(
+      recordClientRefund({ id: 'ch_3', payment_intent: 'pi_3', amount_refunded: 500 }),
+    ).resolves.toBeUndefined();
+    expect(alert.mock.calls[0][0]).toMatchObject({
+      key: 'client-billing-details-refund-not-saved:ch_3',
     });
   });
 });
@@ -97,6 +132,7 @@ describe('loadClientBillingDetails', () => {
         stripeCheckoutSessionId: 'cs_1',
         stripePaymentIntentId: 'pi_1',
         amountTotal: 7000,
+        amountRefunded: 2000,
         currency: 'eur',
         taxId: '123456789',
         billingName: 'Ana Silva',
@@ -116,6 +152,7 @@ describe('loadClientBillingDetails', () => {
       checkoutSessionId: 'cs_1',
       paymentIntentId: 'pi_1',
       amountTotal: 7000,
+      amountRefunded: 2000,
       taxId: '123456789',
     });
     expect(details.has('cs_2')).toBe(false);

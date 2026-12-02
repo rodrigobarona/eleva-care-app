@@ -1063,6 +1063,8 @@ export const ClientBillingDetailsTable = pgTable('client_billing_details', {
   stripePaymentIntentId: text('stripe_payment_intent_id'),
   /** What the client paid at this checkout, in cents. */
   amountTotal: integer('amount_total').notNull(),
+  /** Refunded since, in cents (kept up to date by the refund webhook). */
+  amountRefunded: integer('amount_refunded').notNull().default(0),
   currency: text('currency').notNull().default('eur'),
   /** No spaces or punctuation, upper case; empty when the client left none. */
   taxId: text('tax_id').notNull().default(''),

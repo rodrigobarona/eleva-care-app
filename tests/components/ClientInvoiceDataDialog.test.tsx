@@ -17,8 +17,9 @@ const data: ClientInvoiceData = {
   paymentName: null,
   address: 'Rua das Flores 10, 1000-001 Lisboa, Portugal',
   serviceName: 'Pelvic health consult',
-  date: '03/12/2026',
+  date: '2026-12-03',
   amount: '€70.00',
+  refunded: null,
 };
 
 function open(invoiceData: ClientInvoiceData) {
@@ -48,7 +49,7 @@ describe('ClientInvoiceDataDialog', () => {
         'Client: Ana Silva',
         'NIF: 123456789',
         'Address: Rua das Flores 10, 1000-001 Lisboa, Portugal',
-        'Description: Pelvic health consult (session on 03/12/2026)',
+        'Description: Pelvic health consult (session on 2026-12-03)',
         'Amount: €70.00',
       ].join('\n'),
     );
@@ -92,7 +93,7 @@ describe('ClientInvoiceDataDialog', () => {
       [
         'Client: Ana Silva',
         'NIF: 999999990 (Consumidor final)',
-        'Description: Pelvic health consult (session on 03/12/2026)',
+        'Description: Pelvic health consult (session on 2026-12-03)',
         'Amount: €70.00',
       ].join('\n'),
     );
@@ -104,8 +105,15 @@ describe('ClientInvoiceDataDialog', () => {
 
     expect(screen.getByText('Name on the payment')).toBeTruthy();
     expect(screen.getByText('João Silva')).toBeTruthy();
-    expect(text()).toContain('Description: 5 sessions (pack bought on 03/12/2026)');
-    // The invoice is still made out to the client.
-    expect(text()).toContain('Client: Ana Silva');
+    expect(text()).toContain('Description: 5 sessions (pack bought on 2026-12-03)');
+    // The text names both: the tax number and address are the payer's.
+    expect(text()).toContain('Client: Ana Silva\nName on the payment: João Silva\nNIF: 123456789');
+  });
+
+  it('shows what was refunded, in the window and in the text', () => {
+    open({ ...data, refunded: '€20.00' });
+
+    expect(screen.getByText('Refunded')).toBeTruthy();
+    expect(text()).toContain('Amount: €70.00\nRefunded: €20.00');
   });
 });

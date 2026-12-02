@@ -89,11 +89,12 @@ export function clientBillingDetailsFromCheckout(
 
   const intent = session.payment_intent;
   const field = session.custom_fields?.find((item) => item.key === CHECKOUT_TAX_ID_FIELD);
-  // Checkouts before April 2026 collected the number through Stripe's own tax ID field.
-  const typed =
-    clean(field?.text?.value) ||
-    clean(field?.numeric?.value) ||
-    clean(session.customer_details?.tax_ids?.[0]?.value);
+  // Checkouts before April 2026 had no such field and collected the number
+  // through Stripe's own tax ID field. Where the field exists, an empty one
+  // means "no tax number": an older one must not be picked up in its place.
+  const typed = field
+    ? clean(field.text?.value) || clean(field.numeric?.value)
+    : clean(session.customer_details?.tax_ids?.[0]?.value);
   const taxId = normalizeClientTaxId(typed);
   const address = session.customer_details?.address;
 
@@ -114,6 +115,12 @@ export function clientBillingDetailsFromCheckout(
   };
 }
 
+/** The details as the app keeps them, with what was refunded since. */
+export type StoredClientBillingDetails = ClientBillingDetails & {
+  /** Refunded so far, in cents; equal to `amountTotal` after a full refund. */
+  amountRefunded: number;
+};
+
 /** What the "Invoice data" window shows for one payment, already in the reader's language. */
 export type ClientInvoiceData = {
   kind: 'session' | 'pack';
@@ -127,8 +134,10 @@ export type ClientInvoiceData = {
   serviceName: string;
   /** Day of the session, or of the pack purchase. */
   date: string;
-  /** What the client paid. */
+  /** What the client paid at checkout. */
   amount: string;
+  /** What was refunded since, or null when nothing was. */
+  refunded: string | null;
 };
 
 /** Country names in a language ("PT" → "Portugal"); the code itself when unknown. */
@@ -178,8 +187,9 @@ export function toClientInvoiceData({
   countryName,
 }: {
   kind: ClientInvoiceData['kind'];
+  /** The name this booking or purchase was made under. */
   clientName: string;
-  details: ClientBillingDetails;
+  details: StoredClientBillingDetails;
   serviceName: string;
   date: string;
   /** Formats cents in a currency (upper-case ISO code). */
@@ -199,5 +209,9 @@ export function toClientInvoiceData({
     date,
     // What Stripe charged, not the list price: a discount is already taken off.
     amount: money(details.amountTotal, details.currency.toUpperCase()),
+    refunded:
+      details.amountRefunded > 0
+        ? money(details.amountRefunded, details.currency.toUpperCase())
+        : null,
   };
 }

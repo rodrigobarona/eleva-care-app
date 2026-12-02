@@ -1810,6 +1810,9 @@ async function processStripeEvent(
             { eventCreatedAt: new Date(event.created * 1000) },
           );
           console.log('✅ Checkout session processing completed:', sessionResult);
+          // For the expert's invoice to the client, only when the booking or
+          // pack exists (a failed one was refunded). Never fails the event.
+          if (sessionResult.success) await recordClientBillingDetails(event.data.object);
         } catch (error) {
           console.error('❌ Error in checkout.session.completed handler:', {
             error: error instanceof Error ? error.message : error,
@@ -1818,8 +1821,6 @@ async function processStripeEvent(
           });
           throw error; // Rethrow to be caught by the outer try-catch
         }
-        // For the expert's invoice to the client. Never fails the event.
-        await recordClientBillingDetails(event.data.object);
         break;
       case 'checkout.session.async_payment_succeeded':
         try {
@@ -1832,6 +1833,7 @@ async function processStripeEvent(
             { eventCreatedAt: new Date(event.created * 1000) },
           );
           console.log('✅ Async payment succeeded processing completed:', asyncResult);
+          if (asyncResult.success) await recordClientBillingDetails(event.data.object);
         } catch (error) {
           console.error('❌ Error in checkout.session.async_payment_succeeded handler:', {
             error: error instanceof Error ? error.message : error,
@@ -1839,7 +1841,6 @@ async function processStripeEvent(
           });
           throw error;
         }
-        await recordClientBillingDetails(event.data.object);
         break;
       case 'checkout.session.expired': {
         // Abandoned checkout: free the slot it was holding right away.

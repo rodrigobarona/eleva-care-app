@@ -11,24 +11,22 @@
  * rows are refreshed with what Stripe holds. Needs the table from
  * scripts/sql/2026-12-02-client-billing-details.sql. Prints totals only.
  */
-import { isNotNull } from 'drizzle-orm';
 import Stripe from 'stripe';
 
 import { STRIPE_CONFIG } from '../../config/stripe';
-import { db } from '../../drizzle/db';
-import { MeetingTable, PackPurchaseTable } from '../../drizzle/schema';
 import { clientBillingDetailsFromCheckout } from '../../lib/payments/client-billing-details';
-import { saveClientBillingDetails } from '../../server/client-billing-details';
+import { chooseAppDatabase } from './app-database';
 
 async function main() {
   const apply = process.argv.includes('--apply');
-  let database = 'not set';
-  try {
-    database = new URL(process.env.DATABASE_URL ?? '').host;
-  } catch {
-    // Reported as "not set".
-  }
-  console.log(`Database: ${database}`);
+  console.log(`Database: ${chooseAppDatabase()}`);
+  // Loaded after the database is chosen: drizzle/db connects when imported.
+  const { isNotNull } = await import('drizzle-orm');
+  const { db } = await import('../../drizzle/db');
+  const { MeetingTable, PackPurchaseTable } = await import('../../drizzle/schema');
+  const { saveClientBillingDetails, setClientRefundedAmount } = await import(
+    '../../server/client-billing-details'
+  );
   console.log(apply ? 'Copying (writing)…' : 'Dry run: nothing is written. Add --apply to write.');
 
   // Sessions and pack sales both keep the id of the checkout they were paid at.
@@ -47,8 +45,22 @@ async function main() {
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? '', {
     apiVersion: STRIPE_CONFIG.API_VERSION as Stripe.LatestApiVersion,
   });
-  const totals = { checkouts: 0, paid: 0, known: 0, withTaxNumber: 0, withAddress: 0, withName: 0 };
-  for await (const session of stripe.checkout.sessions.list({ limit: 100, status: 'complete' })) {
+  const totals = {
+    checkouts: 0,
+    paid: 0,
+    known: 0,
+    withTaxNumber: 0,
+    withAddress: 0,
+    withName: 0,
+    refunded: 0,
+  };
+  const sessions = stripe.checkout.sessions.list({
+    limit: 100,
+    status: 'complete',
+    // The charge says what was refunded since.
+    expand: ['data.payment_intent.latest_charge'],
+  });
+  for await (const session of sessions) {
     totals.checkouts += 1;
     // Null unless something was charged (not a pack-code booking or an unpaid voucher).
     const details = clientBillingDetailsFromCheckout(session);
@@ -59,7 +71,14 @@ async function main() {
     if (details.taxId) totals.withTaxNumber += 1;
     if (details.addressLine1) totals.withAddress += 1;
     if (details.billingName) totals.withName += 1;
-    if (apply) await saveClientBillingDetails(details);
+    const intent = typeof session.payment_intent === 'object' ? session.payment_intent : null;
+    const charge = typeof intent?.latest_charge === 'object' ? intent.latest_charge : null;
+    const refunded = charge?.amount_refunded ?? 0;
+    if (refunded > 0) totals.refunded += 1;
+    if (apply) {
+      await saveClientBillingDetails(details);
+      if (details.paymentIntentId) await setClientRefundedAmount(details.paymentIntentId, refunded);
+    }
   }
 
   console.log(`Completed checkouts in Stripe:         ${totals.checkouts}`);
@@ -68,6 +87,7 @@ async function main() {
   console.log(`    with a tax number:                 ${totals.withTaxNumber}`);
   console.log(`    with a billing address:            ${totals.withAddress}`);
   console.log(`    with a name on the payment:        ${totals.withName}`);
+  console.log(`    refunded, in part or in full:      ${totals.refunded}`);
   console.log(`Checkouts the app knows (sessions + packs): ${known.size}`);
 }
 

@@ -92,7 +92,8 @@
       "paymentName": "Name on the payment",
       "address": "Address",
       "description": "Description",
-      "amount": "Amount paid"
+      "amount": "Amount paid",
+      "refunded": "Refunded"
     },
     "notGiven": "Not given",
     "consumerHint": "The client left no tax number. Invoice as \"Consumidor final\" (NIF 999999990).",
@@ -100,16 +101,19 @@
     "packDescription": "{service} (pack bought on {date})",
     "text": {
       "client": "Client: {value}",
+      "paymentName": "Name on the payment: {value}",
       "taxId": "NIF: {value}",
       "consumer": "NIF: 999999990 (Consumidor final)",
       "address": "Address: {value}",
       "description": "Description: {value}",
-      "amount": "Amount: {value}"
+      "amount": "Amount: {value}",
+      "refunded": "Refunded: {value}"
     },
     "textLabel": "Text to copy",
     "copy": "Copy text",
     "copyTaxId": "Copy the tax number",
     "copied": "Copied.",
-    "copyFailed": "Couldn't copy. Select the text and copy it by hand."
+    "copyFailed": "Couldn't copy. Select the text and copy it by hand.",
+    "loadError": "The clients' invoice data couldn't be loaded. Reload the page to try again."
   }
 }

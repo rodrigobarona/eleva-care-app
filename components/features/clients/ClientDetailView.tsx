@@ -3,6 +3,7 @@
 import { RecordDialog } from '@/components/features/appointments/RecordDialog';
 import { ClientInvoiceDataDialog } from '@/components/features/invoicing/ClientInvoiceDataDialog';
 import {
+  Callout,
   EmptyState,
   PageContainer,
   PageHeader,
@@ -58,6 +59,8 @@ export type ClientPackView = {
 };
 
 export type ClientDetailViewModel = {
+  /** The clients' invoice data couldn't be loaded: say so, since its buttons are missing. */
+  invoiceDataUnavailable: boolean;
   name: string;
   email: string;
   phone: string | null;
@@ -95,6 +98,7 @@ export function BackToClients() {
 
 export function ClientDetailView({ client }: { client: ClientDetailViewModel }) {
   const t = useTranslations('app.clients.detail');
+  const tInvoice = useTranslations('app.common.clientInvoice');
 
   return (
     <PageContainer>
@@ -128,6 +132,9 @@ export function ClientDetailView({ client }: { client: ClientDetailViewModel }) 
           }
         />
       </div>
+
+      {/* Buttons that are simply missing would look like "no data was given". */}
+      {client.invoiceDataUnavailable && <Callout tone="warning">{tInvoice('loadError')}</Callout>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat

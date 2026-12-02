@@ -92,7 +92,8 @@
       "paymentName": "Nome no pagamento",
       "address": "Morada",
       "description": "Descrição",
-      "amount": "Valor pago"
+      "amount": "Valor pago",
+      "refunded": "Reembolsado"
     },
     "notGiven": "Sem indicação",
     "consumerHint": "O cliente não indicou NIF. Fature como «Consumidor final» (NIF 999999990).",
@@ -100,16 +101,19 @@
     "packDescription": "{service} (pack adquirido a {date})",
     "text": {
       "client": "Cliente: {value}",
+      "paymentName": "Nome no pagamento: {value}",
       "taxId": "NIF: {value}",
       "consumer": "NIF: 999999990 (Consumidor final)",
       "address": "Morada: {value}",
       "description": "Descrição: {value}",
-      "amount": "Valor: {value}"
+      "amount": "Valor: {value}",
+      "refunded": "Reembolsado: {value}"
     },
     "textLabel": "Texto para copiar",
     "copy": "Copiar texto",
     "copyTaxId": "Copiar o NIF",
     "copied": "Copiado.",
-    "copyFailed": "Não foi possível copiar. Selecione o texto e copie-o à mão."
+    "copyFailed": "Não foi possível copiar. Selecione o texto e copie-o à mão.",
+    "loadError": "Não foi possível carregar os dados para fatura dos clientes. Recarregue a página para tentar novamente."
   }
 }

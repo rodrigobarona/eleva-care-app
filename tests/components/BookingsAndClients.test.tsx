@@ -55,8 +55,9 @@ describe('AppointmentCard', () => {
       paymentName: null,
       address: null,
       serviceName: 'First session',
-      date: '10/06/2026',
+      date: '2026-06-10',
       amount: '€60.00',
+      refunded: null,
     };
     const { rerender } = render(
       <AppointmentCard
@@ -245,6 +246,7 @@ describe('ClientDetailView', () => {
     ],
     booking: null,
     timeZone: 'Europe/Lisbon',
+    invoiceDataUnavailable: false,
   };
 
   it('shows the client with stats, sessions and packs', () => {

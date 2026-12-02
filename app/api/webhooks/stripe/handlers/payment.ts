@@ -50,6 +50,7 @@ import { redisManager } from '@/lib/redis/manager';
 import { findBlockedDateConflict } from '@/lib/utils/blocked-dates';
 import { extractLocaleFromPaymentIntent, toBookingLocale } from '@/lib/utils/locale';
 import { logAuditEvent } from '@/lib/utils/server/audit';
+import { recordClientRefund } from '@/server/client-billing-details';
 import {
   getLocalizedEventName,
   inviteEventName,
@@ -2243,6 +2244,9 @@ async function cancelPackPurchaseRow(
 
 export async function handleChargeRefunded(charge: Stripe.Charge) {
   console.log('Payment refunded:', charge.id);
+
+  // What the expert sees as refunded on the client's invoice data. Never throws.
+  await recordClientRefund(charge);
 
   // Find the payment transfer record using the payment intent ID
   const paymentIntentId = charge.payment_intent;

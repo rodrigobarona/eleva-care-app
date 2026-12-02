@@ -58,6 +58,17 @@ describe('clientBillingDetailsFromCheckout', () => {
     expect(details?.taxId).toBe('515001708');
   });
 
+  it('does not reach for an older number when the field was left empty', () => {
+    // Stripe can carry a number the client gave on an earlier checkout.
+    const details = clientBillingDetailsFromCheckout(
+      checkout({
+        custom_fields: [{ key: 'nif', text: { value: '' } }],
+        customer_details: { name: 'Ana Silva', tax_ids: [{ value: 'PT123456789' }] },
+      }),
+    );
+    expect(details?.taxId).toBe('');
+  });
+
   it('reads the number older checkouts collected through Stripe', () => {
     const details = clientBillingDetailsFromCheckout(
       checkout({
@@ -148,7 +159,7 @@ describe('toClientInvoiceData', () => {
     money,
     countryName,
   };
-  const details = clientBillingDetailsFromCheckout(checkout())!;
+  const details = { ...clientBillingDetailsFromCheckout(checkout())!, amountRefunded: 0 };
 
   it('puts together what the window shows, with the amount Stripe charged', () => {
     expect(toClientInvoiceData({ ...base, details })).toEqual({
@@ -160,7 +171,14 @@ describe('toClientInvoiceData', () => {
       serviceName: 'Pelvic health consult',
       date: '03/12/2026',
       amount: '70.00 EUR',
+      refunded: null,
     });
+  });
+
+  it('says what was refunded since', () => {
+    expect(
+      toClientInvoiceData({ ...base, details: { ...details, amountRefunded: 2000 } }),
+    ).toMatchObject({ amount: '70.00 EUR', refunded: '20.00 EUR' });
   });
 
   it('shows the name on the payment only when someone else paid', () => {

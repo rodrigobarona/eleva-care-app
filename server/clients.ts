@@ -42,6 +42,8 @@ export type ClientSession = {
   payment: ClientSessionPayment;
   /** The Stripe checkout the session was booked at; null for a free one. */
   checkoutSessionId: string | null;
+  /** The name this session was booked under (a client can change it between bookings). */
+  bookedAs: string;
   /** What the client paid or owes (cents); null for a free session. */
   clientPaid: number | null;
   /** What the expert earns, when it counts as earnings (cents). */
@@ -67,6 +69,8 @@ export type ClientPack = {
   currency: string;
   /** The Stripe checkout the pack was bought at. */
   checkoutSessionId: string | null;
+  /** The name the pack was bought under; null when none was given. */
+  boughtAs: string | null;
 };
 
 export type ClientSummary = {
@@ -194,6 +198,7 @@ function toClientPack(pack: PackRow, now: Date): ClientPack {
     clientPaid: pack.grossAmount ?? pack.packPrice,
     currency: (pack.currency ?? pack.packCurrency).toUpperCase(),
     checkoutSessionId: pack.stripeSessionId,
+    boughtAs: pack.buyerName?.trim() || null,
   };
 }
 
@@ -510,6 +515,7 @@ export function buildClientDetail(
       guestNotes: meeting.guestNotes,
       payment,
       checkoutSessionId: meeting.stripeSessionId,
+      bookedAs: meeting.guestName,
       clientPaid:
         payment === 'free'
           ? null

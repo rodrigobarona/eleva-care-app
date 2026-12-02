@@ -27,11 +27,14 @@ function describe(data: ClientInvoiceData, t: Translator): string {
 export function clientInvoiceText(data: ClientInvoiceData, t: Translator): string {
   return [
     t('text.client', { value: data.clientName }),
+    // The tax number and address are the payer's: say so when it isn't the client.
+    data.paymentName && t('text.paymentName', { value: data.paymentName }),
     // Without a number the invoice goes to "Consumidor final".
     data.taxId ? t('text.taxId', { value: data.taxId }) : t('text.consumer'),
     data.address && t('text.address', { value: data.address }),
     t('text.description', { value: describe(data, t) }),
     t('text.amount', { value: data.amount }),
+    data.refunded && t('text.refunded', { value: data.refunded }),
   ]
     .filter(Boolean)
     .join('\n');
@@ -110,6 +113,7 @@ export function ClientInvoiceDataDialog({ data }: { data: ClientInvoiceData }) {
           <Row label={t('fields.address')}>{data.address ?? missing}</Row>
           <Row label={t('fields.description')}>{describe(data, t)}</Row>
           <Row label={t('fields.amount')}>{data.amount}</Row>
+          {data.refunded && <Row label={t('fields.refunded')}>{data.refunded}</Row>}
         </dl>
 
         {!data.taxId && <Callout tone="info">{t('consumerHint')}</Callout>}
