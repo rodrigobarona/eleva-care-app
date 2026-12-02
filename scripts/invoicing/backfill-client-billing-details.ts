@@ -24,7 +24,7 @@ async function main() {
   const { isNotNull } = await import('drizzle-orm');
   const { db } = await import('../../drizzle/db');
   const { MeetingTable, PackPurchaseTable } = await import('../../drizzle/schema');
-  const { saveClientBillingDetails, setClientRefundedAmount } = await import(
+  const { saveClientBillingDetails, syncClientRefundedAmount } = await import(
     '../../server/client-billing-details'
   );
   console.log(apply ? 'Copying (writing)…' : 'Dry run: nothing is written. Add --apply to write.');
@@ -77,7 +77,10 @@ async function main() {
     if (refunded > 0) totals.refunded += 1;
     if (apply) {
       await saveClientBillingDetails(details);
-      if (details.paymentIntentId) await setClientRefundedAmount(details.paymentIntentId, refunded);
+      // The total Stripe gave with this very listing: no second request per payment.
+      if (details.paymentIntentId) {
+        await syncClientRefundedAmount(details.paymentIntentId, async () => refunded);
+      }
     }
   }
 

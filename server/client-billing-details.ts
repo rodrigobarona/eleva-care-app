@@ -1,3 +1,4 @@
+import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { ClientBillingDetailsTable } from '@/drizzle/schema';
 import { alertAdmin } from '@/lib/monitoring/admin-alert';
@@ -8,6 +9,7 @@ import {
   type StoredClientBillingDetails,
 } from '@/lib/payments/client-billing-details';
 import { eq, inArray } from 'drizzle-orm';
+import Stripe from 'stripe';
 
 /**
  * Saves (or refreshes) the billing details of one paid Checkout. What was
@@ -25,6 +27,51 @@ export async function saveClientBillingDetails(details: ClientBillingDetails): P
     });
 }
 
+/** What has been refunded on a payment so far, in cents; null when it can't be told. */
+export type RefundReader = (paymentIntentId: string) => Promise<number | null>;
+
+let stripeClient: Stripe | null = null;
+
+const readRefundedFromStripe: RefundReader = async (paymentIntentId) => {
+  stripeClient ??= new Stripe(process.env.STRIPE_SECRET_KEY ?? '', {
+    apiVersion: STRIPE_CONFIG.API_VERSION as Stripe.LatestApiVersion,
+  });
+  const intent = await stripeClient.paymentIntents.retrieve(paymentIntentId, {
+    expand: ['latest_charge'],
+  });
+  const charge = intent.latest_charge;
+  return charge && typeof charge === 'object' ? charge.amount_refunded : null;
+};
+
+/**
+ * Brings the refunded amount of a payment in step with Stripe. It stores the
+ * total Stripe holds now, never the one an event carried: events can arrive
+ * out of order, and a refund that fails lowers the total again.
+ */
+export async function syncClientRefundedAmount(
+  paymentIntentId: string,
+  readRefunded: RefundReader = readRefundedFromStripe,
+): Promise<void> {
+  const refunded = await readRefunded(paymentIntentId);
+  if (refunded === null) return;
+  await db
+    .update(ClientBillingDetailsTable)
+    .set({ amountRefunded: Math.max(0, refunded) })
+    .where(eq(ClientBillingDetailsTable.stripePaymentIntentId, paymentIntentId));
+}
+
+/** Reports a refunded amount that could not be brought up to date. Never throws. */
+async function alertRefundNotSaved(paymentIntentId: string, error: unknown): Promise<void> {
+  await alertAdmin({
+    key: `client-billing-details-refund-not-saved:${paymentIntentId}`,
+    title: "A refund was not recorded on a client's invoice data",
+    action:
+      'Run scripts/invoicing/backfill-client-billing-details.ts --apply to copy it from Stripe.',
+    details: { paymentIntentId },
+    error,
+  }).catch(() => {});
+}
+
 /**
  * Keeps the client's billing details from a Checkout Session event. Called
  * by the Stripe webhook after the booking itself is handled, and written so
@@ -32,10 +79,16 @@ export async function saveClientBillingDetails(details: ClientBillingDetails): P
  * (the details stay in Stripe and can be copied again with
  * scripts/invoicing/backfill-client-billing-details.ts).
  */
-export async function recordClientBillingDetails(session: CheckoutSessionBilling): Promise<void> {
+export async function recordClientBillingDetails(
+  session: CheckoutSessionBilling,
+  readRefunded: RefundReader = readRefundedFromStripe,
+): Promise<void> {
+  let paymentIntentId: string | null = null;
   try {
     const details = clientBillingDetailsFromCheckout(session);
-    if (details) await saveClientBillingDetails(details);
+    if (!details) return;
+    await saveClientBillingDetails(details);
+    paymentIntentId = details.paymentIntentId;
   } catch (error) {
     // Without this row the expert sees no "Invoice data" on the session.
     await alertAdmin({
@@ -47,44 +100,35 @@ export async function recordClientBillingDetails(session: CheckoutSessionBilling
       details: { checkoutSessionId: session?.id },
       error,
     }).catch(() => {});
+    return;
+  }
+
+  // A refund can be handled before this row existed, and found nothing to
+  // update then: pick it up now.
+  if (!paymentIntentId) return;
+  try {
+    await syncClientRefundedAmount(paymentIntentId, readRefunded);
+  } catch (error) {
+    await alertRefundNotSaved(paymentIntentId, error);
   }
 }
 
-/** Sets what has been refunded so far on the checkout a payment belongs to. */
-export async function setClientRefundedAmount(
-  paymentIntentId: string,
-  amountRefunded: number,
-): Promise<void> {
-  await db
-    .update(ClientBillingDetailsTable)
-    .set({ amountRefunded: Math.max(0, amountRefunded) })
-    .where(eq(ClientBillingDetailsTable.stripePaymentIntentId, paymentIntentId));
-}
-
 /**
- * Keeps the refunded amount in step with Stripe, so the "Invoice data" window
- * shows what the client got back. Called by the refund webhook and, like the
- * function above, never allowed to fail it.
+ * Keeps the refunded amount in step with Stripe after a refund event, so the
+ * "Invoice data" window shows what the client got back. Like the function
+ * above, it is never allowed to fail the webhook that calls it.
  */
-export async function recordClientRefund(charge: {
-  id?: string;
-  payment_intent?: string | { id: string } | null;
-  amount_refunded?: number | null;
-}): Promise<void> {
+export async function recordClientRefund(
+  payment: { payment_intent?: string | { id: string } | null } | null | undefined,
+  readRefunded: RefundReader = readRefundedFromStripe,
+): Promise<void> {
+  const intent = payment?.payment_intent;
+  const paymentIntentId = typeof intent === 'string' ? intent : intent?.id;
+  if (!paymentIntentId) return;
   try {
-    const intent = charge?.payment_intent;
-    const paymentIntentId = typeof intent === 'string' ? intent : intent?.id;
-    if (!paymentIntentId) return;
-    await setClientRefundedAmount(paymentIntentId, charge.amount_refunded ?? 0);
+    await syncClientRefundedAmount(paymentIntentId, readRefunded);
   } catch (error) {
-    await alertAdmin({
-      key: `client-billing-details-refund-not-saved:${charge?.id ?? 'unknown'}`,
-      title: "A refund was not recorded on a client's invoice data",
-      action:
-        'Run scripts/invoicing/backfill-client-billing-details.ts --apply to copy it from Stripe.',
-      details: { chargeId: charge?.id },
-      error,
-    }).catch(() => {});
+    await alertRefundNotSaved(paymentIntentId, error);
   }
 }
 

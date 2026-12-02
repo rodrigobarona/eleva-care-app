@@ -2412,6 +2412,9 @@ export async function handleRefundUpdated(refund: Stripe.Refund) {
 
   console.log('Refund updated:', { refundId, status: refundStatus, paymentIntentId });
 
+  // A refund that failed or was canceled is no longer refunded. Never throws.
+  await recordClientRefund(refund);
+
   if (!paymentIntentId) {
     console.warn(`Refund ${refundId} has no payment_intent — cannot reverse DB state.`);
     return;

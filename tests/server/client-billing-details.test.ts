@@ -20,6 +20,9 @@ const alert = alertAdmin as jest.MockedFunction<typeof alertAdmin>;
 const onConflictDoUpdate = jest.fn();
 const values = jest.fn(() => ({ onConflictDoUpdate }));
 
+/** Stripe reports nothing refunded. */
+const noRefund = async () => 0;
+
 const session = {
   id: 'cs_1',
   payment_status: 'paid',
@@ -41,7 +44,7 @@ beforeEach(() => {
 
 describe('recordClientBillingDetails', () => {
   it('saves the details of a paid checkout under its id', async () => {
-    await recordClientBillingDetails(session);
+    await recordClientBillingDetails(session, noRefund);
 
     expect(values).toHaveBeenCalledWith({
       stripeCheckoutSessionId: 'cs_1',
@@ -64,26 +67,47 @@ describe('recordClientBillingDetails', () => {
     expect(alert).not.toHaveBeenCalled();
   });
 
+  it('picks up a refund that was handled before the row existed', async () => {
+    await recordClientBillingDetails(session, async () => 7000);
+    expect(updateSet).toHaveBeenCalledWith({ amountRefunded: 7000 });
+
+    // The checkout itself is saved even if the refund can't be read.
+    jest.clearAllMocks();
+    insert.mockReturnValue({ values });
+    await recordClientBillingDetails(session, async () => {
+      throw new Error('Stripe is down');
+    });
+    expect(onConflictDoUpdate).toHaveBeenCalledTimes(1);
+    expect(alert.mock.calls[0][0]).toMatchObject({
+      key: 'client-billing-details-refund-not-saved:pi_1',
+    });
+  });
+
   it('saves nothing when nothing was charged', async () => {
-    await recordClientBillingDetails({ ...session, amount_total: 0, payment_intent: null });
-    await recordClientBillingDetails({ ...session, payment_status: 'unpaid' });
+    await recordClientBillingDetails(
+      { ...session, amount_total: 0, payment_intent: null },
+      noRefund,
+    );
+    await recordClientBillingDetails({ ...session, payment_status: 'unpaid' }, noRefund);
     expect(insert).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('never throws: the payment webhook must not fail because of it', async () => {
     onConflictDoUpdate.mockRejectedValue(new Error('database down'));
-    await expect(recordClientBillingDetails(session)).resolves.toBeUndefined();
+    await expect(recordClientBillingDetails(session, noRefund)).resolves.toBeUndefined();
 
     insert.mockImplementation(() => {
       throw new Error('relation "client_billing_details" does not exist');
     });
-    await expect(recordClientBillingDetails(session)).resolves.toBeUndefined();
+    await expect(recordClientBillingDetails(session, noRefund)).resolves.toBeUndefined();
 
     // Even a malformed event object, or a failing alert, is survived.
     alert.mockRejectedValue(new Error('email down'));
     await expect(
       recordClientBillingDetails(
         null as unknown as Parameters<typeof recordClientBillingDetails>[0],
+        noRefund,
       ),
     ).resolves.toBeUndefined();
 
@@ -97,26 +121,41 @@ describe('recordClientBillingDetails', () => {
 });
 
 describe('recordClientRefund', () => {
-  it('records what was refunded on the payment', async () => {
-    await recordClientRefund({ id: 'ch_1', payment_intent: 'pi_1', amount_refunded: 2000 });
-    expect(updateSet).toHaveBeenCalledWith({ amountRefunded: 2000 });
+  it('stores what Stripe holds now, not what the event carried', async () => {
+    // An older event (2000 refunded) handled after a newer one (7000).
+    const stale = { id: 'ch_1', payment_intent: 'pi_1', amount_refunded: 2000 };
+    await recordClientRefund(stale, async () => 7000);
+    expect(updateSet).toHaveBeenCalledWith({ amountRefunded: 7000 });
     expect(updateWhere).toHaveBeenCalledTimes(1);
 
-    await recordClientRefund({ id: 'ch_1', payment_intent: { id: 'pi_1' }, amount_refunded: 7000 });
-    expect(updateSet).toHaveBeenLastCalledWith({ amountRefunded: 7000 });
+    // A refund that failed: the total goes back down.
+    await recordClientRefund({ payment_intent: { id: 'pi_1' } }, async () => 0);
+    expect(updateSet).toHaveBeenLastCalledWith({ amountRefunded: 0 });
   });
 
-  it('does nothing for a charge without a payment, and never throws', async () => {
-    await recordClientRefund({ id: 'ch_2', payment_intent: null, amount_refunded: 500 });
+  it('does nothing without a payment, or when Stripe cannot tell', async () => {
+    await recordClientRefund({ payment_intent: null }, async () => 500);
+    await recordClientRefund(null, async () => 500);
+    await recordClientRefund({ payment_intent: 'pi_1' }, async () => null);
     expect(update).not.toHaveBeenCalled();
+  });
 
+  it('never throws, and reports what it could not record', async () => {
     updateWhere.mockRejectedValue(new Error('database down'));
     await expect(
-      recordClientRefund({ id: 'ch_3', payment_intent: 'pi_3', amount_refunded: 500 }),
+      recordClientRefund({ payment_intent: 'pi_3' }, async () => 500),
     ).resolves.toBeUndefined();
-    expect(alert.mock.calls[0][0]).toMatchObject({
-      key: 'client-billing-details-refund-not-saved:ch_3',
-    });
+
+    await expect(
+      recordClientRefund({ payment_intent: 'pi_4' }, async () => {
+        throw new Error('Stripe is down');
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(alert.mock.calls.map(([call]) => call.key)).toEqual([
+      'client-billing-details-refund-not-saved:pi_3',
+      'client-billing-details-refund-not-saved:pi_4',
+    ]);
   });
 });
 

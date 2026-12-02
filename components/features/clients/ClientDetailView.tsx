@@ -352,9 +352,10 @@ function SessionItem({
           </blockquote>
         )}
 
-        {!cancelled && (
+        {/* A refunded session keeps its invoice data: the expert may owe a credit note. */}
+        {(!cancelled || session.invoiceData) && (
           <div className="flex flex-wrap gap-2">
-            {upcoming && session.meetingUrl && (
+            {!cancelled && upcoming && session.meetingUrl && (
               <Button size="sm" asChild>
                 <a href={session.meetingUrl} target="_blank" rel="noopener noreferrer">
                   <Video aria-hidden />
@@ -362,13 +363,15 @@ function SessionItem({
                 </a>
               </Button>
             )}
-            <RecordDialog
-              meetingId={session.id}
-              guestName={client.name}
-              guestEmail={client.email}
-              appointmentDate={session.startTime}
-              timeZone={client.timeZone}
-            />
+            {!cancelled && (
+              <RecordDialog
+                meetingId={session.id}
+                guestName={client.name}
+                guestEmail={client.email}
+                appointmentDate={session.startTime}
+                timeZone={client.timeZone}
+              />
+            )}
             {session.invoiceData && <ClientInvoiceDataDialog data={session.invoiceData} />}
           </div>
         )}

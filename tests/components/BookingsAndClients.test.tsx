@@ -265,4 +265,37 @@ describe('ClientDetailView', () => {
       '/appointments/patients',
     );
   });
+
+  it('keeps the invoice data of a refunded session, without its other actions', () => {
+    const invoiceData = {
+      kind: 'session' as const,
+      clientName: 'Ana Silva',
+      taxId: '123456789',
+      paymentName: null,
+      address: null,
+      serviceName: 'First session',
+      date: '2026-06-01',
+      amount: '€60.00',
+      refunded: '€60.00',
+    };
+    render(
+      <ClientDetailView
+        client={{
+          ...client,
+          past: [{ ...client.past[0], payment: 'refunded', invoiceData }],
+          invoiceDataUnavailable: true,
+        }}
+      />,
+    );
+
+    // The expert may owe a credit note: the data stays one click away.
+    expect(screen.getByRole('button', { name: 'Invoice data for Ana Silva' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /notes/i })).not.toBeInTheDocument();
+    // And a failed load is said, not hidden.
+    expect(
+      screen.getByText(
+        "The clients' invoice data couldn't be loaded. Reload the page to try again.",
+      ),
+    ).toBeInTheDocument();
+  });
 });
