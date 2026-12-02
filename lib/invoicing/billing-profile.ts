@@ -68,9 +68,19 @@ export function isValidPortugueseNif(value: string): boolean {
   return control === Number(nif[8]);
 }
 
+/**
+ * The number Portuguese invoicing software uses for an unnamed private
+ * customer ("Consumidor final"). Its control digit is right, but it belongs
+ * to nobody.
+ */
+export const GENERIC_CONSUMER_NIF = '999999990';
+
+/** A tax number that identifies a person or company (never the generic consumer one). */
 export function isValidTaxId(value: string, country: string): boolean {
   const taxId = normalizeTaxId(value);
-  if (country === 'PT') return isValidPortugueseNif(taxId);
+  if (country === 'PT') {
+    return isValidPortugueseNif(taxId) && taxId.replace(/^PT/, '') !== GENERIC_CONSUMER_NIF;
+  }
   return /^[A-Z0-9]{4,20}$/.test(taxId);
 }
 

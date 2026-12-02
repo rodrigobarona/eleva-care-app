@@ -1,5 +1,6 @@
 import {
   billingProfileSchema,
+  GENERIC_CONSUMER_NIF,
   isBillingProfileComplete,
   isValidPortugueseNif,
   isValidPostcode,
@@ -41,10 +42,18 @@ describe('tax numbers and postcodes by country', () => {
   });
 
   it('checks the control digit only for Portugal', () => {
+    expect(isValidTaxId('123456789', 'PT')).toBe(true);
     expect(isValidTaxId('123456780', 'PT')).toBe(false);
     expect(isValidTaxId('B12345678', 'ES')).toBe(true);
     expect(isValidTaxId('ab', 'ES')).toBe(false);
     expect(isValidTaxId('B1234$678', 'ES')).toBe(false);
+  });
+
+  it('refuses the "Consumidor final" number: it identifies nobody', () => {
+    expect(isValidPortugueseNif(GENERIC_CONSUMER_NIF)).toBe(true);
+    expect(isValidTaxId('999999990', 'PT')).toBe(false);
+    expect(isValidTaxId('PT 999 999 990', 'PT')).toBe(false);
+    expect(billingProfileSchema.safeParse({ ...valid, taxId: '999999990' }).success).toBe(false);
   });
 
   it('wants 1234-567 in Portugal and something short elsewhere', () => {
