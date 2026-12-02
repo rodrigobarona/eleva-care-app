@@ -1537,9 +1537,11 @@
     "linkSentTitle": "Verifique o seu email",
     "linkSentDescription": "Se houver packs para esse endereço, enviámos-lhe um link. O link é válido durante 24 horas.",
     "linkInvalid": "Este link expirou ou não é válido. Introduza o seu email e enviamos-lhe um novo.",
+    "emailInvalid": "Introduza um endereço de email válido.",
     "tooManyRequests": "Demasiados pedidos. Tente novamente dentro de uma hora.",
     "showingFor": "Packs de <strong>{email}</strong>",
     "useAnotherEmail": "Usar outro email",
+    "seeAllPacks": "Ver todos os meus packs",
     "status": {
       "active": "Ativo",
       "fully_redeemed": "Totalmente usado",

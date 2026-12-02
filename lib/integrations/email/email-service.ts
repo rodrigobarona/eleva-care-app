@@ -1733,7 +1733,7 @@ export class ElevaEmailService {
    *   promotionCode: 'PACK-XYZ-123',
    *   expiresAt: '2026-12-31T23:59:59.000Z',
    *   bookingUrl: 'https://eleva.care/en/patricia-mota',
-   *   myPacksUrl: 'https://eleva.care/en/my-packs?token=…',
+   *   myPacksUrl: 'https://eleva.care/api/my-packs/open?locale=en&token=…',
    *   locale: 'en',
    * });
    * ```

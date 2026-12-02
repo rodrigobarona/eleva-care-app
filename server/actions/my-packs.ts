@@ -3,31 +3,42 @@
 import * as Sentry from '@sentry/nextjs';
 import { db } from '@/drizzle/db';
 import { PackPurchaseTable } from '@/drizzle/schema';
-import { defaultLocale, type Locale, locales } from '@/lib/i18n/routing';
 import { triggerWorkflow } from '@/lib/integrations/email';
-import { RateLimitCache } from '@/lib/redis/manager';
+import { redisManager } from '@/lib/redis/manager';
+import { toRoutingLocale } from '@/lib/utils/locale';
 import {
-  MY_PACKS_LINK_TTL_SECONDS,
-  myPacksPath,
+  createMyPacksToken,
+  MY_PACKS_COOKIE,
+  myPacksLinkPath,
   normalizePackEmail,
+  requestedLinkExpiry,
 } from '@/lib/utils/server/my-packs-token';
 import { eq } from 'drizzle-orm';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import crypto from 'node:crypto';
 
-const RATE_LIMITS = {
-  /** Links sent to one address. */
-  EMAIL: { maxAttempts: 3, windowSeconds: 3600 },
-  /** Requests from one IP address. */
-  IP: { maxAttempts: 10, windowSeconds: 3600 },
-} as const;
+const WINDOW_SECONDS = 3600;
+/** Links sent to one address in an hour. */
+const MAX_PER_EMAIL = 3;
+/** Requests from one IP address in an hour. */
+const MAX_PER_IP = 10;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function toLocale(value: FormDataEntryValue | null): Locale {
-  return (locales as readonly string[]).includes(String(value)) ? (value as Locale) : defaultLocale;
+/**
+ * Counts one request against `key` and returns the count in the current hour.
+ * INCR is atomic, so requests sent at the same time cannot all slip under the
+ * limit (a separate "check, then record" lets them).
+ */
+async function countRequest(key: string): Promise<number> {
+  // Creates the counter with its expiry; a no-op when it already exists.
+  await redisManager.setNx(key, '0', WINDOW_SECONDS);
+  const count = await redisManager.incr(key);
+  // The counter expired between the two calls: INCR recreated it without one.
+  if (count === 1) await redisManager.expire(key, WINDOW_SECONDS);
+  return count;
 }
 
 /**
@@ -39,11 +50,11 @@ function toLocale(value: FormDataEntryValue | null): Locale {
  * runs after the response, so the page cannot be used to find out who bought one.
  */
 export async function requestMyPacksLink(formData: FormData): Promise<never> {
-  const locale = toLocale(formData.get('locale'));
+  const locale = toRoutingLocale(String(formData.get('locale') ?? ''));
   const page = `/${locale}/my-packs`;
 
   const email = normalizePackEmail(String(formData.get('email') ?? ''));
-  if (email.length > 254 || !EMAIL_PATTERN.test(email)) redirect(page);
+  if (email.length > 254 || !EMAIL_PATTERN.test(email)) redirect(`${page}?status=invalid`);
 
   const requestHeaders = await headers();
   const clientIp =
@@ -51,23 +62,13 @@ export async function requestMyPacksLink(formData: FormData): Promise<never> {
     requestHeaders.get('x-real-ip') ||
     'unknown';
   // No email addresses in Redis keys.
-  const emailKey = `my-packs-link:email:${crypto.createHash('sha256').update(email).digest('hex')}`;
-  const ipKey = `my-packs-link:ip:${clientIp}`;
+  const emailHash = crypto.createHash('sha256').update(email).digest('hex');
 
-  const [emailLimit, ipLimit] = await Promise.all([
-    RateLimitCache.checkRateLimit(
-      emailKey,
-      RATE_LIMITS.EMAIL.maxAttempts,
-      RATE_LIMITS.EMAIL.windowSeconds,
-    ),
-    RateLimitCache.checkRateLimit(ipKey, RATE_LIMITS.IP.maxAttempts, RATE_LIMITS.IP.windowSeconds),
+  const [emailCount, ipCount] = await Promise.all([
+    countRequest(`my-packs-link:email:${emailHash}`),
+    countRequest(`my-packs-link:ip:${clientIp}`),
   ]);
-  if (!emailLimit.allowed || !ipLimit.allowed) redirect(`${page}?status=limited`);
-
-  await Promise.all([
-    RateLimitCache.recordAttempt(emailKey, RATE_LIMITS.EMAIL.windowSeconds),
-    RateLimitCache.recordAttempt(ipKey, RATE_LIMITS.IP.windowSeconds),
-  ]);
+  if (emailCount > MAX_PER_EMAIL || ipCount > MAX_PER_IP) redirect(`${page}?status=limited`);
 
   after(async () => {
     try {
@@ -79,14 +80,12 @@ export async function requestMyPacksLink(formData: FormData): Promise<never> {
       if (!purchase) return;
 
       const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://eleva.care';
+      const token = createMyPacksToken({ scope: 'email', email }, requestedLinkExpiry());
       // A failed send is logged and reported to Sentry inside triggerWorkflow.
       await triggerWorkflow({
         workflowId: 'my-packs-link',
         to: { subscriberId: 'guest_my-packs-link', email },
-        payload: {
-          myPacksUrl: `${baseUrl}${myPacksPath(locale, email, MY_PACKS_LINK_TTL_SECONDS.requested)}`,
-          locale,
-        },
+        payload: { myPacksUrl: `${baseUrl}${myPacksLinkPath(locale, token)}`, locale },
       });
     } catch (error) {
       console.error('Failed to send the My packs link:', error);
@@ -95,4 +94,10 @@ export async function requestMyPacksLink(formData: FormData): Promise<never> {
   });
 
   redirect(`${page}?status=sent`);
+}
+
+/** Closes the packs opened from a link (forgets the cookie) and shows the form. */
+export async function closeMyPacks(formData: FormData): Promise<never> {
+  (await cookies()).delete(MY_PACKS_COOKIE);
+  redirect(`/${toRoutingLocale(String(formData.get('locale') ?? ''))}/my-packs`);
 }

@@ -82,7 +82,7 @@ export function myPacksLinkSubject({ locale }: { locale?: string | null }): stri
  *
  * @example
  * ```tsx
- * <MyPacksLink myPacksUrl="https://eleva.care/pt/my-packs?token=…" locale="pt" />
+ * <MyPacksLink myPacksUrl="https://eleva.care/api/my-packs/open?locale=pt&token=…" locale="pt" />
  * ```
  */
 export const MyPacksLink = ({ myPacksUrl, locale }: MyPacksLinkProps) => {
@@ -131,6 +131,6 @@ export default MyPacksLink;
 
 // Sample data for React Email preview only — never used in production rendering.
 MyPacksLink.PreviewProps = {
-  myPacksUrl: 'https://eleva.care/my-packs?token=sample',
+  myPacksUrl: 'https://eleva.care/api/my-packs/open?locale=en&token=sample',
   locale: 'en',
 } as MyPacksLinkProps;

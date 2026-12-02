@@ -6,30 +6,44 @@ import 'server-only';
  * @fileoverview Signed links to the "My packs" page.
  *
  * Clients have no account, so the page used to list the packs of any email
- * typed into it. Now it lists them only for a link we sent to that email: the
- * link carries the email and an expiry, signed with HMAC.
+ * typed into it. Now it lists them only for a link we emailed:
+ *
+ * - The emails about one pack (purchase confirmation, session used) carry a
+ *   link to that one purchase. Whoever has the email already has its booking
+ *   code, so the link shows them nothing more.
+ * - A link asked for on the page goes to the typed address and opens every
+ *   pack bought with it: owning the inbox is the proof.
+ *
+ * A link opens `/api/my-packs/open`, which moves the token into an http-only
+ * cookie and redirects to the page, so the token is never part of a page URL
+ * (page URLs are sent to analytics and error tracking).
  *
  * The secret is the one the private booking links use
  * (`PRIVATE_BOOKING_LINK_SECRET`, falling back to `CLERK_SECRET_KEY`). The
  * purpose below is part of what is signed, so a token made for one of the two
- * features never verifies for the other.
+ * features never verifies for the other. Changing the secret ends every link
+ * already sent; the page then offers to email a new one.
  */
 
 const SECRET = ENV_CONFIG.PRIVATE_BOOKING_LINK_SECRET || ENV_CONFIG.CLERK_SECRET_KEY;
 const PURPOSE = 'my-packs:v1';
 
-const DAY_SECONDS = 24 * 60 * 60;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const MY_PACKS_LINK_TTL_SECONDS = {
-  /** Links in the emails about a pack. A pack is valid for 365 days at most. */
-  packEmail: 400 * DAY_SECONDS,
-  /** A link someone asked for on the page, or the one on the purchase success page. */
-  requested: DAY_SECONDS,
-} as const;
+/** Cookie that holds the token once a link has been opened. */
+export const MY_PACKS_COOKIE = 'eleva_my_packs';
+/** How long an opened link keeps the page open in that browser. */
+export const MY_PACKS_COOKIE_MAX_AGE_SECONDS = 24 * 60 * 60;
+
+export type MyPacksAccess =
+  /** Every pack bought with this address (trimmed, lower-cased, as stored). */
+  { scope: 'email'; email: string } | { scope: 'purchase'; purchaseId: string };
 
 interface MyPacksTokenBody {
-  /** Buyer email, trimmed and lower-cased (as stored in `pack_purchases`). */
-  e: string;
+  /** Buyer email (scope `email`). */
+  e?: string;
+  /** `pack_purchases.id` (scope `purchase`). */
+  p?: string;
   /** Expiry as Unix epoch seconds. */
   x: number;
 }
@@ -38,41 +52,57 @@ export function normalizePackEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+/** Expiry of a link someone asked for on the page: 24 hours. */
+export function requestedLinkExpiry(now: Date = new Date()): Date {
+  return new Date(now.getTime() + DAY_MS);
+}
+
+/**
+ * Expiry of the link in the emails about one purchase: 30 days after the pack
+ * ends (a pack without an end date: 395 days after it was bought; packs are
+ * valid for 365 days at most). The same purchase always gets the same expiry,
+ * so a resent email is byte-for-byte the one already sent.
+ */
+export function purchaseLinkExpiry(
+  packExpiresAt: Date | null | undefined,
+  purchasedAt: Date,
+): Date {
+  const packEnd = packExpiresAt ?? new Date(purchasedAt.getTime() + 365 * DAY_MS);
+  return new Date(packEnd.getTime() + 30 * DAY_MS);
+}
+
 function sign(body: string): string {
   return crypto.createHmac('sha256', SECRET).update(`${PURPOSE}.${body}`).digest('base64url');
 }
 
 /**
- * Creates a token that opens the packs bought with `email` for `ttlSeconds`.
- * Throws if no signing secret is configured, so a forgeable token is never issued.
+ * Creates a token that opens `access` until `expiresAt`. Throws if no signing
+ * secret is configured, so a forgeable token is never issued.
  */
-export function createMyPacksToken(
-  email: string,
-  ttlSeconds: number,
-  { now = new Date() }: { now?: Date } = {},
-): string {
+export function createMyPacksToken(access: MyPacksAccess, expiresAt: Date): string {
   if (!SECRET) {
     throw new Error(
       'Cannot create a My packs link: PRIVATE_BOOKING_LINK_SECRET (or CLERK_SECRET_KEY) is not configured',
     );
   }
 
-  const payload: MyPacksTokenBody = {
-    e: normalizePackEmail(email),
-    x: Math.floor(now.getTime() / 1000) + ttlSeconds,
-  };
+  const x = Math.floor(expiresAt.getTime() / 1000);
+  const payload: MyPacksTokenBody =
+    access.scope === 'email'
+      ? { e: normalizePackEmail(access.email), x }
+      : { p: access.purchaseId, x };
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
   return `${body}.${sign(body)}`;
 }
 
 /**
- * Returns the email a token was issued for when its signature is valid and it
- * had not expired at `at` (default: now), otherwise `null`.
+ * Returns what a token opens when its signature is valid and it had not
+ * expired at `at` (default: now), otherwise `null`.
  */
 export function verifyMyPacksToken(
   token: string | null | undefined,
   { at = new Date() }: { at?: Date } = {},
-): { email: string } | null {
+): (MyPacksAccess & { expiresAt: Date }) | null {
   if (!token || !SECRET) return null;
 
   const parts = token.split('.');
@@ -90,18 +120,25 @@ export function verifyMyPacksToken(
 
   try {
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as MyPacksTokenBody;
-    if (typeof payload?.e !== 'string' || !payload.e || typeof payload.x !== 'number') return null;
-    if (at.getTime() / 1000 > payload.x) return null;
-    return { email: payload.e };
+    if (typeof payload?.x !== 'number' || at.getTime() / 1000 > payload.x) return null;
+
+    const expiresAt = new Date(payload.x * 1000);
+    if (typeof payload.e === 'string' && payload.e) {
+      return { scope: 'email', email: payload.e, expiresAt };
+    }
+    if (typeof payload.p === 'string' && payload.p) {
+      return { scope: 'purchase', purchaseId: payload.p, expiresAt };
+    }
+    return null;
   } catch {
     return null;
   }
 }
 
 /**
- * Path of the "My packs" page for `email`, e.g. `/pt/my-packs?token=…`.
+ * Path of the link that opens the page for `token`.
  * `locale` is a routing locale (`en`, `es`, `pt`, `pt-BR`).
  */
-export function myPacksPath(locale: string, email: string, ttlSeconds: number): string {
-  return `/${locale}/my-packs?token=${createMyPacksToken(email, ttlSeconds)}`;
+export function myPacksLinkPath(locale: string, token: string): string {
+  return `/api/my-packs/open?locale=${encodeURIComponent(locale)}&token=${token}`;
 }

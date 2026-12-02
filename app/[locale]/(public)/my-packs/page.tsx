@@ -8,12 +8,13 @@ import { PackPurchaseTable, ProfileTable, SessionPackTable } from '@/drizzle/sch
 import { localizeContent, PACK_TRANSLATABLE_FIELDS } from '@/lib/i18n/content';
 import { contentLang, expertContentOptions } from '@/lib/i18n/public-content';
 import { getIntlLocale } from '@/lib/i18n/utils';
-import { verifyMyPacksToken } from '@/lib/utils/server/my-packs-token';
-import { requestMyPacksLink } from '@/server/actions/my-packs';
+import { MY_PACKS_COOKIE, verifyMyPacksToken } from '@/lib/utils/server/my-packs-token';
+import { closeMyPacks, requestMyPacksLink } from '@/server/actions/my-packs';
 import { desc, eq } from 'drizzle-orm';
 import { Mail, Package } from 'lucide-react';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { cookies } from 'next/headers';
 import Link from 'next/link';
 
 interface PageProps {
@@ -21,7 +22,7 @@ interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-// The address of this page can carry a personal link: keep it out of search engines.
+// A personal page: keep it out of search engines.
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 const PACK_STATUSES = ['active', 'fully_redeemed', 'expired', 'cancelled'] as const;
@@ -35,10 +36,17 @@ function single(value: string | string[] | undefined): string {
   return typeof value === 'string' ? value : '';
 }
 
+const NOTICES = {
+  'invalid-link': 'linkInvalid',
+  invalid: 'emailInvalid',
+  limited: 'tooManyRequests',
+} as const;
+
 /**
- * Clients have no account. The packs of an email are shown only to someone who
- * opens a signed link sent to that address (see lib/utils/server/my-packs-token.ts);
- * everyone else gets the form that emails such a link.
+ * Clients have no account. Packs are shown only to someone who opened a signed
+ * link we emailed (see lib/utils/server/my-packs-token.ts): `/api/my-packs/open`
+ * checks the link and leaves its token in a cookie, read here. Everyone else
+ * gets the form that emails such a link.
  */
 export default async function MyPacksPage(props: PageProps) {
   const { locale } = await props.params;
@@ -46,8 +54,7 @@ export default async function MyPacksPage(props: PageProps) {
   const t = await getTranslations({ locale, namespace: 'MyPacks' });
   const intlLocale = getIntlLocale(locale);
 
-  const token = single(searchParams.token);
-  const access = verifyMyPacksToken(token);
+  const access = verifyMyPacksToken((await cookies()).get(MY_PACKS_COOKIE)?.value);
 
   if (!access) {
     const status = single(searchParams.status);
@@ -73,7 +80,7 @@ export default async function MyPacksPage(props: PageProps) {
       );
     }
 
-    const notice = token ? t('linkInvalid') : status === 'limited' ? t('tooManyRequests') : null;
+    const notice = status in NOTICES ? t(NOTICES[status as keyof typeof NOTICES]) : null;
 
     return (
       <div className="container flex min-h-[60vh] items-center justify-center py-16">
@@ -117,8 +124,6 @@ export default async function MyPacksPage(props: PageProps) {
     );
   }
 
-  const { email } = access;
-
   const rawPurchases = await db
     .select({
       id: PackPurchaseTable.id,
@@ -137,7 +142,12 @@ export default async function MyPacksPage(props: PageProps) {
     .from(PackPurchaseTable)
     .innerJoin(SessionPackTable, eq(PackPurchaseTable.packId, SessionPackTable.id))
     .leftJoin(ProfileTable, eq(ProfileTable.clerkUserId, SessionPackTable.clerkUserId))
-    .where(eq(PackPurchaseTable.buyerEmail, email))
+    .where(
+      access.scope === 'email'
+        ? eq(PackPurchaseTable.buyerEmail, access.email)
+        : // A link from an email about one pack opens that pack only.
+          eq(PackPurchaseTable.id, access.purchaseId),
+    )
     .orderBy(desc(PackPurchaseTable.createdAt));
 
   const purchases = rawPurchases.map((p) => {
@@ -158,12 +168,21 @@ export default async function MyPacksPage(props: PageProps) {
     <div className="container max-w-2xl py-16">
       <div className="mb-8 text-center">
         <h1 className="text-3xl font-bold">{t('title')}</h1>
-        <p className="mt-2 text-muted-foreground">
-          {t.rich('showingFor', { email, strong: (chunks) => <strong>{chunks}</strong> })}
-        </p>
-        <Button asChild variant="outline" size="sm" className="mt-4">
-          <Link href={`/${locale}/my-packs`}>{t('useAnotherEmail')}</Link>
-        </Button>
+        {access.scope === 'email' && (
+          <p className="mt-2 text-muted-foreground">
+            {t.rich('showingFor', {
+              email: access.email,
+              strong: (chunks) => <strong>{chunks}</strong>,
+            })}
+          </p>
+        )}
+        {/* Forgets the opened link and shows the form that emails one for an address. */}
+        <form action={closeMyPacks} className="mt-4">
+          <input type="hidden" name="locale" value={locale} />
+          <Button type="submit" variant="outline" size="sm">
+            {access.scope === 'email' ? t('useAnotherEmail') : t('seeAllPacks')}
+          </Button>
+        </form>
       </div>
 
       {purchases.length > 0 ? (

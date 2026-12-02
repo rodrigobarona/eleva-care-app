@@ -1503,9 +1503,11 @@
     "linkSentTitle": "Confira seu email",
     "linkSentDescription": "Se houver pacotes para esse endereço, enviamos um link para ele. O link funciona por 24 horas.",
     "linkInvalid": "Este link expirou ou não é válido. Digite seu email e enviaremos um novo.",
+    "emailInvalid": "Digite um endereço de email válido.",
     "tooManyRequests": "Muitas solicitações. Tente novamente em uma hora.",
     "showingFor": "Pacotes de <strong>{email}</strong>",
     "useAnotherEmail": "Usar outro email",
+    "seeAllPacks": "Ver todos os meus pacotes",
     "status": {
       "active": "Ativo",
       "fully_redeemed": "Totalmente usado",

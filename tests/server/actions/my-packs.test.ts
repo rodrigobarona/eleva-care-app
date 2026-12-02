@@ -1,8 +1,8 @@
 import { db } from '@/drizzle/db';
 import { triggerWorkflow } from '@/lib/integrations/email';
-import { RateLimitCache } from '@/lib/redis/manager';
-import { verifyMyPacksToken } from '@/lib/utils/server/my-packs-token';
-import { requestMyPacksLink } from '@/server/actions/my-packs';
+import { redisManager } from '@/lib/redis/manager';
+import { MY_PACKS_COOKIE, verifyMyPacksToken } from '@/lib/utils/server/my-packs-token';
+import { closeMyPacks, requestMyPacksLink } from '@/server/actions/my-packs';
 
 // Uses the global `jest` (not the @jest/globals import) so next/jest hoists
 // these mocks above the imports.
@@ -13,7 +13,7 @@ jest.mock('@/config/env', () => ({
 jest.mock('@sentry/nextjs', () => ({ captureException: jest.fn() }));
 jest.mock('@/lib/integrations/email', () => ({ triggerWorkflow: jest.fn() }));
 jest.mock('@/lib/redis/manager', () => ({
-  RateLimitCache: { checkRateLimit: jest.fn(), recordAttempt: jest.fn() },
+  redisManager: { setNx: jest.fn(), incr: jest.fn(), expire: jest.fn() },
 }));
 
 const mockLimit = jest.fn();
@@ -38,13 +38,23 @@ jest.mock('next/server', () => ({
     mockAfterCallbacks.push(callback);
   }),
 }));
+const mockDeleteCookie = jest.fn();
 jest.mock('next/headers', () => ({
   headers: jest.fn(async () => new Map([['x-forwarded-for', '203.0.113.7, 10.0.0.1']])),
+  cookies: jest.fn(async () => ({ delete: mockDeleteCookie })),
 }));
 
 const trigger = triggerWorkflow as unknown as jest.Mock;
-const checkRateLimit = RateLimitCache.checkRateLimit as unknown as jest.Mock;
-const recordAttempt = RateLimitCache.recordAttempt as unknown as jest.Mock;
+const setNx = redisManager.setNx as unknown as jest.Mock;
+const incr = redisManager.incr as unknown as jest.Mock;
+const expire = redisManager.expire as unknown as jest.Mock;
+
+/** Requests counted so far this hour, for the address and for the IP. */
+function counts(email: number, ip: number) {
+  incr.mockImplementation((...args: unknown[]) =>
+    Promise.resolve(String(args[0]).includes(':email:') ? email : ip),
+  );
+}
 
 function form(email: string, locale = 'pt') {
   const data = new FormData();
@@ -53,14 +63,18 @@ function form(email: string, locale = 'pt') {
   return data;
 }
 
+async function redirectOf(action: Promise<never>): Promise<string> {
+  try {
+    await action;
+  } catch (error) {
+    return (error as Error).message.replace('REDIRECT:', '');
+  }
+  return '';
+}
+
 /** Runs the action and what it scheduled with `after`; returns where it redirected. */
 async function submit(data: FormData): Promise<string> {
-  let destination = '';
-  try {
-    await requestMyPacksLink(data);
-  } catch (error) {
-    destination = (error as Error).message.replace('REDIRECT:', '');
-  }
+  const destination = await redirectOf(requestMyPacksLink(data));
   for (const callback of mockAfterCallbacks.splice(0)) await callback();
   return destination;
 }
@@ -69,13 +83,13 @@ describe('requestMyPacksLink', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockAfterCallbacks.length = 0;
-    checkRateLimit.mockResolvedValue({ allowed: true });
-    recordAttempt.mockResolvedValue(undefined);
+    setNx.mockResolvedValue(true);
+    incr.mockResolvedValue(1);
+    expire.mockResolvedValue(true);
     trigger.mockResolvedValue({ ok: true });
-    (db.select as unknown as jest.Mock).mockClear();
   });
 
-  it('emails a signed link to an address that has packs', async () => {
+  it('emails a 24-hour link to an address that has packs', async () => {
     mockLimit.mockResolvedValue([{ id: 'purchase_1' }]);
 
     expect(await submit(form(' Marta@Example.com '))).toBe('/pt/my-packs?status=sent');
@@ -87,10 +101,13 @@ describe('requestMyPacksLink', () => {
     expect(call.payload.locale).toBe('pt');
 
     const url = new URL(call.payload.myPacksUrl);
-    expect(url.pathname).toBe('/pt/my-packs');
-    expect(verifyMyPacksToken(url.searchParams.get('token'))).toEqual({
-      email: 'marta@example.com',
-    });
+    expect(url.pathname).toBe('/api/my-packs/open');
+    expect(url.searchParams.get('locale')).toBe('pt');
+    const access = verifyMyPacksToken(url.searchParams.get('token'));
+    expect(access).toMatchObject({ scope: 'email', email: 'marta@example.com' });
+    const hoursLeft = (access!.expiresAt.getTime() - Date.now()) / 3_600_000;
+    expect(hoursLeft).toBeGreaterThan(23.9);
+    expect(hoursLeft).toBeLessThanOrEqual(24);
   });
 
   it('answers the same and sends nothing to an address with no packs', async () => {
@@ -110,37 +127,62 @@ describe('requestMyPacksLink', () => {
     expect(trigger).not.toHaveBeenCalled();
   });
 
-  it('refuses when the address or the IP asked too often, without sending', async () => {
-    mockLimit.mockResolvedValue([{ id: 'purchase_1' }]);
-    checkRateLimit
-      .mockResolvedValueOnce({ allowed: true })
-      .mockResolvedValueOnce({ allowed: false });
-
-    expect(await submit(form('marta@example.com'))).toBe('/pt/my-packs?status=limited');
-    expect(recordAttempt).not.toHaveBeenCalled();
-    expect(trigger).not.toHaveBeenCalled();
-  });
-
-  it('counts each request against the address (hashed) and the IP', async () => {
+  it('counts each request atomically against the address (hashed) and the IP', async () => {
     mockLimit.mockResolvedValue([]);
 
     await submit(form('marta@example.com'));
 
-    const keys = recordAttempt.mock.calls.map(([key]) => key as string);
+    const keys = incr.mock.calls.map(([key]) => key as string);
     expect(keys).toHaveLength(2);
     expect(keys[0]).toMatch(/^my-packs-link:email:[a-f0-9]{64}$/);
     expect(keys[1]).toBe('my-packs-link:ip:203.0.113.7');
     expect(keys.join(' ')).not.toContain('marta');
+    // Each counter is created with its one-hour expiry before it is incremented.
+    expect(setNx.mock.calls.map(([key, , seconds]) => [key, seconds])).toEqual([
+      [keys[0], 3600],
+      [keys[1], 3600],
+    ]);
   });
 
-  it('goes back to the form for something that is not an email', async () => {
-    expect(await submit(form('not-an-email'))).toBe('/pt/my-packs');
-    expect(checkRateLimit).not.toHaveBeenCalled();
+  it('allows the third link in an hour to an address and refuses the fourth', async () => {
+    mockLimit.mockResolvedValue([{ id: 'purchase_1' }]);
+
+    counts(3, 1);
+    expect(await submit(form('marta@example.com'))).toBe('/pt/my-packs?status=sent');
+    expect(trigger).toHaveBeenCalledTimes(1);
+
+    counts(4, 1);
+    expect(await submit(form('marta@example.com'))).toBe('/pt/my-packs?status=limited');
+    expect(trigger).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses the eleventh request in an hour from one IP', async () => {
+    mockLimit.mockResolvedValue([{ id: 'purchase_1' }]);
+    counts(1, 11);
+
+    expect(await submit(form('marta@example.com'))).toBe('/pt/my-packs?status=limited');
     expect(trigger).not.toHaveBeenCalled();
   });
 
-  it('falls back to the default locale for an unknown one', async () => {
+  it('says so when what was typed is not an email, without counting it', async () => {
+    expect(await submit(form('ana@gmail'))).toBe('/pt/my-packs?status=invalid');
+    expect(incr).not.toHaveBeenCalled();
+    expect(trigger).not.toHaveBeenCalled();
+  });
+
+  it('uses the site language for a locale it does not know', async () => {
     mockLimit.mockResolvedValue([]);
     expect(await submit(form('marta@example.com', '../evil'))).toBe('/en/my-packs?status=sent');
+    expect(await submit(form('marta@example.com', 'pt-BR'))).toBe('/pt-BR/my-packs?status=sent');
+  });
+});
+
+describe('closeMyPacks', () => {
+  it('forgets the opened link and shows the form', async () => {
+    const data = new FormData();
+    data.set('locale', 'es');
+
+    expect(await redirectOf(closeMyPacks(data))).toBe('/es/my-packs');
+    expect(mockDeleteCookie).toHaveBeenCalledWith(MY_PACKS_COOKIE);
   });
 });

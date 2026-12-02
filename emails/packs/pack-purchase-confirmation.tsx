@@ -25,7 +25,7 @@ interface PackPurchaseConfirmationProps {
   promotionCode?: string;
   expiresAt?: string;
   bookingUrl?: string;
-  /** Signed link to the buyer's packs; without it the button opens the lookup page. */
+  /** Signed link to this purchase; without it the button opens the lookup page. */
   myPacksUrl?: string;
   locale?: string;
 }
@@ -186,7 +186,7 @@ export function packPurchaseConfirmationSubject({
  *   promotionCode="PACK-XY7K9M"
  *   expiresAt="2026-09-01T00:00:00.000Z"
  *   bookingUrl="https://eleva.care/en/dr-maria-santos"
- *   myPacksUrl="https://eleva.care/en/my-packs?token=…"
+ *   myPacksUrl="https://eleva.care/api/my-packs/open?locale=en&token=…"
  *   locale="en"
  * />
  * ```
@@ -462,6 +462,6 @@ PackPurchaseConfirmation.PreviewProps = {
   promotionCode: 'PACK-XY7K9M',
   expiresAt: '2026-09-01T00:00:00.000Z',
   bookingUrl: 'https://eleva.care/en/dr-maria-santos',
-  myPacksUrl: 'https://eleva.care/en/my-packs?token=sample',
+  myPacksUrl: 'https://eleva.care/api/my-packs/open?locale=en&token=sample',
   locale: 'en',
 } as PackPurchaseConfirmationProps;

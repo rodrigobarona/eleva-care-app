@@ -17,7 +17,7 @@ jest.mock('@react-email/render', () => ({
   },
 }));
 
-const SIGNED = 'https://eleva.care/pt/my-packs?token=abc123.def456';
+const SIGNED = 'https://eleva.care/api/my-packs/open?locale=pt&token=abc123.def456';
 
 async function render(workflowId: string, payload: Record<string, unknown>) {
   const definition = workflows.find((workflow) => workflow.id === workflowId);
@@ -41,7 +41,7 @@ describe('pack emails link to My packs with a signed link', () => {
       locale: 'pt',
     });
 
-    expect(email.body).toContain('my-packs?token=abc123.def456');
+    expect(email.body).toContain('token=abc123.def456');
     expect(email.body).not.toMatch(/my-packs\?email=/);
   });
 
@@ -69,7 +69,7 @@ describe('pack emails link to My packs with a signed link', () => {
       locale: 'pt',
     });
 
-    expect(email.body).toContain('my-packs?token=abc123.def456');
+    expect(email.body).toContain('token=abc123.def456');
   });
 
   it.each([
@@ -81,7 +81,7 @@ describe('pack emails link to My packs with a signed link', () => {
     const email = await render('my-packs-link', { myPacksUrl: SIGNED, locale });
 
     expect(email.subject).toBe(subject);
-    expect(email.body).toContain('my-packs?token=abc123.def456');
+    expect(email.body).toContain('token=abc123.def456');
     expect(email.body).toContain(button);
   });
 });

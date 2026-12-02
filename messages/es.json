@@ -1537,9 +1537,11 @@
     "linkSentTitle": "Revisa tu email",
     "linkSentDescription": "Si hay packs para esa dirección, te hemos enviado un enlace. El enlace funciona durante 24 horas.",
     "linkInvalid": "Este enlace ha caducado o no es válido. Introduce tu email y te enviaremos uno nuevo.",
+    "emailInvalid": "Introduce una dirección de email válida.",
     "tooManyRequests": "Demasiadas solicitudes. Inténtalo de nuevo dentro de una hora.",
     "showingFor": "Packs de <strong>{email}</strong>",
     "useAnotherEmail": "Usar otro email",
+    "seeAllPacks": "Ver todos mis packs",
     "status": {
       "active": "Activo",
       "fully_redeemed": "Totalmente usado",
