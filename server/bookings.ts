@@ -43,6 +43,8 @@ export type BookingSession = {
   guestNotes: string | null;
   meetingUrl: string | null;
   payment: ClientSessionPayment;
+  /** The Stripe checkout the session was booked at; null for a free one. */
+  checkoutSessionId: string | null;
   /** Opaque id for the client page. */
   clientId: string;
 };
@@ -150,6 +152,7 @@ export async function getBookings({
         meetingUrl: MeetingTable.meetingUrl,
         stripePaymentStatus: MeetingTable.stripePaymentStatus,
         stripePaymentIntentId: MeetingTable.stripePaymentIntentId,
+        stripeSessionId: MeetingTable.stripeSessionId,
         eventName: EventTable.name,
         eventPrice: EventTable.price,
       })
@@ -212,6 +215,7 @@ export async function getBookings({
         guestNotes: row.guestNotes,
         meetingUrl: row.meetingUrl,
         payment: sessionPayment(row),
+        checkoutSessionId: row.stripeSessionId,
         clientId: generateCustomerId(clerkUserId, row.guestEmail),
       }),
     ),

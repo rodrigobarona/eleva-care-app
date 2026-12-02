@@ -65,6 +65,11 @@ export function createClientFormatter({
     money: (amount: number, currency: string) => formatCurrency(amount, currency, intlLocale),
     /** "3 Dec 2025" */
     day: (date: Date) => day.format(date),
+    /**
+     * "2025-12-03": the day in the expert's timezone, written so that no
+     * language can read it as another date. For text pasted into invoices.
+     */
+    isoDay: (date: Date) => calendarDay.format(date),
     /** "Tue, 3 Dec, 10:00", with the year when it isn't this year. */
     dateTime: (date: Date) =>
       (year.format(date) === thisYear ? dateTime : dateTimeWithYear).format(date),

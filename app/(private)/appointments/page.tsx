@@ -1,8 +1,17 @@
 import { AppointmentCard, type BookingCardView } from '@/components/features/appointments';
 import { createClientFormatter } from '@/components/features/clients/client-format';
-import { EmptyState, PageContainer, PageHeader, PageTabs, Panel } from '@/components/shared/page';
+import {
+  Callout,
+  EmptyState,
+  PageContainer,
+  PageHeader,
+  PageTabs,
+  Panel,
+} from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
 import { getPrivateLocale } from '@/lib/i18n/private-locale';
+import { getIntlLocale } from '@/lib/i18n/utils';
+import { countryNamer, toClientInvoiceData } from '@/lib/payments/client-billing-details';
 import {
   BOOKING_VIEWS,
   type BookingItem,
@@ -12,6 +21,7 @@ import {
   parseBookingsLimit,
   parseBookingsView,
 } from '@/server/bookings';
+import { loadClientBillingDetails } from '@/server/client-billing-details';
 import { auth } from '@clerk/nextjs/server';
 import { CalendarDays } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
@@ -51,7 +61,18 @@ export default async function BookingsPage({
     getBookings({ clerkUserId: userId, view, limit, now }),
   ]);
   const t = await getTranslations({ locale, namespace: 'app.bookings' });
+  const tInvoice = await getTranslations({ locale, namespace: 'app.common.clientInvoice' });
   const format = createClientFormatter({ locale, timeZone: bookings.timezone, now });
+
+  // What each client gave for their invoice, for this expert's own sessions.
+  // A row exists only where something was charged, so no other filter is needed.
+  const billingDetails = await loadClientBillingDetails(
+    bookings.items.map((item) => (item.kind === 'session' ? item.checkoutSessionId : null)),
+  ).catch((error: unknown) => {
+    console.error('Error loading client billing details:', error);
+    return null;
+  });
+  const countryName = countryNamer(getIntlLocale(locale));
 
   const toView = (item: BookingItem): BookingCardView => {
     const base = {
@@ -76,10 +97,14 @@ export default async function BookingsPage({
         payment: null,
         meetingUrl: null,
         guestNotes: null,
+        invoiceData: null,
         expiresAt: item.expiresAt.getTime(),
         heldUntilLabel: format.dateTime(item.expiresAt),
       };
     }
+    const details = item.checkoutSessionId
+      ? (billingDetails?.get(item.checkoutSessionId) ?? null)
+      : null;
     return {
       ...base,
       kind: 'session',
@@ -90,6 +115,19 @@ export default async function BookingsPage({
       guestNotes: item.guestNotes,
       expiresAt: null,
       heldUntilLabel: null,
+      // No row, no button: nothing was charged at this session's own checkout
+      // (it was booked with a pack code, or isn't paid yet).
+      invoiceData: details
+        ? toClientInvoiceData({
+            kind: 'session',
+            clientName: item.guestName,
+            details,
+            serviceName: item.serviceName,
+            date: format.isoDay(item.startTime),
+            money: format.money,
+            countryName,
+          })
+        : null,
     };
   };
 
@@ -101,6 +139,8 @@ export default async function BookingsPage({
       <PageHeader title={t('title')} description={t('description')} />
 
       <div className="space-y-6">
+        {/* Buttons that are simply missing would look like "no data was given". */}
+        {!billingDetails && <Callout tone="warning">{tInvoice('loadError')}</Callout>}
         <PageTabs
           label={t('tabsLabel')}
           tabs={BOOKING_VIEWS.map((tab) => ({

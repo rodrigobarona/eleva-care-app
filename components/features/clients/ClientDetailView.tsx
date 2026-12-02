@@ -1,7 +1,9 @@
 'use client';
 
 import { RecordDialog } from '@/components/features/appointments/RecordDialog';
+import { ClientInvoiceDataDialog } from '@/components/features/invoicing/ClientInvoiceDataDialog';
 import {
+  Callout,
   EmptyState,
   PageContainer,
   PageHeader,
@@ -12,6 +14,7 @@ import {
 } from '@/components/shared/page';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import type { ClientInvoiceData } from '@/lib/payments/client-billing-details';
 import { cn } from '@/lib/utils';
 import type { ClientPackStatus, ClientSessionPayment } from '@/server/clients';
 import type { EarningsStatusGroup } from '@/server/earnings';
@@ -37,6 +40,8 @@ export type ClientSessionView = {
   earningsStatus: EarningsStatusGroup | null;
   meetingUrl: string | null;
   guestNotes: string | null;
+  /** What the client gave for their invoice; null unless the session is paid. */
+  invoiceData: ClientInvoiceData | null;
 };
 
 export type ClientPackView = {
@@ -49,9 +54,13 @@ export type ClientPackView = {
   purchasedLabel: string;
   expiresLabel: string | null;
   clientPaidLabel: string;
+  /** What the client gave for their invoice; null when the pack was cancelled. */
+  invoiceData: ClientInvoiceData | null;
 };
 
 export type ClientDetailViewModel = {
+  /** The clients' invoice data couldn't be loaded: say so, since its buttons are missing. */
+  invoiceDataUnavailable: boolean;
   name: string;
   email: string;
   phone: string | null;
@@ -89,6 +98,7 @@ export function BackToClients() {
 
 export function ClientDetailView({ client }: { client: ClientDetailViewModel }) {
   const t = useTranslations('app.clients.detail');
+  const tInvoice = useTranslations('app.common.clientInvoice');
 
   return (
     <PageContainer>
@@ -122,6 +132,9 @@ export function ClientDetailView({ client }: { client: ClientDetailViewModel }) 
           }
         />
       </div>
+
+      {/* Buttons that are simply missing would look like "no data was given". */}
+      {client.invoiceDataUnavailable && <Callout tone="warning">{tInvoice('loadError')}</Callout>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
@@ -339,9 +352,10 @@ function SessionItem({
           </blockquote>
         )}
 
-        {!cancelled && (
+        {/* A refunded session keeps its invoice data: the expert may owe a credit note. */}
+        {(!cancelled || session.invoiceData) && (
           <div className="flex flex-wrap gap-2">
-            {upcoming && session.meetingUrl && (
+            {!cancelled && upcoming && session.meetingUrl && (
               <Button size="sm" asChild>
                 <a href={session.meetingUrl} target="_blank" rel="noopener noreferrer">
                   <Video aria-hidden />
@@ -349,13 +363,16 @@ function SessionItem({
                 </a>
               </Button>
             )}
-            <RecordDialog
-              meetingId={session.id}
-              guestName={client.name}
-              guestEmail={client.email}
-              appointmentDate={session.startTime}
-              timeZone={client.timeZone}
-            />
+            {!cancelled && (
+              <RecordDialog
+                meetingId={session.id}
+                guestName={client.name}
+                guestEmail={client.email}
+                appointmentDate={session.startTime}
+                timeZone={client.timeZone}
+              />
+            )}
+            {session.invoiceData && <ClientInvoiceDataDialog data={session.invoiceData} />}
           </div>
         )}
       </div>
@@ -395,6 +412,11 @@ function PackItem({ pack }: { pack: ClientPackView }) {
         </span>
       </div>
       <p className="text-xs text-eleva-neutral-900/60">{details.join(' · ')}</p>
+      {pack.invoiceData && (
+        <div className="pt-1">
+          <ClientInvoiceDataDialog data={pack.invoiceData} />
+        </div>
+      )}
     </div>
   );
 }

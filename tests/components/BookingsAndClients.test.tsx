@@ -40,12 +40,38 @@ const session: BookingCardView = {
   payment: 'awaiting_payment',
   meetingUrl: 'https://meet.example.com/1',
   guestNotes: 'Back pain since March',
+  invoiceData: null,
   ended: false,
   expiresAt: null,
   heldUntilLabel: null,
 };
 
 describe('AppointmentCard', () => {
+  it('offers the invoice data on a paid session only', () => {
+    const invoiceData = {
+      kind: 'session' as const,
+      clientName: 'Ana Silva',
+      taxId: '123456789',
+      paymentName: null,
+      address: null,
+      serviceName: 'First session',
+      date: '2026-06-10',
+      amount: '€60.00',
+      refunded: null,
+    };
+    const { rerender } = render(
+      <AppointmentCard
+        booking={{ ...session, payment: 'paid', invoiceData }}
+        serverNow={NOW}
+        timeZone="Europe/Lisbon"
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Invoice data for Ana Silva' })).toBeTruthy();
+
+    rerender(<AppointmentCard booking={session} serverNow={NOW} timeZone="Europe/Lisbon" />);
+    expect(screen.queryByRole('button', { name: /^Invoice data/ })).toBeNull();
+  });
+
   it('shows the session with a human payment label, contact, notes and actions', () => {
     render(<AppointmentCard booking={session} serverNow={NOW} timeZone="Europe/Lisbon" />);
 
@@ -201,6 +227,7 @@ describe('ClientDetailView', () => {
         earningsStatus: 'scheduled',
         meetingUrl: null,
         guestNotes: null,
+        invoiceData: null,
       },
     ],
     packs: [
@@ -214,10 +241,12 @@ describe('ClientDetailView', () => {
         purchasedLabel: '1 May 2026',
         expiresLabel: null,
         clientPaidLabel: '€150.00',
+        invoiceData: null,
       },
     ],
     booking: null,
     timeZone: 'Europe/Lisbon',
+    invoiceDataUnavailable: false,
   };
 
   it('shows the client with stats, sessions and packs', () => {
@@ -235,5 +264,38 @@ describe('ClientDetailView', () => {
       'href',
       '/appointments/patients',
     );
+  });
+
+  it('keeps the invoice data of a refunded session, without its other actions', () => {
+    const invoiceData = {
+      kind: 'session' as const,
+      clientName: 'Ana Silva',
+      taxId: '123456789',
+      paymentName: null,
+      address: null,
+      serviceName: 'First session',
+      date: '2026-06-01',
+      amount: '€60.00',
+      refunded: '€60.00',
+    };
+    render(
+      <ClientDetailView
+        client={{
+          ...client,
+          past: [{ ...client.past[0], payment: 'refunded', invoiceData }],
+          invoiceDataUnavailable: true,
+        }}
+      />,
+    );
+
+    // The expert may owe a credit note: the data stays one click away.
+    expect(screen.getByRole('button', { name: 'Invoice data for Ana Silva' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /notes/i })).not.toBeInTheDocument();
+    // And a failed load is said, not hidden.
+    expect(
+      screen.getByText(
+        "The clients' invoice data couldn't be loaded. Reload the page to try again.",
+      ),
+    ).toBeInTheDocument();
   });
 });

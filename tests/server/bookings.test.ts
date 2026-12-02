@@ -115,6 +115,7 @@ describe('getBookings', () => {
     meetingUrl: 'https://meet.example.com/1',
     stripePaymentStatus: 'succeeded',
     stripePaymentIntentId: 'pi_1',
+    stripeSessionId: 'cs_1',
     eventName: 'First session',
     eventPrice: 6000,
     ...overrides,
@@ -170,6 +171,8 @@ describe('getBookings', () => {
       payment: 'paid',
       guestPhone: '+351 912 345 678',
       guestNotes: 'Back pain',
+      // Where the client's invoice data is looked up.
+      checkoutSessionId: 'cs_1',
     });
   });
 

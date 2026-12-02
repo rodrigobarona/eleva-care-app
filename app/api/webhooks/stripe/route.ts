@@ -63,6 +63,7 @@ import { claimStripeEvent, releaseStripeEvent } from '@/lib/payments/webhook-eve
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
 import { bookingLocaleOrEnglish, toBookingLocale, toRoutingLocale } from '@/lib/utils/locale';
 import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
+import { recordClientBillingDetails } from '@/server/client-billing-details';
 import { getLocalizedPack } from '@/server/localized-content';
 import { createMeetingRecord } from '@/server/meetings';
 import { Client as QStashClient, Receiver as QStashReceiver } from '@upstash/qstash';
@@ -1809,6 +1810,9 @@ async function processStripeEvent(
             { eventCreatedAt: new Date(event.created * 1000) },
           );
           console.log('✅ Checkout session processing completed:', sessionResult);
+          // For the expert's invoice to the client, only when the booking or
+          // pack exists (a failed one was refunded). Never fails the event.
+          if (sessionResult.success) await recordClientBillingDetails(event.data.object);
         } catch (error) {
           console.error('❌ Error in checkout.session.completed handler:', {
             error: error instanceof Error ? error.message : error,
@@ -1829,6 +1833,7 @@ async function processStripeEvent(
             { eventCreatedAt: new Date(event.created * 1000) },
           );
           console.log('✅ Async payment succeeded processing completed:', asyncResult);
+          if (asyncResult.success) await recordClientBillingDetails(event.data.object);
         } catch (error) {
           console.error('❌ Error in checkout.session.async_payment_succeeded handler:', {
             error: error instanceof Error ? error.message : error,

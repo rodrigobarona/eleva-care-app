@@ -15,7 +15,7 @@
  *
  * Admin → Invoices has a button that runs the same import.
  */
-import { runFeeInvoiceImport } from '../../server/invoicing/import';
+import { chooseAppDatabase } from './app-database';
 
 async function main() {
   const args = process.argv.slice(2);
@@ -31,14 +31,9 @@ async function main() {
     }
     links[value.slice(0, separator).trim()] = stripeId;
   });
-  // The app's own database (drizzle/db.ts reads DATABASE_URL): worth a look before writing.
-  let database = 'not set';
-  try {
-    database = new URL(process.env.DATABASE_URL ?? '').host;
-  } catch {
-    // Reported as "not set".
-  }
-  console.log(`Database: ${database}`);
+  console.log(`Database: ${chooseAppDatabase()}`);
+  // Loaded after the database is chosen: drizzle/db connects when imported.
+  const { runFeeInvoiceImport } = await import('../../server/invoicing/import');
   console.log(
     apply ? 'Importing (writing)…' : 'Dry run: nothing is written. Add --apply to write.',
   );
