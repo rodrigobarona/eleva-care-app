@@ -837,7 +837,6 @@ describe('PropAdapter — workflow payload → template props', () => {
 
     const adapted = adapter({
       buyerName: 'Marta Carvalho',
-      buyerEmail: 'marta@example.com',
       packName: '5-session physio pack',
       eventName: 'Physiotherapy session',
       expertName: 'Patricia Mota',
@@ -845,12 +844,12 @@ describe('PropAdapter — workflow payload → template props', () => {
       promotionCode: 'PACK-XYZ-123',
       expiresAt: '2026-12-31T23:59:59.000Z',
       bookingUrl: 'https://eleva.care/en/patricia-mota',
+      myPacksUrl: 'https://eleva.care/pt/my-packs?token=abc.def',
       locale: 'pt',
     });
 
     expect(adapted).toMatchObject({
       buyerName: 'Marta Carvalho',
-      buyerEmail: 'marta@example.com',
       packName: '5-session physio pack',
       eventName: 'Physiotherapy session',
       expertName: 'Patricia Mota',
@@ -858,6 +857,7 @@ describe('PropAdapter — workflow payload → template props', () => {
       promotionCode: 'PACK-XYZ-123',
       expiresAt: '2026-12-31T23:59:59.000Z',
       bookingUrl: 'https://eleva.care/en/patricia-mota',
+      myPacksUrl: 'https://eleva.care/pt/my-packs?token=abc.def',
       locale: 'pt',
     });
   });

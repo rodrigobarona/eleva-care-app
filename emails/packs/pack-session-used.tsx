@@ -152,7 +152,7 @@ export function packSessionUsedSubject({
  *   expertName="Patricia Mota"
  *   sessionsRemaining={3}
  *   sessionsTotal={5}
- *   myPacksUrl="https://eleva.care/pt/my-packs?email=matilde%40example.com"
+ *   myPacksUrl="https://eleva.care/api/my-packs/open?locale=pt&token=…"
  *   locale="pt"
  * />
  * ```
@@ -280,6 +280,6 @@ PackSessionUsed.PreviewProps = {
   expertName: 'Patricia Mota',
   sessionsRemaining: 3,
   sessionsTotal: 5,
-  myPacksUrl: 'https://eleva.care/my-packs?email=matilde%40example.com',
+  myPacksUrl: 'https://eleva.care/api/my-packs/open?locale=en&token=sample',
   locale: 'en',
 } as PackSessionUsedProps;

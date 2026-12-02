@@ -10,6 +10,7 @@ import BookingRequestSentTemplate from '@/emails/booking-requests/booking-reques
 import ExpertNewAppointmentTemplate from '@/emails/experts/expert-new-appointment';
 import { ExpertNotificationEmail } from '@/emails/experts/expert-notification';
 import MarketplaceEventEmail from '@/emails/experts/marketplace-event';
+import MyPacksLinkTemplate from '@/emails/packs/my-packs-link';
 import PackPurchaseConfirmationTemplate from '@/emails/packs/pack-purchase-confirmation';
 import PackSessionUsedTemplate from '@/emails/packs/pack-session-used';
 import { ExpertPayoutNotificationTemplate, RefundNotificationTemplate } from '@/emails/payments';
@@ -816,7 +817,6 @@ const propAdapters: Record<string, Record<string, Record<string, PropAdapter>>> 
     default: {
       patient: (data) => ({
         buyerName: data.buyerName,
-        buyerEmail: data.buyerEmail,
         packName: data.packName,
         eventName: data.eventName,
         expertName: data.expertName,
@@ -824,6 +824,7 @@ const propAdapters: Record<string, Record<string, Record<string, PropAdapter>>> 
         promotionCode: data.promotionCode,
         expiresAt: data.expiresAt,
         bookingUrl: data.bookingUrl,
+        myPacksUrl: data.myPacksUrl,
         locale: data.locale,
       }),
     },
@@ -1725,7 +1726,6 @@ export class ElevaEmailService {
    * ```typescript
    * const html = await elevaEmailService.renderPackPurchase({
    *   buyerName: 'Marta Carvalho',
-   *   buyerEmail: 'marta@example.com',
    *   packName: '5-session pack',
    *   eventName: 'Physiotherapy session',
    *   expertName: 'Patricia Mota',
@@ -1733,13 +1733,13 @@ export class ElevaEmailService {
    *   promotionCode: 'PACK-XYZ-123',
    *   expiresAt: '2026-12-31T23:59:59.000Z',
    *   bookingUrl: 'https://eleva.care/en/patricia-mota',
+   *   myPacksUrl: 'https://eleva.care/api/my-packs/open?locale=en&token=…',
    *   locale: 'en',
    * });
    * ```
    */
   async renderPackPurchase(data: {
     buyerName: string;
-    buyerEmail: string;
     packName: string;
     eventName: string;
     expertName: string;
@@ -1747,6 +1747,7 @@ export class ElevaEmailService {
     promotionCode: string;
     expiresAt: string;
     bookingUrl: string;
+    myPacksUrl: string;
     locale?: string;
   }) {
     // en / pt / br / es (Brazilian Portuguese has its own copy).
@@ -1761,7 +1762,6 @@ export class ElevaEmailService {
 
     const template = React.createElement(PackPurchaseConfirmationTemplate, {
       buyerName: data.buyerName,
-      buyerEmail: data.buyerEmail,
       packName: data.packName,
       eventName: data.eventName,
       expertName: data.expertName,
@@ -1769,6 +1769,7 @@ export class ElevaEmailService {
       promotionCode: data.promotionCode,
       expiresAt: data.expiresAt,
       bookingUrl: data.bookingUrl,
+      myPacksUrl: data.myPacksUrl,
       locale,
     });
 
@@ -1803,6 +1804,27 @@ export class ElevaEmailService {
       expertName: data.expertName,
       sessionsRemaining: data.sessionsRemaining,
       sessionsTotal: data.sessionsTotal,
+      myPacksUrl: data.myPacksUrl,
+      locale: normalizeLocale(data.locale),
+    });
+
+    return render(template);
+  }
+
+  /**
+   * Render the "link to my packs" email (`my-packs-link`): sent when someone
+   * asks on the My packs page for the link to their packs.
+   */
+  async renderMyPacksLink(data: { myPacksUrl: string; locale?: string }) {
+    recordRenderBreadcrumb({
+      workflowId: 'my-packs-link',
+      eventType: 'default',
+      templateName: 'MyPacksLink',
+      // The link opens the packs: keep it out of the breadcrumb.
+      data: { locale: data.locale },
+    });
+
+    const template = React.createElement(MyPacksLinkTemplate, {
       myPacksUrl: data.myPacksUrl,
       locale: normalizeLocale(data.locale),
     });

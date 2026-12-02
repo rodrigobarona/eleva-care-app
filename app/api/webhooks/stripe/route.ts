@@ -62,6 +62,12 @@ import { refundDoubleBooking, refundUnfulfilledBooking } from '@/lib/payments/re
 import { claimStripeEvent, releaseStripeEvent } from '@/lib/payments/webhook-event-lock';
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
 import { bookingLocaleOrEnglish, toBookingLocale, toRoutingLocale } from '@/lib/utils/locale';
+import {
+  createMyPacksToken,
+  myPacksLinkPath,
+  normalizePackEmail,
+  purchaseLinkExpiry,
+} from '@/lib/utils/server/my-packs-token';
 import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
 import { recordClientBillingDetails } from '@/server/client-billing-details';
 import { getLocalizedPack } from '@/server/localized-content';
@@ -445,6 +451,31 @@ async function getPackPaidAtUnix(session: StripeCheckoutSession): Promise<number
   return charge && typeof charge !== 'string' ? charge.created : session.created;
 }
 
+/**
+ * The link to one purchase on the My packs page, for the emails about it.
+ * If it cannot be signed, the email still goes out, with the plain page link,
+ * and the failure is reported.
+ */
+function purchaseMyPacksUrl(
+  baseUrl: string,
+  locale: string | null | undefined,
+  purchase: { id: string; expiresAt: Date | null; createdAt: Date } | undefined,
+): string {
+  const routingLocale = toRoutingLocale(locale);
+  try {
+    if (!purchase) throw new Error('The pack purchase has no id');
+    const token = createMyPacksToken(
+      { scope: 'purchase', purchaseId: purchase.id },
+      purchaseLinkExpiry(purchase.expiresAt, purchase.createdAt),
+    );
+    return `${baseUrl}${myPacksLinkPath(routingLocale, token)}`;
+  } catch (error) {
+    console.error('Failed to sign the My packs link for a pack email:', error);
+    Sentry.captureException(error, { tags: { feature: 'my-packs-link' } });
+    return `${baseUrl}/${routingLocale}/my-packs`;
+  }
+}
+
 async function handlePackPurchase(session: StripeCheckoutSession) {
   const metadata = session.metadata;
   if (!metadata?.packId || !metadata?.buyerEmail || !metadata?.sessionsCount) {
@@ -788,6 +819,14 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
     // a Stripe webhook retry would re-run `handlePackPurchase` and hit
     // the `stripeSessionId` unique constraint. Better to ack the webhook
     // and surface the failure via logs / monitoring.
+    // Built once, so every send attempt carries the same email (they share
+    // one idempotency key).
+    const myPacksUrl = purchaseMyPacksUrl(
+      baseUrl,
+      locale,
+      purchase && { id: purchase.id, expiresAt, createdAt: new Date(paidAtMs) },
+    );
+
     const PACK_NOTIFY_MAX_ATTEMPTS = 3;
     let packResult: unknown = null;
     let lastError: unknown = null;
@@ -804,7 +843,6 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
           },
           payload: {
             buyerName: resolvedBuyerName,
-            buyerEmail,
             packName: localizedPack?.packName || packName,
             eventName: localizedPack?.eventName || eventName,
             expertName,
@@ -812,6 +850,7 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
             promotionCode: promoCode.code,
             expiresAt: expiresAt.toISOString(),
             bookingUrl,
+            myPacksUrl,
             locale,
           },
           transactionId: `pack-purchase-${session.id}`,
@@ -1231,7 +1270,12 @@ async function handleCheckoutSession(
                     toBookingLocale(meetingData.locale) ??
                     bookingLocaleOrEnglish(packPurchase.locale);
                   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://eleva.care';
-                  const myPacksUrl = `${baseUrl}/${toRoutingLocale(guestLocale)}/my-packs?email=${encodeURIComponent(guestEmail)}`;
+                  // Opens the pack this session came from (the guest used
+                  // its code), whatever address the pack was bought with.
+                  const myPacksUrl = purchaseMyPacksUrl(baseUrl, guestLocale, packPurchase);
+                  // Someone else may book with the buyer's code: greet who gets the email.
+                  const guestIsBuyer =
+                    normalizePackEmail(guestEmail) === normalizePackEmail(packPurchase.buyerEmail);
                   const localizedPack = await getLocalizedPack(
                     packPurchase.packId,
                     guestLocale,
@@ -1252,7 +1296,8 @@ async function handleCheckoutSession(
                       firstName: getGuestName(meetingData).split(' ')[0] || undefined,
                     },
                     payload: {
-                      buyerName: packPurchase.buyerName || getGuestName(meetingData),
+                      buyerName:
+                        (guestIsBuyer && packPurchase.buyerName) || getGuestName(meetingData),
                       packName:
                         localizedPack?.packName || packPurchase.packNameSnapshot || undefined,
                       eventName:
