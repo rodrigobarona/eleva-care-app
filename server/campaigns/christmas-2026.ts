@@ -4,6 +4,7 @@ import {
   CampaignExpertNoteTable,
   CampaignRecipientTable,
   EmailUnsubscribeTable,
+  EventTable,
   MeetingTable,
   PackPurchaseTable,
   ProfileTable,
@@ -22,6 +23,7 @@ import { buildUnsubscribeUrl, listUnsubscribeHeaders } from '@/lib/utils/server/
 import { clerkClient } from '@clerk/nextjs/server';
 import { and, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { unstable_cache } from 'next/cache';
+import { createHash } from 'node:crypto';
 import 'server-only';
 
 /**
@@ -217,12 +219,14 @@ export type RecipientStatus = 'excluded' | 'sent' | 'sending' | 'failed' | 'wait
 export function recipientStatus(
   row: { excluded?: boolean | null; sendStatus?: string | null } | null | undefined,
   approvedExpertCount: number,
+  /** Their experts whose note is still a draft: wait, so nobody's note is left out. */
+  undecidedExpertCount = 0,
 ): RecipientStatus {
   if (row?.sendStatus === 'sent') return 'sent';
   if (row?.excluded) return 'excluded';
   if (row?.sendStatus === 'sending') return 'sending';
   if (row?.sendStatus === 'failed') return 'failed';
-  return approvedExpertCount > 0 ? 'ready' : 'waiting';
+  return approvedExpertCount > 0 && undecidedExpertCount === 0 ? 'ready' : 'waiting';
 }
 
 /** An absolute https URL (a site-relative path is made absolute), else null. */
@@ -296,14 +300,24 @@ export async function loadClientTouches(expertId?: string): Promise<ClientTouch[
         timezone: MeetingTable.timezone,
       })
       .from(MeetingTable)
+      .innerJoin(EventTable, eq(EventTable.id, MeetingTable.eventId))
       .where(
         and(
           lt(MeetingTable.startTime, now),
-          // Sessions that happened: free (no payment) or paid. Not refunded,
-          // failed or never paid (e.g. an expired Multibanco reference).
+          // Sessions that happened: paid, or free (a free event, booked
+          // without a payment, keeps the default 'pending' status — as
+          // sessionPayment in server/clients.ts). Not refunded, failed or
+          // never paid (e.g. an expired Multibanco reference).
           or(
-            isNull(MeetingTable.stripePaymentStatus),
             eq(MeetingTable.stripePaymentStatus, 'succeeded'),
+            and(
+              isNull(MeetingTable.stripePaymentIntentId),
+              or(
+                isNull(MeetingTable.stripePaymentStatus),
+                eq(MeetingTable.stripePaymentStatus, 'pending'),
+              ),
+              eq(EventTable.price, 0),
+            ),
           ),
           expertId ? eq(MeetingTable.clerkUserId, expertId) : undefined,
         ),
@@ -474,7 +488,13 @@ export async function loadChristmasCampaign(): Promise<ChristmasCampaignData> {
       languageOverride: override,
       expertIds: recipient.expertIds,
       approvedExpertIds,
-      status: recipientStatus(row, approvedExpertIds.length),
+      status: recipientStatus(
+        row,
+        approvedExpertIds.length,
+        // A client of several experts waits until each has approved or
+        // declined (an expert without a note row isn't taking part).
+        recipient.expertIds.filter((id) => notes.get(id)?.status === 'draft').length,
+      ),
       sentAt: row?.sentAt?.toISOString() ?? null,
       error: row?.error ?? null,
     };
@@ -714,7 +734,19 @@ export async function sendChristmasCampaign({
   const from = bookingsFrom();
   const data = await loadChristmasCampaign();
   const expertsById = new Map(data.experts.map((expert) => [expert.clerkUserId, expert]));
-  const ready = data.recipients.filter((recipient) => recipient.status === 'ready');
+  const noteStatus = new Map(
+    data.experts.map((expert) => [expert.clerkUserId, expert.note?.status ?? null]),
+  );
+  // 'failed' and 'sending' too: claimRecipient retries failed rows and takes
+  // over rows stuck in 'sending' by a run that died (10+ minutes ago).
+  const ready = data.recipients.filter(
+    (recipient) =>
+      (recipient.status === 'ready' ||
+        recipient.status === 'failed' ||
+        recipient.status === 'sending') &&
+      recipient.approvedExpertIds.length > 0 &&
+      recipient.expertIds.every((id) => noteStatus.get(id) !== 'draft'),
+  );
   const throttle = createThrottle(SEND_INTERVAL_MS);
   const summary: SendSummary = { sent: 0, failed: 0, skipped: 0 };
 
@@ -741,7 +773,8 @@ export async function sendChristmasCampaign({
         html: email.html,
         text: email.text,
         headers: listUnsubscribeHeaders(email.unsubscribeUrl),
-        idempotencyKey: `${CAMPAIGN}:${recipient.email}`,
+        // Hashed: Resend caps keys at 256 characters.
+        idempotencyKey: `${CAMPAIGN}:${createHash('sha256').update(recipient.email).digest('hex')}`,
       });
 
       if (result.success || result.errorName === ALREADY_SENT) {
@@ -761,11 +794,15 @@ export async function sendChristmasCampaign({
       }
     } catch (error) {
       console.error(`[campaign] ${CAMPAIGN}: sending to a recipient failed`, error);
+      summary.failed += 1;
+      // Never let one recipient stop the run; a row left in 'sending' is
+      // taken over by a later run after 10 minutes.
       await markRecipient(recipient.email, {
         sendStatus: 'failed',
         error: error instanceof Error ? error.message : String(error),
-      });
-      summary.failed += 1;
+      }).catch((markError) =>
+        console.error(`[campaign] ${CAMPAIGN}: marking a recipient failed failed`, markError),
+      );
     }
   }
 

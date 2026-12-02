@@ -135,9 +135,12 @@ export function ChristmasCampaignClient({
     () => new Map(experts.map((expert) => [expert.clerkUserId, expert])),
     [experts],
   );
-  const ready = recipients.filter((recipient) => recipient.status === 'ready');
+  // What "Send" will send: ready recipients, plus failed ones (retried).
+  const ready = recipients.filter(
+    (recipient) => recipient.status === 'ready' || recipient.status === 'failed',
+  );
   const testable = recipients.filter((recipient) => recipient.approvedExpertIds.length > 0);
-  const [testEmail, setTestEmail] = React.useState<string>(ready[0]?.email ?? '');
+  const [testEmail, setTestEmail] = React.useState<string>(testable[0]?.email ?? '');
 
   const counts = (status: RecipientStatus) => {
     const list = recipients.filter((recipient) => recipient.status === status);

@@ -68,18 +68,18 @@ const COPY = {
     intro: 'Nesta altura do ano gostamos de parar, olhar para trás e agradecer.',
     introNotes: (count: number) =>
       count === 1
-        ? 'Este ano houve alguém que quis deixar-lhe uma palavra especial:'
-        : `Este ano, ${PT_COUNT[count] ?? count} pessoas quiseram deixar-lhe uma palavra especial:`,
+        ? 'E há alguém que quis deixar-lhe uma palavra especial:'
+        : `E há ${PT_COUNT[count] ?? count} pessoas que quiseram deixar-lhe uma palavra especial:`,
     noteFrom: 'Uma mensagem de',
     quote: (note: string) => `«${note}»`,
     thanks:
-      'E da nossa parte, um agradecimento sincero: por ter escolhido a Eleva Care para procurar cuidados, e pela confiança e pelo apoio que nos deu ao longo deste ano. Cada marcação, cada mensagem e cada recomendação ajudam-nos a construir um lugar onde a saúde da mulher é ouvida com tempo e com carinho.',
+      'E da nossa parte, um agradecimento sincero: por ter escolhido a Eleva Care para procurar cuidados, e pela confiança e pelo apoio que nos deu. Cada marcação, cada mensagem e cada recomendação ajudam-nos a construir um lugar onde a saúde da mulher é ouvida com tempo e com carinho.',
     wishes:
       'Desejamos-lhe um Natal tranquilo, rodeado de quem mais gosta, e um Ano Novo cheio de coisas boas. Esperamos reencontrar-nos em 2027 — estaremos sempre aqui quando precisar.',
     visit: (firstName: string) => `Visitar a página de ${firstName}`,
     signOff: 'Com carinho,',
     team: 'Toda a equipa Eleva Care',
-    why: 'Recebe este email porque teve uma sessão através da Eleva Care.',
+    why: 'Recebe este email porque é cliente da Eleva Care.',
     optOut: 'Não quer receber mensagens como esta?',
     unsubscribe: 'Cancelar subscrição',
     privacy: 'Privacidade',
@@ -94,18 +94,18 @@ const COPY = {
     intro: 'At this time of year we like to pause, look back and say thank you.',
     introNotes: (count: number) =>
       count === 1
-        ? 'And someone wanted to leave you a special note this year:'
-        : `And ${EN_COUNT[count] ?? count} people wanted to leave you a special note this year:`,
+        ? 'And someone wanted to leave you a special note:'
+        : `And ${EN_COUNT[count] ?? count} people wanted to leave you a special note:`,
     noteFrom: 'A note from',
     quote: (note: string) => `“${note}”`,
     thanks:
-      "And from all of us, a heartfelt thank you: for choosing Eleva Care when you looked for care, and for the trust and support you gave us this year. Every booking, every message and every recommendation helps us build a place where women's health is listened to with time and with care.",
+      "And from all of us, a heartfelt thank you: for choosing Eleva Care when you looked for care, and for the trust and support you gave us. Every booking, every message and every recommendation helps us build a place where women's health is listened to with time and with care.",
     wishes:
       "We wish you a peaceful Christmas with the people you love, and a New Year full of good things. We hope to see you again in 2027 — we're always here whenever you need us.",
     visit: (firstName: string) => `Visit ${firstName}’s page`,
     signOff: 'With warmth,',
     team: 'Everyone at Eleva Care',
-    why: 'You’re receiving this because you had a session through Eleva Care.',
+    why: 'You’re receiving this because you’re an Eleva Care client.',
     optOut: 'Prefer not to get messages like this?',
     unsubscribe: 'Unsubscribe',
     privacy: 'Privacy',
@@ -541,7 +541,7 @@ Christmas2026Email.PreviewProps = {
       firstName: 'Patricia',
       photoUrl: 'https://eleva.care/eleva-logo-color.png',
       profileUrl: 'https://eleva.care/pt/patimota',
-      note: 'Agradeço a confiança que depositou em mim ao longo deste ano. Desejo-lhe um Natal sereno, rodeado de quem mais gosta, e um 2027 com muita saúde.',
+      note: 'Agradeço a confiança que depositou em mim. Desejo-lhe um Natal sereno, rodeado de quem mais gosta, e um 2027 com muita saúde.',
     },
   ],
   unsubscribeUrl: 'https://eleva.care/api/unsubscribe?e=ana%40example.com&t=preview&l=pt',

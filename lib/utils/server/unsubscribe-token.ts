@@ -7,11 +7,15 @@ import 'server-only';
  * HMAC-SHA256 of the lowercased address, so a link only works for the
  * address it was sent to and never expires.
  *
- * The secret is `UNSUBSCRIBE_SECRET`, falling back like the private booking
+ * The secret is `UNSUBSCRIBE_SECRET`. Links never expire, so in production
+ * it must be its own secret: one shared with another feature (and rotated or
+ * removed with it, e.g. CLERK_SECRET_KEY in the WorkOS move) would break
+ * every link already sent. Elsewhere it falls back like the private booking
  * links (`PRIVATE_BOOKING_LINK_SECRET`, then `CLERK_SECRET_KEY`).
  */
 
 function getSecret(): string {
+  if (process.env.VERCEL_ENV === 'production') return ENV_CONFIG.UNSUBSCRIBE_SECRET || '';
   return (
     ENV_CONFIG.UNSUBSCRIBE_SECRET ||
     ENV_CONFIG.PRIVATE_BOOKING_LINK_SECRET ||

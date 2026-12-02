@@ -54,7 +54,7 @@ describe('renderChristmasEmail', () => {
     expect(email.html).toContain('lang="pt-PT"');
     expect(email.html).toContain('Feliz Natal, Ana');
     expect(email.html).toContain('Olá, Ana,');
-    expect(email.html).toContain('Este ano houve alguém que quis deixar-lhe uma palavra especial:');
+    expect(email.html).toContain('E há alguém que quis deixar-lhe uma palavra especial:');
     expect(email.html).toContain(`«${patricia.note}»`);
     expect(email.html).toContain('Uma mensagem de');
     expect(email.html).toContain('— Patricia');
@@ -84,7 +84,7 @@ describe('renderChristmasEmail', () => {
     expect(email.subject).toBe('Merry Christmas, Anna ✨');
     expect(email.html).toContain('lang="en"');
     expect(email.html).toContain('Hello Anna,');
-    expect(email.html).toContain('And two people wanted to leave you a special note this year:');
+    expect(email.html).toContain('And two people wanted to leave you a special note:');
     expect(email.html).toContain('“I spend my days.”');
     expect(email.html).toContain('“After fifteen years.”');
     expect(email.html.match(/A note from/g)).toHaveLength(2);
@@ -112,7 +112,7 @@ describe('renderChristmasEmail', () => {
     expect(email.html).toContain('Olá,');
     expect(email.html).not.toContain('Olá, ,');
     expect(email.html).toContain(
-      'Este ano, duas pessoas quiseram deixar-lhe uma palavra especial:',
+      'E há duas pessoas que quiseram deixar-lhe uma palavra especial:',
     );
     expect(email.html).toContain(`«${patricia.note}»`);
     expect(email.html).toContain(`«${raquel.note}»`);
@@ -129,7 +129,7 @@ describe('renderChristmasEmail', () => {
     });
     expect(email.subject).toBe('Merry Christmas ✨');
     expect(email.html).toContain('Hello,');
-    expect(email.html).toContain('And someone wanted to leave you a special note this year:');
+    expect(email.html).toContain('And someone wanted to leave you a special note:');
     expect(email.html).toContain('“Thank you for your trust.”');
     expect(email.html).toContain('Unsubscribe');
     expect(email.html).not.toContain('{{');

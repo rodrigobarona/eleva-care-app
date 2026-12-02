@@ -170,6 +170,9 @@ describe('recipientStatus', () => {
     expect(recipientStatus({ excluded: true, sendStatus: 'sent' }, 1)).toBe('sent');
     expect(recipientStatus({ excluded: false, sendStatus: 'failed' }, 1)).toBe('failed');
     expect(recipientStatus({ excluded: false, sendStatus: 'sending' }, 1)).toBe('sending');
+    // A client of several experts waits until every one has approved or declined.
+    expect(recipientStatus(null, 1, 1)).toBe('waiting');
+    expect(recipientStatus(null, 2, 0)).toBe('ready');
   });
 });
 

@@ -56,7 +56,8 @@ export function ChristmasNoteCard({
   const [previewHtml, setPreviewHtml] = React.useState<string | null>(null);
 
   const declined = status === 'declined';
-  const dirty = notes.pt !== notePt || notes.en !== noteEn;
+  // Trimmed: the server saves notes trimmed.
+  const dirty = notes.pt.trim() !== notePt.trim() || notes.en.trim() !== noteEn.trim();
 
   const run = async (
     kind: 'approve' | 'draft' | 'decline',

@@ -27,8 +27,8 @@ export const CHRISTMAS_2026 = {
   unsubscribeSource: 'christmas-2026',
   /** The note used when an expert's own note is empty. */
   defaultNotes: {
-    pt: 'Agradeço a confiança que depositou em mim ao longo deste ano. Desejo-lhe um Natal sereno, rodeado de quem mais gosta, e um 2027 com muita saúde.',
-    en: 'Thank you for the trust you placed in me this year. I wish you a peaceful Christmas surrounded by the people you love, and a healthy 2027.',
+    pt: 'Agradeço a confiança que depositou em mim. Desejo-lhe um Natal sereno, rodeado de quem mais gosta, e um 2027 com muita saúde.',
+    en: 'Thank you for the trust you placed in me. I wish you a peaceful Christmas surrounded by the people you love, and a healthy 2027.',
   } satisfies Record<CampaignLocale, string>,
 } as const;
 
