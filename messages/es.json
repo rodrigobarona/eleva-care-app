@@ -1539,6 +1539,7 @@
     "linkInvalid": "Este enlace ha caducado o no es válido. Introduce tu email y te enviaremos uno nuevo.",
     "emailInvalid": "Introduce una dirección de email válida.",
     "tooManyRequests": "Demasiadas solicitudes. Inténtalo de nuevo más tarde.",
+    "notVerified": "No hemos podido enviar el enlace desde este navegador. Recarga la página y vuelve a intentarlo. Si sigue pasando, el enlace del email de confirmación de compra sigue abriendo tu pack.",
     "showingFor": "Packs de <strong>{email}</strong>",
     "useAnotherEmail": "Usar otro email",
     "seeAllPacks": "Ver todos mis packs",

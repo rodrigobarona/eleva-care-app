@@ -170,6 +170,22 @@ initBotId({
       },
     },
     {
+      // "Email me the link to my packs" form (a server action, posted to the
+      // page itself): `/my-packs` for English, `/pt/my-packs` etc. otherwise.
+      path: '/my-packs',
+      method: 'POST',
+      advancedOptions: {
+        checkLevel: 'basic',
+      },
+    },
+    {
+      path: '/*/my-packs',
+      method: 'POST',
+      advancedOptions: {
+        checkLevel: 'basic',
+      },
+    },
+    {
       path: '/api/create-pack-checkout',
       method: 'POST',
       advancedOptions: {

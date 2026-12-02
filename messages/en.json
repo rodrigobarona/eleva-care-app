@@ -1539,6 +1539,7 @@
     "linkInvalid": "This link has expired or isn't valid. Enter your email and we'll send you a new one.",
     "emailInvalid": "Enter a valid email address.",
     "tooManyRequests": "Too many requests. Please try again later.",
+    "notVerified": "We couldn't send the link from this browser. Reload the page and try again. If it keeps happening, the link in your purchase confirmation email still opens your pack.",
     "showingFor": "Showing packs for <strong>{email}</strong>",
     "useAnotherEmail": "Use another email",
     "seeAllPacks": "See all my packs",

@@ -13,6 +13,8 @@ import {
   normalizePackEmail,
   requestedLinkExpiry,
 } from '@/lib/utils/server/my-packs-token';
+import type { BotIdVerificationResult } from '@/types/botid';
+import { checkBotId } from 'botid/server';
 import { eq } from 'drizzle-orm';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -51,6 +53,19 @@ async function countRequest(key: string, windowSeconds: number): Promise<number>
   return count;
 }
 
+async function isBot(): Promise<boolean> {
+  try {
+    const result = (await checkBotId({
+      advancedOptions: { checkLevel: 'basic' },
+    })) as BotIdVerificationResult;
+    return result.isBot;
+  } catch (error) {
+    console.error('BotID check failed for the My packs form:', error);
+    Sentry.captureException(error, { tags: { feature: 'my-packs-link' } });
+    return false;
+  }
+}
+
 /**
  * Emails the link that opens the packs bought with the submitted address
  * (form on the My packs page). Clients have no account, so owning the inbox is
@@ -65,6 +80,14 @@ export async function requestMyPacksLink(formData: FormData): Promise<never> {
 
   const email = normalizePackEmail(String(formData.get('email') ?? ''));
   if (email.length > 254 || !EMAIL_PATTERN.test(email)) redirect(`${page}?status=invalid`);
+
+  // Before the limits, so a bot cannot use up an address's requests and lock
+  // its owner out. If BotID itself fails, the request goes on (the limits
+  // still apply), as with Redis above.
+  if (await isBot()) {
+    console.warn('🚫 Bot detected asking for a My packs link');
+    redirect(`${page}?status=unverified`);
+  }
 
   const requestHeaders = await headers();
   const clientIp =
