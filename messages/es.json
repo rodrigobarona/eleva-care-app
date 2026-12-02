@@ -1538,7 +1538,7 @@
     "linkSentDescription": "Si hay packs para esa dirección, te hemos enviado un enlace. El enlace funciona durante 24 horas.",
     "linkInvalid": "Este enlace ha caducado o no es válido. Introduce tu email y te enviaremos uno nuevo.",
     "emailInvalid": "Introduce una dirección de email válida.",
-    "tooManyRequests": "Demasiadas solicitudes. Inténtalo de nuevo dentro de una hora.",
+    "tooManyRequests": "Demasiadas solicitudes. Inténtalo de nuevo más tarde.",
     "showingFor": "Packs de <strong>{email}</strong>",
     "useAnotherEmail": "Usar otro email",
     "seeAllPacks": "Ver todos mis packs",

@@ -37,6 +37,12 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  *
  * Each window has its own counter, so a counter that lost its expiry (Redis
  * failed between the two calls) is never read again: it cannot lock anyone out.
+ *
+ * When Redis is down, redisManager counts in this instance's memory instead
+ * (it logs the error), so the limits hold per instance only. That is on
+ * purpose (fail open): a link only ever goes to the inbox it was asked for, so
+ * an outage at worst sends its owner a few extra emails, while failing closed
+ * would lock every client out of their packs.
  */
 async function countRequest(key: string, windowSeconds: number): Promise<number> {
   const windowKey = `${key}:${Math.floor(Date.now() / 1000 / windowSeconds)}`;

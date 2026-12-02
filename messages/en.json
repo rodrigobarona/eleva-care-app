@@ -1538,7 +1538,7 @@
     "linkSentDescription": "If there are packs for that address, we've sent a link to it. The link works for 24 hours.",
     "linkInvalid": "This link has expired or isn't valid. Enter your email and we'll send you a new one.",
     "emailInvalid": "Enter a valid email address.",
-    "tooManyRequests": "Too many requests. Please try again in an hour.",
+    "tooManyRequests": "Too many requests. Please try again later.",
     "showingFor": "Showing packs for <strong>{email}</strong>",
     "useAnotherEmail": "Use another email",
     "seeAllPacks": "See all my packs",
