@@ -18,7 +18,6 @@ import { Heading, Hr, Section, Text } from '@react-email/components';
 
 interface PackPurchaseConfirmationProps {
   buyerName?: string;
-  buyerEmail?: string;
   packName?: string;
   eventName?: string;
   expertName?: string;
@@ -26,6 +25,8 @@ interface PackPurchaseConfirmationProps {
   promotionCode?: string;
   expiresAt?: string;
   bookingUrl?: string;
+  /** Signed link to the buyer's packs; without it the button opens the lookup page. */
+  myPacksUrl?: string;
   locale?: string;
 }
 
@@ -178,7 +179,6 @@ export function packPurchaseConfirmationSubject({
  * ```tsx
  * <PackPurchaseConfirmation
  *   buyerName="Matilde Henriques"
- *   buyerEmail="matilde@example.com"
  *   packName="5-Session Wellness Pack"
  *   eventName="Wellness Consultation"
  *   expertName="Patricia Mota"
@@ -186,13 +186,13 @@ export function packPurchaseConfirmationSubject({
  *   promotionCode="PACK-XY7K9M"
  *   expiresAt="2026-09-01T00:00:00.000Z"
  *   bookingUrl="https://eleva.care/en/dr-maria-santos"
+ *   myPacksUrl="https://eleva.care/en/my-packs?token=…"
  *   locale="en"
  * />
  * ```
  */
 export const PackPurchaseConfirmation = ({
   buyerName: rawBuyerName = '',
-  buyerEmail = '',
   packName: rawPackName,
   eventName: rawEventName,
   expertName: rawExpertName,
@@ -200,6 +200,7 @@ export const PackPurchaseConfirmation = ({
   promotionCode = '',
   expiresAt = '',
   bookingUrl = 'https://eleva.care',
+  myPacksUrl = '',
   locale = 'en',
 }: PackPurchaseConfirmationProps) => {
   const lang = normalizeLocale(locale);
@@ -411,7 +412,7 @@ export const PackPurchaseConfirmation = ({
           {t.bookNow}
         </EmailButton>
         <EmailButton
-          href={`${bookingUrl.split('/').slice(0, 4).join('/')}/my-packs?email=${encodeURIComponent(buyerEmail)}`}
+          href={myPacksUrl || `${bookingUrl.split('/').slice(0, 4).join('/')}/my-packs`}
           style={ELEVA_BUTTON_STYLES.secondary}
         >
           {t.viewPacks}
@@ -454,7 +455,6 @@ export default PackPurchaseConfirmation;
 
 PackPurchaseConfirmation.PreviewProps = {
   buyerName: 'João Silva',
-  buyerEmail: 'joao@example.com',
   packName: '5-Session Wellness Pack',
   eventName: 'Wellness Consultation',
   expertName: 'Dr. Maria Santos',
@@ -462,5 +462,6 @@ PackPurchaseConfirmation.PreviewProps = {
   promotionCode: 'PACK-XY7K9M',
   expiresAt: '2026-09-01T00:00:00.000Z',
   bookingUrl: 'https://eleva.care/en/dr-maria-santos',
+  myPacksUrl: 'https://eleva.care/en/my-packs?token=sample',
   locale: 'en',
 } as PackPurchaseConfirmationProps;

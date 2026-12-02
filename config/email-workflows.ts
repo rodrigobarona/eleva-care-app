@@ -6,6 +6,7 @@ import { bookingRequestReplySubject } from '@/emails/booking-requests/booking-re
 import { bookingRequestSentSubject } from '@/emails/booking-requests/booking-request-sent';
 import { expertNewAppointmentSubject } from '@/emails/experts/expert-new-appointment';
 import { marketplaceEventSubject } from '@/emails/experts/marketplace-event';
+import { myPacksLinkSubject } from '@/emails/packs/my-packs-link';
 import { packPurchaseConfirmationSubject } from '@/emails/packs/pack-purchase-confirmation';
 import { packSessionUsedSubject } from '@/emails/packs/pack-session-used';
 import { ExpertPayoutNotificationTemplate } from '@/emails/payments';
@@ -1379,7 +1380,6 @@ export const packPurchaseConfirmationWorkflow = workflow(
     await step.email('pack-purchase-email', async () => {
       const emailBody = await elevaEmailService.renderPackPurchase({
         buyerName: payload.buyerName,
-        buyerEmail: payload.buyerEmail,
         packName: payload.packName,
         eventName: payload.eventName,
         expertName: payload.expertName,
@@ -1387,6 +1387,7 @@ export const packPurchaseConfirmationWorkflow = workflow(
         promotionCode: payload.promotionCode,
         expiresAt: payload.expiresAt,
         bookingUrl: payload.bookingUrl,
+        myPacksUrl: payload.myPacksUrl,
         locale: payload.locale || 'en',
       });
 
@@ -1404,7 +1405,6 @@ export const packPurchaseConfirmationWorkflow = workflow(
       'Notifies the buyer that their session pack is ready and delivers the redemption promo code.',
     payloadSchema: z.object({
       buyerName: z.string(),
-      buyerEmail: z.string().email(),
       packName: z.string(),
       eventName: z.string(),
       expertName: z.string(),
@@ -1412,6 +1412,7 @@ export const packPurchaseConfirmationWorkflow = workflow(
       promotionCode: z.string(),
       expiresAt: z.string(),
       bookingUrl: z.string(),
+      myPacksUrl: z.string(),
       locale: z.string().optional().default('en'),
     }),
     tags: ['payments', 'packs', 'confirmation'],
@@ -1452,6 +1453,31 @@ export const packSessionUsedWorkflow = workflow(
       locale: z.string().optional().default('en'),
     }),
     tags: ['payments', 'packs'],
+    preferences: {
+      all: { enabled: true },
+      channels: { email: { enabled: true }, inApp: { enabled: false } },
+    },
+  },
+);
+
+// My Packs Link — sent when someone asks on the My packs page for the link
+// to their packs (clients have no account; the signed link is how they get in).
+export const myPacksLinkWorkflow = workflow(
+  'my-packs-link',
+  async ({ payload, step }) => {
+    await step.email('my-packs-link-email', async () => ({
+      subject: myPacksLinkSubject({ locale: payload.locale }),
+      body: await elevaEmailService.renderMyPacksLink(payload),
+    }));
+  },
+  {
+    name: 'My Packs Link',
+    description: 'Sends a client the signed link that opens their session packs.',
+    payloadSchema: z.object({
+      myPacksUrl: z.string(),
+      locale: z.string().optional().default('en'),
+    }),
+    tags: ['packs'],
     preferences: {
       all: { enabled: true },
       channels: { email: { enabled: true }, inApp: { enabled: false } },
@@ -1613,6 +1639,7 @@ export const workflows = [
   reservationExpiredWorkflow,
   packPurchaseConfirmationWorkflow,
   packSessionUsedWorkflow,
+  myPacksLinkWorkflow,
   bookingRequestReceivedWorkflow,
   bookingRequestSentWorkflow,
   bookingRequestReplyWorkflow,

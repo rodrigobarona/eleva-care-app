@@ -62,6 +62,7 @@ import { refundDoubleBooking, refundUnfulfilledBooking } from '@/lib/payments/re
 import { claimStripeEvent, releaseStripeEvent } from '@/lib/payments/webhook-event-lock';
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
 import { bookingLocaleOrEnglish, toBookingLocale, toRoutingLocale } from '@/lib/utils/locale';
+import { MY_PACKS_LINK_TTL_SECONDS, myPacksPath } from '@/lib/utils/server/my-packs-token';
 import { ensureFullUserSynchronization } from '@/server/actions/user-sync';
 import { getLocalizedPack } from '@/server/localized-content';
 import { createMeetingRecord } from '@/server/meetings';
@@ -803,7 +804,6 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
           },
           payload: {
             buyerName: resolvedBuyerName,
-            buyerEmail,
             packName: localizedPack?.packName || packName,
             eventName: localizedPack?.eventName || eventName,
             expertName,
@@ -811,6 +811,8 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
             promotionCode: promoCode.code,
             expiresAt: expiresAt.toISOString(),
             bookingUrl,
+            // Signed for the address this email goes to.
+            myPacksUrl: `${baseUrl}${myPacksPath(toRoutingLocale(locale), buyerEmail, MY_PACKS_LINK_TTL_SECONDS.packEmail)}`,
             locale,
           },
           transactionId: `pack-purchase-${session.id}`,
@@ -1230,7 +1232,8 @@ async function handleCheckoutSession(
                     toBookingLocale(meetingData.locale) ??
                     bookingLocaleOrEnglish(packPurchase.locale);
                   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://eleva.care';
-                  const myPacksUrl = `${baseUrl}/${toRoutingLocale(guestLocale)}/my-packs?email=${encodeURIComponent(guestEmail)}`;
+                  // Signed for the address this email goes to.
+                  const myPacksUrl = `${baseUrl}${myPacksPath(toRoutingLocale(guestLocale), guestEmail, MY_PACKS_LINK_TTL_SECONDS.packEmail)}`;
                   const localizedPack = await getLocalizedPack(
                     packPurchase.packId,
                     guestLocale,

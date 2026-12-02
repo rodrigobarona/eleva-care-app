@@ -21,6 +21,7 @@ import {
 } from '@/lib/i18n/public-content';
 import { getIntlLocale } from '@/lib/i18n/utils';
 import { canIssuePack } from '@/lib/payments/pack-issuance';
+import { MY_PACKS_LINK_TTL_SECONDS, myPacksPath } from '@/lib/utils/server/my-packs-token';
 import { Badge, CheckCircle, Gift, Mail, Package } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
@@ -36,6 +37,8 @@ interface PurchaseDetails {
   eventSlug?: string;
   expiresAt?: Date;
   promotionCode?: string;
+  /** The buyer's address, for the link to their packs. */
+  buyerEmail?: string;
   expertImage?: string;
   expertHeadline?: string;
   expertCategory?: string;
@@ -143,6 +146,7 @@ async function getDetailsFromDatabase(
     eventSlug: purchase.pack.event.slug,
     expiresAt: purchase.expiresAt ?? undefined,
     promotionCode: purchase.promotionCode,
+    buyerEmail: purchase.buyerEmail,
     expertImage: expertProfile?.profilePicture ?? clerkUser?.imageUrl ?? undefined,
     expertHeadline: expert.headline,
     expertCategory: expert.category,
@@ -244,6 +248,7 @@ async function getDetailsFromStripeSession(
       expertClerkUserId: expertClerkUserId ?? undefined,
       eventSlug: meta.eventSlug || undefined,
       expiresAt,
+      buyerEmail: meta.buyerEmail || undefined,
       expertImage,
       expertHeadline,
       expertCategory,
@@ -297,6 +302,11 @@ export default async function PackPurchaseSuccessPage({
       : details.expertUsername
         ? `/${locale}/${details.expertUsername}`
         : null;
+
+  // This page already shows the buyer their pack, so it can open their packs too.
+  const myPacksHref = details.buyerEmail
+    ? myPacksPath(locale, details.buyerEmail, MY_PACKS_LINK_TTL_SECONDS.requested)
+    : `/${locale}/my-packs`;
 
   return (
     <div className="min-h-[60vh] bg-background px-4 py-12 sm:px-6 lg:px-8">
@@ -424,7 +434,7 @@ export default async function PackPurchaseSuccessPage({
                 </Button>
               )}
               <Button asChild variant="outline" className="flex-1">
-                <Link href={`/${locale}/my-packs`}>{t('viewMyPacks')}</Link>
+                <Link href={myPacksHref}>{t('viewMyPacks')}</Link>
               </Button>
               {details.expertUsername && (
                 <Button asChild variant="ghost" className="flex-1">
