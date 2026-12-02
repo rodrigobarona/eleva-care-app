@@ -10,6 +10,7 @@
 import * as Sentry from '@sentry/nextjs';
 
 import { ENV_CONFIG } from './config/env';
+import { scrubMyPacksToken } from './lib/monitoring/scrub-my-packs-token';
 
 /**
  * Initialize Sentry for edge runtime error tracking
@@ -67,7 +68,7 @@ Sentry.init({
       runtime: 'edge',
     };
 
-    return event;
+    return scrubMyPacksToken(event);
   },
 
   // Ignore specific errors

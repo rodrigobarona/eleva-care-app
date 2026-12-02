@@ -12,6 +12,10 @@ jest.mock('@/config/env', () => ({
 }));
 jest.mock('@sentry/nextjs', () => ({ captureException: jest.fn() }));
 jest.mock('@/lib/integrations/email', () => ({ triggerWorkflow: jest.fn() }));
+const mockCheckBotId = jest.fn();
+jest.mock('botid/server', () => ({
+  checkBotId: (...args: unknown[]) => mockCheckBotId(...args),
+}));
 jest.mock('@/lib/redis/manager', () => ({
   redisManager: { incr: jest.fn(), expire: jest.fn() },
 }));
@@ -87,6 +91,26 @@ describe('requestMyPacksLink', () => {
     incr.mockResolvedValue(1);
     expire.mockResolvedValue(true);
     trigger.mockResolvedValue({ ok: true });
+    mockCheckBotId.mockResolvedValue({ isBot: false });
+  });
+
+  it('refuses a bot before counting, so it cannot use up an address', async () => {
+    mockCheckBotId.mockResolvedValue({ isBot: true });
+    mockLimit.mockResolvedValue([{ id: 'purchase_1' }]);
+
+    expect(await submit(form('marta@example.com'))).toBe('/pt/my-packs?status=unverified');
+    expect(mockCheckBotId).toHaveBeenCalledWith({ advancedOptions: { checkLevel: 'basic' } });
+    expect(incr).not.toHaveBeenCalled();
+    expect(trigger).not.toHaveBeenCalled();
+  });
+
+  it('still sends the link when the bot check itself fails', async () => {
+    mockCheckBotId.mockRejectedValue(new Error('VERCEL_OIDC_TOKEN is not set'));
+    mockLimit.mockResolvedValue([{ id: 'purchase_1' }]);
+
+    expect(await submit(form('marta@example.com'))).toBe('/pt/my-packs?status=sent');
+    expect(incr).toHaveBeenCalledTimes(3);
+    expect(trigger).toHaveBeenCalledTimes(1);
   });
 
   it('emails a 24-hour link to an address that has packs', async () => {

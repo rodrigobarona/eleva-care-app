@@ -1505,6 +1505,7 @@
     "linkInvalid": "Este link expirou ou não é válido. Digite seu email e enviaremos um novo.",
     "emailInvalid": "Digite um endereço de email válido.",
     "tooManyRequests": "Muitas solicitações. Tente novamente mais tarde.",
+    "notVerified": "Não foi possível enviar o link a partir deste navegador. Recarregue a página e tente de novo. Se continuar acontecendo, o link no email de confirmação da compra ainda abre seu pacote.",
     "showingFor": "Pacotes de <strong>{email}</strong>",
     "useAnotherEmail": "Usar outro email",
     "seeAllPacks": "Ver todos os meus pacotes",

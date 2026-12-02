@@ -10,6 +10,7 @@
 import * as Sentry from '@sentry/nextjs';
 
 import { ENV_CONFIG } from './config/env';
+import { scrubMyPacksToken } from './lib/monitoring/scrub-my-packs-token';
 
 /**
  * Initialize Sentry for server-side error tracking
@@ -47,7 +48,8 @@ Sentry.init({
   enabled: ENV_CONFIG.NODE_ENV !== 'test',
 
   // The links to a client's packs carry a signed token in their URL: don't
-  // keep traces of the request that opens them.
+  // keep traces of the request that opens them (error events are scrubbed in
+  // beforeSend).
   ignoreTransactions: [/\/api\/my-packs\/open/],
 
   // Integrations
@@ -77,6 +79,8 @@ Sentry.init({
         return null;
       }
     }
+
+    scrubMyPacksToken(event);
 
     // Add server-specific context
     event.tags = {

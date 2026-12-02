@@ -1250,16 +1250,21 @@ async function handleCheckoutSession(
                     sql`${PackPurchaseTable.redemptionsUsed} < ${PackPurchaseTable.maxRedemptions}`,
                   ),
                 )
-                .returning({ id: PackPurchaseTable.id });
+                .returning({
+                  redemptionsUsed: PackPurchaseTable.redemptionsUsed,
+                  maxRedemptions: PackPurchaseTable.maxRedemptions,
+                });
 
               if (updated.length > 0) {
-                const newRedemptionsUsed = packPurchase.redemptionsUsed + 1;
-                const remaining = packPurchase.maxRedemptions - newRedemptionsUsed;
+                // Counts from the row as updated, not from the read above: two
+                // sessions booked at once would both report the same number.
+                const newRedemptionsUsed = updated[0].redemptionsUsed;
+                const remaining = updated[0].maxRedemptions - newRedemptionsUsed;
                 console.log('📦 Pack redemption tracked:', {
                   purchaseId: packPurchase.id,
                   redemptionsUsed: newRedemptionsUsed,
                   remaining,
-                  maxRedemptions: packPurchase.maxRedemptions,
+                  maxRedemptions: updated[0].maxRedemptions,
                 });
 
                 try {
@@ -1306,7 +1311,7 @@ async function handleCheckoutSession(
                         [expert?.firstName, expert?.lastName].filter(Boolean).join(' ') ||
                         undefined,
                       sessionsRemaining: Math.max(remaining, 0),
-                      sessionsTotal: packPurchase.maxRedemptions,
+                      sessionsTotal: updated[0].maxRedemptions,
                       myPacksUrl,
                       locale: guestLocale,
                     },

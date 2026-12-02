@@ -41,6 +41,7 @@ const NOTICES = new Map([
   ['invalid-link', 'linkInvalid'],
   ['invalid', 'emailInvalid'],
   ['limited', 'tooManyRequests'],
+  ['unverified', 'notVerified'],
 ] as const);
 
 /**
@@ -82,7 +83,10 @@ export default async function MyPacksPage(props: PageProps) {
     }
 
     const noticeKey = (
-      NOTICES as ReadonlyMap<string, 'linkInvalid' | 'emailInvalid' | 'tooManyRequests'>
+      NOTICES as ReadonlyMap<
+        string,
+        'linkInvalid' | 'emailInvalid' | 'tooManyRequests' | 'notVerified'
+      >
     ).get(status);
     const notice = noticeKey ? t(noticeKey) : null;
 
