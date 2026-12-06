@@ -5,7 +5,7 @@ import type { AuditEventMetadata, AuditEventType } from '@/types/audit';
 import { auth } from '@clerk/nextjs/server';
 import type { JSONContent } from '@tiptap/core';
 import { headers } from 'next/headers';
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
 
 /**
@@ -24,6 +24,10 @@ const saveSchema = z.object({
   baseVersion: z.number().int().positive().nullable(),
 });
 
+/**
+ * Records an audit event once the response has been sent, so the expert
+ * doesn't wait on the audit database (which may be waking up from idle).
+ */
 async function audit(
   userId: string,
   action: AuditEventType,
@@ -31,22 +35,26 @@ async function audit(
   oldValues: Record<string, unknown> | null,
   newValues: AuditEventMetadata,
 ) {
-  try {
-    const headersList = await headers();
-    await logAuditEvent(
-      userId,
-      action,
-      'medical_record',
-      resourceId,
-      oldValues,
-      newValues,
-      headersList.get('x-forwarded-for') ?? 'Unknown',
-      headersList.get('user-agent') ?? 'Unknown',
-    );
-  } catch (error) {
-    // Never fail the request because the audit log is unavailable.
-    console.error(`Error logging audit event ${action}:`, error);
-  }
+  const headersList = await headers();
+  const ipAddress = headersList.get('x-forwarded-for') ?? 'Unknown';
+  const userAgent = headersList.get('user-agent') ?? 'Unknown';
+  after(async () => {
+    try {
+      await logAuditEvent(
+        userId,
+        action,
+        'medical_record',
+        resourceId,
+        oldValues,
+        newValues,
+        ipAddress,
+        userAgent,
+      );
+    } catch (error) {
+      // Never fail the request because the audit log is unavailable.
+      console.error(`Error logging audit event ${action}:`, error);
+    }
+  });
 }
 
 export async function GET(_request: Request, props: Params) {

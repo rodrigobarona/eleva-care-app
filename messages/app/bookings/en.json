@@ -81,6 +81,12 @@
       "table": "Insert table",
       "undo": "Undo (Cmd+Z)",
       "redo": "Redo (Cmd+Shift+Z)"
-    }
+    },
+    "print": "Print",
+    "printHint": "Print or save as PDF",
+    "printFailed": "The note couldn't be prepared for printing. Try again.",
+    "printHeading": "Session notes · {name}",
+    "printMeta": "Session on {date} · {email}",
+    "printFooter": "Confidential. Private session notes, printed {date}."
   }
 }

@@ -12,6 +12,7 @@ import {
 } from '@/components/features/appointments/SessionNoteEditor';
 import { Button } from '@/components/ui/button';
 import { editorContentOf, type SessionNoteDto } from '@/lib/session-notes/format';
+import { fetchSessionNote } from '@/lib/session-notes/load-note';
 import {
   createNoteSaver,
   type NoteSaver,
@@ -19,11 +20,13 @@ import {
 } from '@/lib/session-notes/note-saver';
 import { cn } from '@/lib/utils';
 import { useEditor } from '@tiptap/react';
-import { AlertTriangle, Check, CloudOff, Loader2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { AlertTriangle, Check, CloudOff, Loader2, Printer } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
 import React from 'react';
+import { toast } from 'sonner';
 
 import { NoteHeader, NoteStatusScreen, type NoteSubject, useNoteDates } from './NoteHeader';
+import { printSessionNote } from './print-session-note';
 
 /** Runs before the dialog closes; resolves false to keep it open. */
 export type CloseGuard = () => Promise<boolean>;
@@ -31,13 +34,15 @@ export type CloseGuard = () => Promise<boolean>;
 export type RecordDialogBodyProps = NoteSubject & {
   meetingId: string;
   setCloseGuard: (guard: CloseGuard | null) => void;
+  /** The note request the dialog started when it opened, if any. */
+  initialLoad?: Promise<SessionNoteDto | null>;
 };
 
 /**
  * Loads the note before creating the editor, so the editor always starts with
  * the saved text. (The old editor could start empty and save over the note.)
  */
-export function RecordDialogBody(props: RecordDialogBodyProps) {
+export function RecordDialogBody({ initialLoad, ...props }: RecordDialogBodyProps) {
   const { meetingId } = props;
   const [state, setState] = React.useState<
     { status: 'loading' } | { status: 'error' } | { status: 'ready'; note: SessionNoteDto | null }
@@ -45,21 +50,27 @@ export function RecordDialogBody(props: RecordDialogBodyProps) {
   const [attempt, setAttempt] = React.useState(0);
 
   React.useEffect(() => {
+    let cancelled = false;
     const controller = new AbortController();
     setState({ status: 'loading' });
-    fetch(`/api/appointments/${meetingId}/records`, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Load failed (${response.status})`);
-        const data = (await response.json()) as { note: SessionNoteDto | null };
-        setState({ status: 'ready', note: data.note });
+    // The first load uses the request the dialog started when it opened;
+    // "Try again" starts a new one.
+    const load =
+      attempt === 0 && initialLoad ? initialLoad : fetchSessionNote(meetingId, controller.signal);
+    load
+      .then((note) => {
+        if (!cancelled) setState({ status: 'ready', note });
       })
       .catch((error) => {
-        if (controller.signal.aborted) return;
+        if (cancelled) return;
         console.error('[session-notes] Load failed:', error);
         setState({ status: 'error' });
       });
-    return () => controller.abort();
-  }, [meetingId, attempt]);
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [meetingId, attempt, initialLoad]);
 
   if (state.status === 'ready') return <NoteWorkspace {...props} note={state.note} />;
 
@@ -186,6 +197,30 @@ function NoteWorkspace({ note, setCloseGuard, ...headerProps }: WorkspaceProps) 
 
   const saveNow = () => void saverRef.current?.flush();
 
+  const locale = useLocale();
+  const [printing, setPrinting] = React.useState(false);
+  const printNote = async () => {
+    if (!editor || printing) return;
+    setPrinting(true);
+    try {
+      const { guestName, guestEmail, appointmentDate } = headerProps;
+      const sessionDay = dates.sessionDay(appointmentDate);
+      await printSessionNote({
+        html: editor.getHTML(),
+        title: t('printHeading', { name: guestName }),
+        heading: t('printHeading', { name: guestName }),
+        meta: t('printMeta', { date: sessionDay, email: guestEmail }),
+        footer: t('printFooter', { date: dates.full(new Date()) }),
+        lang: locale,
+      });
+    } catch (error) {
+      console.error('[session-notes] Print failed:', error);
+      toast.error(t('printFailed'));
+    } finally {
+      setPrinting(false);
+    }
+  };
+
   const keepMine = (theirs: SessionNoteDto) => void saverRef.current?.keepMine(theirs.version);
   const takeTheirs = (theirs: SessionNoteDto) => {
     if (!editor || !saverRef.current) return;
@@ -206,7 +241,27 @@ function NoteWorkspace({ note, setCloseGuard, ...headerProps }: WorkspaceProps) 
     >
       <NoteHeader
         {...headerProps}
-        status={<SaveStatus state={saveState} lastSavedAt={lastSavedAt} onRetry={saveNow} />}
+        status={
+          <div className="flex items-center gap-3">
+            <SaveStatus state={saveState} lastSavedAt={lastSavedAt} onRetry={saveNow} />
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1.5 px-2 text-xs"
+              disabled={!editor || printing}
+              onClick={() => void printNote()}
+              title={t('printHint')}
+              aria-label={t('printHint')}
+            >
+              {printing ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              ) : (
+                <Printer className="size-3.5" aria-hidden />
+              )}
+              <span className="hidden sm:inline">{t('print')}</span>
+            </Button>
+          </div>
+        }
       />
       {saveState.status === 'conflict' && (
         <div className="flex flex-col gap-3 border-b border-eleva-warning/25 bg-eleva-warning/5 px-4 py-3 text-sm text-eleva-neutral-900 sm:flex-row sm:items-center sm:justify-between">
