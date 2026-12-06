@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { db } from '@/drizzle/db';
+import { getSchedulingSettings } from '@/lib/cache/scheduling-cache';
 import { DEFAULT_BOOKING_WINDOW_DAYS, DEFAULT_MINIMUM_NOTICE } from '@/lib/constants/scheduling';
 import {
   EVENT_TRANSLATABLE_FIELDS,
@@ -91,9 +92,7 @@ async function getNextAvailableTimeForEvent(event: Event) {
     let bookingWindowDays = DEFAULT_BOOKING_WINDOW_DAYS;
     let minimumNotice = DEFAULT_MINIMUM_NOTICE;
     try {
-      const settings = await db.query.schedulingSettings.findFirst({
-        where: ({ userId }, { eq }) => eq(userId, event.clerkUserId),
-      });
+      const settings = await getSchedulingSettings(event.clerkUserId);
 
       if (settings?.timeSlotInterval) {
         timeSlotInterval = settings.timeSlotInterval;

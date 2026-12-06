@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { CardContent } from '@/components/ui/card';
 import { db } from '@/drizzle/db';
 import { getCachedUserById } from '@/lib/cache/clerk-cache';
+import { getSchedulingSettings } from '@/lib/cache/scheduling-cache';
 import {
   DEFAULT_AFTER_EVENT_BUFFER,
   DEFAULT_BEFORE_EVENT_BUFFER,
@@ -456,9 +457,7 @@ async function CalendarWithAvailability({
   let beforeEventBuffer = DEFAULT_BEFORE_EVENT_BUFFER;
   let afterEventBuffer = DEFAULT_AFTER_EVENT_BUFFER;
   try {
-    const settings = await db.query.schedulingSettings.findFirst({
-      where: ({ userId: userIdCol }, { eq }) => eq(userIdCol, userId),
-    });
+    const settings = await getSchedulingSettings(userId);
 
     if (settings?.timeSlotInterval) {
       timeSlotInterval = settings.timeSlotInterval;

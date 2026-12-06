@@ -23,30 +23,70 @@ export interface ServiceHealthResult {
 }
 
 /**
- * Check Neon database connectivity (Main database)
+ * How long a healthy database probe is reused, in seconds.
+ *
+ * Uptime monitors (BetterStack) call these checks every 30s-2min. Each real
+ * `SELECT 1` wakes the Neon compute, and Neon only suspends after ~5 idle
+ * minutes, so un-cached probes kept BOTH databases running 24/7. Reusing a
+ * healthy result lets the computes scale to zero between real traffic.
+ * Failures are never cached, so an outage is re-probed on every call.
+ * Override with DB_HEALTH_CACHE_SECONDS (0 disables the cache).
  */
-export async function checkNeonDatabase(): Promise<ServiceHealthResult> {
+const DB_HEALTH_CACHE_SECONDS = (() => {
+  const raw = Number(process.env.DB_HEALTH_CACHE_SECONDS);
+  return Number.isFinite(raw) && raw >= 0 ? raw : 1800;
+})();
+
+async function probeDatabase(
+  service: 'neon-database' | 'audit-database',
+  label: string,
+  run: () => Promise<unknown>,
+): Promise<ServiceHealthResult> {
+  const cacheKey = `health:db:${process.env.NODE_ENV || 'development'}:${service}`;
+
+  if (DB_HEALTH_CACHE_SECONDS > 0) {
+    try {
+      const cached = await redisManager.get(cacheKey);
+      if (cached) {
+        const result = JSON.parse(cached) as ServiceHealthResult;
+        return {
+          ...result,
+          message: `${result.message} (cached, last probed ${result.timestamp})`,
+          details: { ...result.details, cached: true },
+        };
+      }
+    } catch {
+      // A cache miss or a Redis problem just means we probe the database.
+    }
+  }
+
   const startTime = Date.now();
   const timestamp = new Date().toISOString();
 
   try {
-    await db.execute(sql`SELECT 1 as health_check`);
+    await run();
     const responseTime = Date.now() - startTime;
-
-    return {
-      service: 'neon-database',
+    const result: ServiceHealthResult = {
+      service,
       status: 'healthy',
       responseTime,
-      message: `Database connection successful (${responseTime}ms)`,
+      message: `${label} connection successful (${responseTime}ms)`,
       timestamp,
     };
+
+    if (DB_HEALTH_CACHE_SECONDS > 0) {
+      await redisManager
+        .set(cacheKey, JSON.stringify(result), DB_HEALTH_CACHE_SECONDS)
+        .catch(() => undefined);
+    }
+
+    return result;
   } catch (error) {
-    const responseTime = Date.now() - startTime;
     return {
-      service: 'neon-database',
+      service,
       status: 'down',
-      responseTime,
-      message: 'Database connection failed',
+      responseTime: Date.now() - startTime,
+      message: `${label} connection failed`,
       error: error instanceof Error ? error.message : 'Unknown database error',
       timestamp,
     };
@@ -54,34 +94,21 @@ export async function checkNeonDatabase(): Promise<ServiceHealthResult> {
 }
 
 /**
+ * Check Neon database connectivity (Main database)
+ */
+export async function checkNeonDatabase(): Promise<ServiceHealthResult> {
+  return probeDatabase('neon-database', 'Database', () =>
+    db.execute(sql`SELECT 1 as health_check`),
+  );
+}
+
+/**
  * Check Neon audit database connectivity
  */
 export async function checkAuditDatabase(): Promise<ServiceHealthResult> {
-  const startTime = Date.now();
-  const timestamp = new Date().toISOString();
-
-  try {
-    await auditDb.execute(sql`SELECT 1 as health_check`);
-    const responseTime = Date.now() - startTime;
-
-    return {
-      service: 'audit-database',
-      status: 'healthy',
-      responseTime,
-      message: `Audit database connection successful (${responseTime}ms)`,
-      timestamp,
-    };
-  } catch (error) {
-    const responseTime = Date.now() - startTime;
-    return {
-      service: 'audit-database',
-      status: 'down',
-      responseTime,
-      message: 'Audit database connection failed',
-      error: error instanceof Error ? error.message : 'Unknown database error',
-      timestamp,
-    };
-  }
+  return probeDatabase('audit-database', 'Audit database', () =>
+    auditDb.execute(sql`SELECT 1 as health_check`),
+  );
 }
 
 /**

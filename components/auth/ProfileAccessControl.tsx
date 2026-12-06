@@ -1,5 +1,5 @@
-import { db } from '@/drizzle/db';
 import { getCachedUserByUsername } from '@/lib/cache/clerk-cache';
+import { getProfileByClerkUserId } from '@/lib/cache/profile-cache';
 import { auth } from '@clerk/nextjs/server';
 import { notFound } from 'next/navigation';
 import { ReactNode } from 'react';
@@ -47,9 +47,7 @@ export async function ProfileAccessControl({
   }
 
   // Get profile data to check published status
-  const profile = await db.query.ProfileTable.findFirst({
-    where: ({ clerkUserId }, { eq }) => eq(clerkUserId, user.id),
-  });
+  const profile = await getProfileByClerkUserId(user.id);
 
   // Check if profile is published
   if (!profile?.published) {
@@ -87,9 +85,7 @@ export async function getProfileAccessData(username: string) {
     return null;
   }
 
-  const profile = await db.query.ProfileTable.findFirst({
-    where: ({ clerkUserId }, { eq }) => eq(clerkUserId, user.id),
-  });
+  const profile = await getProfileByClerkUserId(user.id);
 
   return { user, profile };
 }

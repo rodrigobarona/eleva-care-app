@@ -1,6 +1,10 @@
 import type { DAYS_OF_WEEK_IN_ORDER } from '@/app/data/constants';
-import { db } from '@/drizzle/db';
 import type { ScheduleAvailabilityTable } from '@/drizzle/schema';
+import {
+  getActiveSlotReservations,
+  getScheduleWithAvailabilities,
+  getSchedulingSettings,
+} from '@/lib/cache/scheduling-cache';
 import 'core-js/actual/object/group-by';
 import { addMinutes, isWithinInterval } from 'date-fns';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
@@ -37,24 +41,16 @@ export async function getValidTimesFromSchedule(
   excludeGuestEmail?: string,
   options: GetValidTimesOptions = {},
 ) {
-  // The three lookups are independent, so run them in parallel.
-  const currentTime = new Date();
+  // The three lookups are independent, so run them in parallel. Each is
+  // request-cached: a profile page computing a badge per event reads them once.
   const [schedule, activeReservations, settings] = await Promise.all([
-    db.query.ScheduleTable.findFirst({
-      where: ({ clerkUserId: userIdCol }, { eq }) => eq(userIdCol, event.clerkUserId),
-      with: { availabilities: true },
-    }),
+    getScheduleWithAvailabilities(event.clerkUserId),
     // Active slot reservations for this expert
-    db.query.SlotReservationTable.findMany({
-      where: (fields, { eq, and, gt }) =>
-        and(eq(fields.clerkUserId, event.clerkUserId), gt(fields.expiresAt, currentTime)),
-    }),
+    getActiveSlotReservations(event.clerkUserId),
     // Scheduling settings for minimum notice period and buffer times
     options.settings !== undefined
       ? Promise.resolve(options.settings)
-      : db.query.schedulingSettings.findFirst({
-          where: ({ userId: userIdCol }, { eq }) => eq(userIdCol, event.clerkUserId),
-        }),
+      : getSchedulingSettings(event.clerkUserId),
   ]);
 
   if (schedule == null) return [];
