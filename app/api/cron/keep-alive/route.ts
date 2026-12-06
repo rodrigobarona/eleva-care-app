@@ -409,8 +409,15 @@ export async function GET(request: Request) {
             } else if (result.status === 'ok') {
               metrics.successfulRefreshes++;
             } else {
-              // Token missing: user never connected or token was revoked.
-              // Sync metadata so the setup page reflects the real state.
+              // Token missing or refused by Clerk: the user never connected or
+              // the grant was revoked. Sync metadata so the setup page reflects
+              // the real state. (Temporary failures are thrown above instead.)
+              if (result.status === 'refused') {
+                console.warn(
+                  `Google token refused for user ${profile.userId}:`,
+                  result.error instanceof Error ? result.error.message : result.error,
+                );
+              }
               await updateSetupStepForUser('google_account', profile.userId, false);
               metrics.skippedProfiles++;
             }
