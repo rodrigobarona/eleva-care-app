@@ -5,7 +5,7 @@ import { qstashHealthCheck } from '@/lib/integrations/qstash/config';
 import { cleanupPaymentRateLimitCache } from '@/lib/redis/cleanup';
 import { redisManager } from '@/lib/redis/manager';
 import { updateSetupStepForUser } from '@/server/expert-setup-steps';
-import { getGoogleAccessToken } from '@/server/utils/tokenUtils';
+import { fetchGoogleAccessToken } from '@/server/utils/tokenUtils';
 import { gt, sql } from 'drizzle-orm';
 
 /**
@@ -85,6 +85,8 @@ interface KeepAliveMetrics {
   successfulRefreshes: number;
   failedRefreshes: number;
   skippedProfiles: number;
+  /** Profiles whose Clerk user no longer exists (deleted accounts). */
+  orphanedProfiles: string[];
   errors: Array<{ userId: string; error: string }>;
   redisHealth?: {
     status: 'healthy' | 'unhealthy';
@@ -131,6 +133,7 @@ export async function GET(request: Request) {
     successfulRefreshes: 0,
     failedRefreshes: 0,
     skippedProfiles: 0,
+    orphanedProfiles: [],
     errors: [],
   };
 
@@ -396,8 +399,14 @@ export async function GET(request: Request) {
       await Promise.allSettled(
         profiles.map(async (profile) => {
           try {
-            const token = await getGoogleAccessToken(profile.userId);
-            if (token) {
+            const result = await fetchGoogleAccessToken(profile.userId);
+            if (result.status === 'error') throw result.error;
+            if (result.status === 'user_not_found') {
+              // The profile outlived its Clerk account: nothing to refresh,
+              // and no setup step to update. Reported once after the loop.
+              metrics.orphanedProfiles.push(profile.userId);
+              metrics.skippedProfiles++;
+            } else if (result.status === 'ok') {
               metrics.successfulRefreshes++;
             } else {
               // Token missing: user never connected or token was revoked.
@@ -421,6 +430,13 @@ export async function GET(request: Request) {
       );
 
       lastUserId = profiles[profiles.length - 1].userId;
+    }
+
+    if (metrics.orphanedProfiles.length > 0) {
+      console.warn(
+        `⚠️ ${metrics.orphanedProfiles.length} profile(s) have no Clerk user (deleted accounts):`,
+        metrics.orphanedProfiles.join(', '),
+      );
     }
 
     const duration = Date.now() - startTime;

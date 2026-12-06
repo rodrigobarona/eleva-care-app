@@ -28,10 +28,8 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   // Await params before using locale
   const { locale } = await params;
 
-
-  // Validate locale before proceeding
+  // Not a locale (bots asking for /.well-known/…, /sitemap.txt…): a plain 404.
   if (!isValidLocale(locale)) {
-    console.error(`Invalid locale in generateMetadata: ${locale}`);
     notFound();
   }
 
@@ -88,10 +86,8 @@ export default async function LocaleLayout({ children, params }: Props) {
   // Await params before using locale
   const { locale } = await params;
 
-
-  // Validate locale before proceeding
+  // Not a locale (bots asking for /.well-known/…, /sitemap.txt…): a plain 404.
   if (!isValidLocale(locale)) {
-    console.error(`Invalid locale in layout: ${locale}`);
     notFound();
   }
 

@@ -1,4 +1,5 @@
 import { RedisErrorBoundary } from '@/lib/cache/redis-error-boundary';
+import { isClerkAPIResponseError } from '@clerk/nextjs/errors';
 import { createClerkClient } from '@clerk/nextjs/server';
 import type { User } from '@clerk/nextjs/server';
 import { cache } from 'react';
@@ -101,7 +102,12 @@ const _getCachedUserByIdImpl = async (userId: string): Promise<User | null> => {
 
     return user;
   } catch (error) {
-    console.error('Error fetching user by ID:', error);
+    if (isClerkAPIResponseError(error) && error.status === 404) {
+      // A deleted Clerk user: an expected answer, not a failure.
+      console.warn(`Clerk user not found: ${userId}`);
+    } else {
+      console.error('Error fetching user by ID:', error);
+    }
     return null;
   }
 };
