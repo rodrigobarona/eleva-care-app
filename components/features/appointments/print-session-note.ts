@@ -100,7 +100,9 @@ export async function printSessionNote(note: PrintableNote): Promise<void> {
     const stylesheets: Promise<void>[] = [];
     document.querySelectorAll('link[rel="stylesheet"], style').forEach((source) => {
       const copy = doc.importNode(source, true);
-      if (copy instanceof HTMLLinkElement) stylesheets.push(whenLoaded(copy));
+      // The copy belongs to the iframe's window, so `instanceof HTMLLinkElement`
+      // (this window's class) would never match: check the tag instead.
+      if (copy.nodeName === 'LINK') stylesheets.push(whenLoaded(copy as HTMLLinkElement));
       doc.head.appendChild(copy);
     });
     const printStyle = doc.createElement('style');
