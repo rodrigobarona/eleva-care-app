@@ -564,6 +564,7 @@ async function CalendarWithAvailability({
     event,
     calendarEvents,
     returningGuestEmail,
+    { requestCached: true },
   );
 
   if (validTimes.length === 0) {

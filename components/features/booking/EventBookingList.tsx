@@ -143,6 +143,7 @@ async function getNextAvailableTimeForEvent(event: Event) {
 
     return await getValidTimesFromSchedule(timeSlots, event, calendarEvents, undefined, {
       limit: 1,
+      requestCached: true,
     });
   } catch (error) {
     logger.error('Error fetching valid times for event', {

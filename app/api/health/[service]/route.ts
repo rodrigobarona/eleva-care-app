@@ -71,7 +71,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     }
 
     // Run the health check
-    const result = await healthCheckFn();
+    // ?fresh=true skips the cached database result (see service-health.ts).
+    const result = await healthCheckFn({
+      fresh: request.nextUrl.searchParams.get('fresh') === 'true',
+    });
 
     // Determine HTTP status code based on service health
     let httpStatus: number;

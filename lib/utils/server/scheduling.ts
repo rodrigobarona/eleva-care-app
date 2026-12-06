@@ -4,6 +4,9 @@ import {
   getActiveSlotReservations,
   getScheduleWithAvailabilities,
   getSchedulingSettings,
+  loadActiveSlotReservations,
+  loadScheduleWithAvailabilities,
+  loadSchedulingSettings,
 } from '@/lib/cache/scheduling-cache';
 import 'core-js/actual/object/group-by';
 import { addMinutes, isWithinInterval } from 'date-fns';
@@ -21,6 +24,12 @@ interface GetValidTimesOptions {
    * of the booking window (used by the profile page's "next available" badge).
    */
   limit?: number;
+  /**
+   * Reuse the expert's schedule, reservations and settings already read in
+   * this render (React `cache`). Only for page renders that evaluate several
+   * events; booking validation leaves it off and reads live rows.
+   */
+  requestCached?: boolean;
   /**
    * The expert's scheduling settings when the caller already loaded them
    * (skips a duplicate query). `null` means "loaded, none saved".
@@ -41,16 +50,27 @@ export async function getValidTimesFromSchedule(
   excludeGuestEmail?: string,
   options: GetValidTimesOptions = {},
 ) {
-  // The three lookups are independent, so run them in parallel. Each is
-  // request-cached: a profile page computing a badge per event reads them once.
+  // The three lookups are independent, so run them in parallel. Page renders
+  // opt into the request cache so a badge per event reads them once.
+  const loaders = options.requestCached
+    ? {
+        schedule: getScheduleWithAvailabilities,
+        reservations: getActiveSlotReservations,
+        settings: getSchedulingSettings,
+      }
+    : {
+        schedule: loadScheduleWithAvailabilities,
+        reservations: loadActiveSlotReservations,
+        settings: loadSchedulingSettings,
+      };
   const [schedule, activeReservations, settings] = await Promise.all([
-    getScheduleWithAvailabilities(event.clerkUserId),
+    loaders.schedule(event.clerkUserId),
     // Active slot reservations for this expert
-    getActiveSlotReservations(event.clerkUserId),
+    loaders.reservations(event.clerkUserId),
     // Scheduling settings for minimum notice period and buffer times
     options.settings !== undefined
       ? Promise.resolve(options.settings)
-      : getSchedulingSettings(event.clerkUserId),
+      : loaders.settings(event.clerkUserId),
   ]);
 
   if (schedule == null) return [];
