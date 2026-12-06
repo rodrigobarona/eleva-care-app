@@ -1,10 +1,7 @@
-import { neonConfig, Pool } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/neon-serverless';
-import ws from 'ws';
 
 import * as auditSchema from './auditSchema';
-
-neonConfig.webSocketConstructor = ws;
+import { createDatabasePool } from './pool';
 
 /**
  * Validates and retrieves the audit database URL.
@@ -44,5 +41,5 @@ function getAuditDatabaseUrl(): string {
 
 // Separate audit log database connection
 const auditDatabaseUrl = getAuditDatabaseUrl();
-const auditPool = new Pool({ connectionString: auditDatabaseUrl });
+const auditPool = createDatabasePool(auditDatabaseUrl, 'audit');
 export const auditDb = drizzle(auditPool, { schema: auditSchema });

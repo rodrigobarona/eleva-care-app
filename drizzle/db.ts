@@ -1,10 +1,7 @@
-import { neonConfig, Pool } from '@neondatabase/serverless';
 import { drizzle } from 'drizzle-orm/neon-serverless';
-import ws from 'ws';
 
 import * as schema from './schema';
-
-neonConfig.webSocketConstructor = ws;
+import { createDatabasePool } from './pool';
 
 /**
  * Validates and retrieves the main database URL.
@@ -44,5 +41,5 @@ function getDatabaseUrl(): string {
 
 // Main database connection for core data (events, schedules, etc.)
 const databaseUrl = getDatabaseUrl();
-const pool = new Pool({ connectionString: databaseUrl });
+const pool = createDatabasePool(databaseUrl, 'main');
 export const db = drizzle(pool, { schema });
