@@ -1,6 +1,7 @@
 import { db } from '@/drizzle/db';
-import { CategoryTable, EventTable, ProfileTable, ScheduleTable } from '@/drizzle/schema';
+import { CategoryTable, EventTable, ScheduleTable } from '@/drizzle/schema';
 import { getCachedUserByUsername } from '@/lib/cache/clerk-cache';
+import { getProfileByClerkUserId } from '@/lib/cache/profile-cache';
 import {
   CATEGORY_TRANSLATABLE_FIELDS,
   EVENT_TRANSLATABLE_FIELDS,
@@ -90,10 +91,7 @@ function timeZoneCity(timeZone: string, locale: Locale): string {
 const getPublishedProfile = cache(async (username: string) => {
   const user = await getCachedUserByUsername(username);
   if (!user) return null;
-  const profile = await db.query.ProfileTable.findFirst({
-    where: eq(ProfileTable.clerkUserId, user.id),
-    with: { primaryCategory: true, secondaryCategory: true },
-  });
+  const profile = await getProfileByClerkUserId(user.id);
   if (!profile?.published) return null;
   return { user, profile };
 });

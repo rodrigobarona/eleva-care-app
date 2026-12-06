@@ -1,6 +1,13 @@
 import type { DAYS_OF_WEEK_IN_ORDER } from '@/app/data/constants';
-import { db } from '@/drizzle/db';
 import type { ScheduleAvailabilityTable } from '@/drizzle/schema';
+import {
+  getActiveSlotReservations,
+  getScheduleWithAvailabilities,
+  getSchedulingSettings,
+  loadActiveSlotReservations,
+  loadScheduleWithAvailabilities,
+  loadSchedulingSettings,
+} from '@/lib/cache/scheduling-cache';
 import 'core-js/actual/object/group-by';
 import { addMinutes, isWithinInterval } from 'date-fns';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
@@ -17,6 +24,12 @@ interface GetValidTimesOptions {
    * of the booking window (used by the profile page's "next available" badge).
    */
   limit?: number;
+  /**
+   * Reuse the expert's schedule, reservations and settings already read in
+   * this render (React `cache`). Only for page renders that evaluate several
+   * events; booking validation leaves it off and reads live rows.
+   */
+  requestCached?: boolean;
   /**
    * The expert's scheduling settings when the caller already loaded them
    * (skips a duplicate query). `null` means "loaded, none saved".
@@ -37,24 +50,27 @@ export async function getValidTimesFromSchedule(
   excludeGuestEmail?: string,
   options: GetValidTimesOptions = {},
 ) {
-  // The three lookups are independent, so run them in parallel.
-  const currentTime = new Date();
+  // The three lookups are independent, so run them in parallel. Page renders
+  // opt into the request cache so a badge per event reads them once.
+  const loaders = options.requestCached
+    ? {
+        schedule: getScheduleWithAvailabilities,
+        reservations: getActiveSlotReservations,
+        settings: getSchedulingSettings,
+      }
+    : {
+        schedule: loadScheduleWithAvailabilities,
+        reservations: loadActiveSlotReservations,
+        settings: loadSchedulingSettings,
+      };
   const [schedule, activeReservations, settings] = await Promise.all([
-    db.query.ScheduleTable.findFirst({
-      where: ({ clerkUserId: userIdCol }, { eq }) => eq(userIdCol, event.clerkUserId),
-      with: { availabilities: true },
-    }),
+    loaders.schedule(event.clerkUserId),
     // Active slot reservations for this expert
-    db.query.SlotReservationTable.findMany({
-      where: (fields, { eq, and, gt }) =>
-        and(eq(fields.clerkUserId, event.clerkUserId), gt(fields.expiresAt, currentTime)),
-    }),
+    loaders.reservations(event.clerkUserId),
     // Scheduling settings for minimum notice period and buffer times
     options.settings !== undefined
       ? Promise.resolve(options.settings)
-      : db.query.schedulingSettings.findFirst({
-          where: ({ userId: userIdCol }, { eq }) => eq(userIdCol, event.clerkUserId),
-        }),
+      : loaders.settings(event.clerkUserId),
   ]);
 
   if (schedule == null) return [];

@@ -23,30 +23,97 @@ export interface ServiceHealthResult {
 }
 
 /**
- * Check Neon database connectivity (Main database)
+ * How long a healthy database probe is reused, in seconds.
+ *
+ * Uptime monitors (BetterStack) call these checks every 30s-2min. Each real
+ * `SELECT 1` wakes the Neon compute, and Neon only suspends after ~5 idle
+ * minutes, so un-cached probes kept BOTH databases running 24/7. Reusing a
+ * healthy result lets the computes scale to zero between real traffic.
+ * Failures are never cached, so an outage is re-probed on every call.
+ *
+ * Trade-off: an outage that starts right after a healthy probe can be reported
+ * as healthy until the cached result expires. Real traffic errors still reach
+ * Sentry; pass `?fresh=true` to force a real probe.
+ *
+ * Override with DB_HEALTH_CACHE_SECONDS (an explicit 0 disables the cache;
+ * an empty or invalid value keeps the default).
  */
-export async function checkNeonDatabase(): Promise<ServiceHealthResult> {
+const DB_HEALTH_CACHE_SECONDS = (() => {
+  const value = process.env.DB_HEALTH_CACHE_SECONDS?.trim();
+  if (!value) return 1800;
+  const raw = Number(value);
+  return Number.isFinite(raw) && raw >= 0 ? raw : 1800;
+})();
+
+export interface HealthCheckOptions {
+  /** Skip cached results and probe the service for real. */
+  fresh?: boolean;
+}
+
+/** Host of a connection string, so each database gets its own cache entry. */
+function databaseHost(url: string | undefined): string {
+  try {
+    return url ? new URL(url).host : 'unset';
+  } catch {
+    return 'invalid';
+  }
+}
+
+async function probeDatabase(
+  service: 'neon-database' | 'audit-database',
+  label: string,
+  databaseUrl: string | undefined,
+  run: () => Promise<unknown>,
+  { fresh = false }: HealthCheckOptions = {},
+): Promise<ServiceHealthResult> {
+  // Keyed by deployment environment AND database host: preview and production
+  // can share one Upstash Redis, and one must never vouch for the other's DB.
+  const deployment = process.env.VERCEL_ENV || process.env.NODE_ENV || 'development';
+  const cacheKey = `health:db:${deployment}:${service}:${databaseHost(databaseUrl)}`;
+
+  if (DB_HEALTH_CACHE_SECONDS > 0 && !fresh) {
+    try {
+      const cached = await redisManager.get(cacheKey);
+      if (cached) {
+        const result = JSON.parse(cached) as ServiceHealthResult;
+        return {
+          ...result,
+          message: `${result.message} (cached, last probed ${result.timestamp})`,
+          details: { ...result.details, cached: true },
+        };
+      }
+    } catch {
+      // A cache miss or a Redis problem just means we probe the database.
+    }
+  }
+
   const startTime = Date.now();
   const timestamp = new Date().toISOString();
 
   try {
-    await db.execute(sql`SELECT 1 as health_check`);
+    await run();
     const responseTime = Date.now() - startTime;
-
-    return {
-      service: 'neon-database',
+    const result: ServiceHealthResult = {
+      service,
       status: 'healthy',
       responseTime,
-      message: `Database connection successful (${responseTime}ms)`,
+      message: `${label} connection successful (${responseTime}ms)`,
       timestamp,
     };
+
+    if (DB_HEALTH_CACHE_SECONDS > 0) {
+      await redisManager
+        .set(cacheKey, JSON.stringify(result), DB_HEALTH_CACHE_SECONDS)
+        .catch(() => undefined);
+    }
+
+    return result;
   } catch (error) {
-    const responseTime = Date.now() - startTime;
     return {
-      service: 'neon-database',
+      service,
       status: 'down',
-      responseTime,
-      message: 'Database connection failed',
+      responseTime: Date.now() - startTime,
+      message: `${label} connection failed`,
       error: error instanceof Error ? error.message : 'Unknown database error',
       timestamp,
     };
@@ -54,34 +121,33 @@ export async function checkNeonDatabase(): Promise<ServiceHealthResult> {
 }
 
 /**
+ * Check Neon database connectivity (Main database)
+ */
+export async function checkNeonDatabase(
+  options?: HealthCheckOptions,
+): Promise<ServiceHealthResult> {
+  return probeDatabase(
+    'neon-database',
+    'Database',
+    process.env.DATABASE_URL,
+    () => db.execute(sql`SELECT 1 as health_check`),
+    options,
+  );
+}
+
+/**
  * Check Neon audit database connectivity
  */
-export async function checkAuditDatabase(): Promise<ServiceHealthResult> {
-  const startTime = Date.now();
-  const timestamp = new Date().toISOString();
-
-  try {
-    await auditDb.execute(sql`SELECT 1 as health_check`);
-    const responseTime = Date.now() - startTime;
-
-    return {
-      service: 'audit-database',
-      status: 'healthy',
-      responseTime,
-      message: `Audit database connection successful (${responseTime}ms)`,
-      timestamp,
-    };
-  } catch (error) {
-    const responseTime = Date.now() - startTime;
-    return {
-      service: 'audit-database',
-      status: 'down',
-      responseTime,
-      message: 'Audit database connection failed',
-      error: error instanceof Error ? error.message : 'Unknown database error',
-      timestamp,
-    };
-  }
+export async function checkAuditDatabase(
+  options?: HealthCheckOptions,
+): Promise<ServiceHealthResult> {
+  return probeDatabase(
+    'audit-database',
+    'Audit database',
+    process.env.AUDITLOG_DATABASE_URL,
+    () => auditDb.execute(sql`SELECT 1 as health_check`),
+    options,
+  );
 }
 
 /**
@@ -417,7 +483,7 @@ export async function checkVercel(): Promise<ServiceHealthResult> {
 /**
  * Check all services and return comprehensive health status
  */
-export async function checkAllServices(): Promise<{
+export async function checkAllServices(options?: HealthCheckOptions): Promise<{
   overall: 'healthy' | 'degraded' | 'down';
   services: ServiceHealthResult[];
   summary: {
@@ -434,8 +500,8 @@ export async function checkAllServices(): Promise<{
   const [vercel, neonDb, auditDb, stripe, clerk, redis, qstash, resend, posthog] =
     await Promise.all([
       checkVercel(),
-      checkNeonDatabase(),
-      checkAuditDatabase(),
+      checkNeonDatabase(options),
+      checkAuditDatabase(options),
       checkStripe(),
       checkClerk(),
       checkRedis(),
@@ -475,18 +541,19 @@ export async function checkAllServices(): Promise<{
  */
 export function getServiceHealthCheck(
   service: string,
-): (() => Promise<ServiceHealthResult>) | null {
-  const serviceMap: Record<string, () => Promise<ServiceHealthResult>> = {
-    vercel: checkVercel,
-    'neon-database': checkNeonDatabase,
-    'audit-database': checkAuditDatabase,
-    stripe: checkStripe,
-    clerk: checkClerk,
-    'upstash-redis': checkRedis,
-    'upstash-qstash': checkQStash,
-    resend: checkResend,
-    posthog: checkPostHog,
-  };
+): ((options?: HealthCheckOptions) => Promise<ServiceHealthResult>) | null {
+  const serviceMap: Record<string, (options?: HealthCheckOptions) => Promise<ServiceHealthResult>> =
+    {
+      vercel: checkVercel,
+      'neon-database': checkNeonDatabase,
+      'audit-database': checkAuditDatabase,
+      stripe: checkStripe,
+      clerk: checkClerk,
+      'upstash-redis': checkRedis,
+      'upstash-qstash': checkQStash,
+      resend: checkResend,
+      posthog: checkPostHog,
+    };
 
   return serviceMap[service] || null;
 }

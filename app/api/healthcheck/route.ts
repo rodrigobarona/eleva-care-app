@@ -200,7 +200,10 @@ export async function GET(request: Request) {
     // Run comprehensive service health checks if requested
     if (includeDetailed || includeServices || isBetterStack) {
       console.log('🔍 Running comprehensive service health checks...');
-      const serviceHealth = await checkAllServices();
+      // ?fresh=true skips the cached database results (see service-health.ts).
+      const serviceHealth = await checkAllServices({
+        fresh: url.searchParams.get('fresh') === 'true',
+      });
 
       healthData.services = {
         overall: serviceHealth.overall,

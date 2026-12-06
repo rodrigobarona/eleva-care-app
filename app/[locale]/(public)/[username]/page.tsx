@@ -3,7 +3,7 @@ import { EventBookingList } from '@/components/features/booking/EventBookingList
 import { SessionLanguages } from '@/components/features/booking/SessionLanguages';
 import { ProfileColumnSkeleton } from '@/components/features/profile/ProfilePageLoadingSkeleton';
 import { ShareButton } from '@/components/features/share/ShareButton';
-import { db } from '@/drizzle/db';
+import { getProfileByClerkUserId } from '@/lib/cache/profile-cache';
 import {
   CATEGORY_TRANSLATABLE_FIELDS,
   localizeContent,
@@ -80,13 +80,8 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
     const { user } = data;
 
     // Get full profile data with relations for metadata
-    const fullProfile = await db.query.ProfileTable.findFirst({
-      where: ({ clerkUserId }, { eq }) => eq(clerkUserId, user.id),
-      with: {
-        primaryCategory: true,
-        secondaryCategory: true,
-      },
-    });
+    // Same request-cached row getProfileAccessData just loaded (no second query).
+    const fullProfile = await getProfileByClerkUserId(user.id);
 
     const t = await getTranslations({ locale, namespace: 'seo' });
 
@@ -213,13 +208,7 @@ async function ProfileInfo({
     // The 'user' object previously fetched here is replaced by passed props.
 
     const [storedProfile, t, tShare] = await Promise.all([
-      db.query.ProfileTable.findFirst({
-        where: ({ clerkUserId: profileClerkUserId }, { eq }) => eq(profileClerkUserId, clerkUserId),
-        with: {
-          primaryCategory: true,
-          secondaryCategory: true,
-        },
-      }),
+      getProfileByClerkUserId(clerkUserId),
       getTranslations({ locale, namespace: 'experts' }),
       getTranslations({ locale, namespace: 'Share' }),
     ]);

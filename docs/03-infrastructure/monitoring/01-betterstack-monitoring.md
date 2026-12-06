@@ -145,6 +145,15 @@ curl https://eleva.care/api/health/novu
 
 ### Recommended Monitor Configuration
 
+> **Neon cost note:** every real database query wakes the Neon compute, which only
+> suspends after ~5 idle minutes. `checkNeonDatabase` / `checkAuditDatabase`
+> therefore reuse a healthy result from Redis for 30 minutes
+> (`DB_HEALTH_CACHE_SECONDS`, `0` disables it); failures are never cached. Do not
+> add monitors that bypass this, or both databases stay awake 24/7.
+>
+> Live setup (Dec 2026): `/api/healthcheck` every 5 min, `/api/health/stripe-webhooks`
+> every 5 min (Redis only), and `/` every 3 min (ISR, no database).
+
 #### 1. Quick Health Check (Primary Monitor)
 
 ```yaml
