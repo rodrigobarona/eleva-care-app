@@ -3,7 +3,7 @@ import { MeetingTable, RecordTable } from '@/drizzle/schema';
 import { parseStoredNote, serializeNoteDoc, type SessionNoteDto } from '@/lib/session-notes/format';
 import { decryptRecord, encryptRecord } from '@/lib/utils/encryption';
 import type { JSONContent } from '@tiptap/core';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import 'server-only';
 
 /**
@@ -14,22 +14,27 @@ import 'server-only';
 
 type RecordRow = typeof RecordTable.$inferSelect;
 
-async function findOwnMeeting(expertId: string, meetingId: string) {
-  return db.query.MeetingTable.findFirst({
-    where: and(eq(MeetingTable.id, meetingId), eq(MeetingTable.clerkUserId, expertId)),
-    columns: { id: true, guestEmail: true },
-  });
-}
-
 /**
- * The session's note. Older code could create several rows for one session;
- * the most recently edited one is the note.
+ * The expert's session and its note, in one query. `meeting` is undefined if
+ * the session isn't the expert's; `record` is null when there is no note yet.
+ * Older code could create several rows for one session; the most recently
+ * edited one is the note.
  */
-async function findCurrentRecord(expertId: string, meetingId: string) {
-  return db.query.RecordTable.findFirst({
-    where: and(eq(RecordTable.meetingId, meetingId), eq(RecordTable.expertId, expertId)),
-    orderBy: [desc(RecordTable.lastModifiedAt), desc(RecordTable.createdAt)],
-  });
+async function findOwnMeetingWithNote(expertId: string, meetingId: string) {
+  const [row] = await db
+    .select({ guestEmail: MeetingTable.guestEmail, record: RecordTable })
+    .from(MeetingTable)
+    .leftJoin(
+      RecordTable,
+      and(eq(RecordTable.meetingId, MeetingTable.id), eq(RecordTable.expertId, expertId)),
+    )
+    .where(and(eq(MeetingTable.id, meetingId), eq(MeetingTable.clerkUserId, expertId)))
+    .orderBy(
+      sql`${RecordTable.lastModifiedAt} desc nulls last`,
+      sql`${RecordTable.createdAt} desc nulls last`,
+    )
+    .limit(1);
+  return row ? { meeting: { guestEmail: row.guestEmail }, record: row.record } : undefined;
 }
 
 function toDto(record: RecordRow): SessionNoteDto {
@@ -49,10 +54,9 @@ export async function getSessionNote({
   expertId: string;
   meetingId: string;
 }): Promise<{ status: 'not_found' } | { status: 'ok'; note: SessionNoteDto | null }> {
-  const meeting = await findOwnMeeting(expertId, meetingId);
-  if (!meeting) return { status: 'not_found' };
-  const record = await findCurrentRecord(expertId, meetingId);
-  return { status: 'ok', note: record ? toDto(record) : null };
+  const found = await findOwnMeetingWithNote(expertId, meetingId);
+  if (!found) return { status: 'not_found' };
+  return { status: 'ok', note: found.record ? toDto(found.record) : null };
 }
 
 export type SaveSessionNoteResult =
@@ -80,10 +84,9 @@ export async function saveSessionNote({
   doc: JSONContent;
   baseVersion: number | null;
 }): Promise<SaveSessionNoteResult> {
-  const meeting = await findOwnMeeting(expertId, meetingId);
-  if (!meeting) return { status: 'not_found' };
-
-  const current = await findCurrentRecord(expertId, meetingId);
+  const found = await findOwnMeetingWithNote(expertId, meetingId);
+  if (!found) return { status: 'not_found' };
+  const { meeting, record: current } = found;
   const encryptedContent = encryptRecord(serializeNoteDoc(doc));
   const now = new Date();
 
@@ -125,7 +128,7 @@ export async function saveSessionNote({
     .returning();
 
   if (!updated) {
-    const latest = await findCurrentRecord(expertId, meetingId);
+    const latest = (await findOwnMeetingWithNote(expertId, meetingId))?.record;
     return latest ? { status: 'conflict', note: toDto(latest) } : { status: 'not_found' };
   }
 

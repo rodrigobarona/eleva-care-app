@@ -81,6 +81,12 @@
       "table": "Insertar tabla",
       "undo": "Deshacer (Cmd+Z)",
       "redo": "Rehacer (Cmd+Shift+Z)"
-    }
+    },
+    "print": "Imprimir",
+    "printHint": "Imprimir o guardar como PDF",
+    "printFailed": "No se ha podido preparar la nota para imprimir. Inténtalo de nuevo.",
+    "printHeading": "Notas de la sesión · {name}",
+    "printMeta": "Sesión del {date} · {email}",
+    "printFooter": "Confidencial. Notas privadas de la sesión, impresas el {date}."
   }
 }

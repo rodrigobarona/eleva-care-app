@@ -2,6 +2,8 @@
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+import type { SessionNoteDto } from '@/lib/session-notes/format';
+import { fetchSessionNote } from '@/lib/session-notes/load-note';
 import { FileEdit } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
@@ -74,6 +76,18 @@ export function RecordDialog({
   const [open, setOpen] = React.useState(false);
   const closeGuardRef = React.useRef<CloseGuard | null>(null);
   const closingRef = React.useRef(false);
+  // The note request starts when the dialog opens, alongside the editor's
+  // code download, instead of after it.
+  const [noteLoad, setNoteLoad] = React.useState<Promise<SessionNoteDto | null> | null>(null);
+  const loadControllerRef = React.useRef<AbortController | null>(null);
+
+  const cancelNoteLoad = React.useCallback(() => {
+    loadControllerRef.current?.abort();
+    loadControllerRef.current = null;
+    setNoteLoad(null);
+  }, []);
+
+  React.useEffect(() => () => loadControllerRef.current?.abort(), []);
   const subject = React.useMemo<NoteSubject>(
     () => ({ guestName, guestEmail, appointmentDate, timeZone }),
     [guestName, guestEmail, appointmentDate, timeZone],
@@ -81,6 +95,14 @@ export function RecordDialog({
 
   const handleOpenChange = async (next: boolean) => {
     if (next) {
+      loadControllerRef.current?.abort();
+      const controller = new AbortController();
+      loadControllerRef.current = controller;
+      const load = fetchSessionNote(meetingId, controller.signal);
+      // The body reports failures; this only avoids an unhandled rejection
+      // if the dialog closes before the body subscribes.
+      load.catch(() => {});
+      setNoteLoad(load);
       setOpen(true);
       return;
     }
@@ -88,7 +110,10 @@ export function RecordDialog({
     closingRef.current = true;
     try {
       const canClose = closeGuardRef.current ? await closeGuardRef.current() : true;
-      if (canClose) setOpen(false);
+      if (canClose) {
+        setOpen(false);
+        cancelNoteLoad();
+      }
     } finally {
       closingRef.current = false;
     }
@@ -121,6 +146,7 @@ export function RecordDialog({
               <RecordDialogBody
                 meetingId={meetingId}
                 {...subject}
+                initialLoad={noteLoad ?? undefined}
                 setCloseGuard={(guard) => {
                   closeGuardRef.current = guard;
                 }}

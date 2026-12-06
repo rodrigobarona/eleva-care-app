@@ -34,12 +34,15 @@ export function useNoteDates(timeZone?: string) {
       hour: '2-digit',
       minute: '2-digit',
     });
+    const full = new Intl.DateTimeFormat(intlLocale, { dateStyle: 'long', timeStyle: 'short' });
     const isToday = (date: Date) => date.toDateString() === new Date().toDateString();
     return {
       sessionDay: (date: Date) => sessionDay.format(date),
       /** "10:32" today, "3 Dec, 10:32" otherwise. */
       savedAt: (date: Date) => (isToday(date) ? time : dayTime).format(date),
       dayTime: (date: Date) => dayTime.format(date),
+      /** "6 December 2026, 10:32", for printouts. */
+      full: (date: Date) => full.format(date),
     };
   }, [intlLocale, timeZone]);
 }
