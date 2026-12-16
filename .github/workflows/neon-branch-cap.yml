@@ -1,0 +1,93 @@
+name: 🧹 Neon Branch Cap
+
+# Hard cap on Neon preview branches. Every preview branch is a copy of
+# production and keeps its own compute, so stale ones cost money.
+# Branches come from two places:
+#   - the PR workflow (preview/pr-<n>-<slug>)
+#   - the Vercel–Neon integration (preview/<git-branch>), which only cleans up
+#     when Vercel deletes the deployment, up to 180 days later
+# This job deletes any preview/* branch older than MAX_AGE_HOURS, then the
+# oldest ones beyond MAX_PREVIEW_BRANCHES. It never touches the default
+# (production) branch, protected branches, or names outside preview/.
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only list what would be deleted'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neon-branch-cap
+
+jobs:
+  enforce_cap:
+    name: 🧹 Enforce Neon branch cap
+    runs-on: ubuntu-latest
+    env:
+      MAX_PREVIEW_BRANCHES: '5'
+      MAX_AGE_HOURS: '72'
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+      DRY_RUN: ${{ inputs.dry_run || false }}
+    steps:
+      - name: 🧹 Delete preview branches over the cap
+        run: |
+          set -euo pipefail
+          api="https://console.neon.tech/api/v2/projects/${NEON_PROJECT_ID}"
+          auth="Authorization: Bearer ${NEON_API_KEY}"
+
+          curl -sSf -H "$auth" "$api/branches?limit=400" > branches.json
+
+          # Preview branches, newest first; pick those over age or count.
+          to_delete=$(python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timezone, timedelta
+          max_n = int(os.environ["MAX_PREVIEW_BRANCHES"])
+          max_age = timedelta(hours=int(os.environ["MAX_AGE_HOURS"]))
+          now = datetime.now(timezone.utc)
+          branches = json.load(open("branches.json"))["branches"]
+          previews = sorted(
+              (b for b in branches
+               if b["name"].startswith("preview/")
+               and not b.get("default") and not b.get("protected")),
+              key=lambda b: b["created_at"], reverse=True)
+          for i, b in enumerate(previews):
+              created = datetime.fromisoformat(b["created_at"].replace("Z", "+00:00"))
+              if i >= max_n or now - created > max_age:
+                  print(f'{b["id"]} {b["name"]}')
+          PY
+          )
+
+          total=$(python3 -c "import json;print(len(json.load(open('branches.json'))['branches']))")
+          echo "Branches in project: $total (cap: ${MAX_PREVIEW_BRANCHES} preview, ${MAX_AGE_HOURS}h max age)"
+
+          if [ -z "$to_delete" ]; then
+            echo "✅ Within cap, nothing to delete"
+            exit 0
+          fi
+
+          echo "$to_delete" | while read -r id name; do
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "Would delete $name ($id)"
+              continue
+            fi
+            # Neon returns 423 while another operation runs on the project; retry.
+            for attempt in 1 2 3 4 5 6; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "$auth" "$api/branches/$id")
+              if [ "$code" = 200 ] || [ "$code" = 404 ]; then
+                echo "🗑️ Deleted $name ($id)"
+                break
+              fi
+              if [ "$attempt" = 6 ]; then
+                echo "::warning::Could not delete $name ($id), HTTP $code"
+              fi
+              sleep 5
+            done
+          done

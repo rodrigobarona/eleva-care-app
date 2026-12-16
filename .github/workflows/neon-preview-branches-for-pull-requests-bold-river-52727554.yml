@@ -22,17 +22,41 @@ jobs:
     name: 🏗️ Setup
     outputs:
       branch: ${{ steps.branch_name.outputs.current_branch }}
+      preview_branch: ${{ steps.preview_branch.outputs.name }}
     runs-on: ubuntu-latest
     steps:
       - name: 📥 Get branch name
         id: branch_name
         uses: tj-actions/branch-names@v8
 
+      # Single source of truth for the Neon branch name. The create and delete
+      # jobs must use the same name, otherwise closed PRs leak branches.
+      - name: 🏷️ Compute preview branch name
+        id: preview_branch
+        env:
+          RAW_BRANCH_NAME: ${{ steps.branch_name.outputs.current_branch }}
+          PR_NUMBER: ${{ github.event.number }}
+        run: |
+          sanitized_branch=$(echo "$RAW_BRANCH_NAME" | \
+            tr '[:upper:]' '[:lower:]' | \
+            sed -E 's/[^a-z0-9-]/-/g' | \
+            sed -E 's/--+/-/g' | \
+            sed -E 's/^-+|-+$//g')
+
+          # "preview/pr-${PR_NUMBER}-" prefix; Neon branch names max 63 chars
+          prefix_length=$((11 + ${#PR_NUMBER} + 1))
+          max_branch_length=$((63 - prefix_length))
+          if [ ${#sanitized_branch} -gt $max_branch_length ]; then
+            sanitized_branch=$(echo "$sanitized_branch" | cut -c1-$max_branch_length | sed -E 's/-+$//')
+          fi
+
+          echo "name=preview/pr-${PR_NUMBER}-${sanitized_branch}" >> "$GITHUB_OUTPUT"
+
   create_neon_branch:
     name: 🗄️ Create Neon Branch
     outputs:
       db_url: ${{ steps.create_neon_branch.outputs.db_url }}
-      db_url_with_pooler: ${{ steps.create_neon_branch.outputs.db_url_with_pooler }}
+      db_url_with_pooler: ${{ steps.create_neon_branch.outputs.db_url_pooled }}
       branch_id: ${{ steps.create_neon_branch.outputs.branch_id }}
     needs: setup
     if: |
@@ -51,6 +75,7 @@ jobs:
           NEON_DATABASE_NAME: ${{ vars.NEON_DATABASE_NAME }}
           RAW_BRANCH_NAME: ${{ needs.setup.outputs.branch }}
           PR_NUMBER: ${{ github.event.number }}
+          PREVIEW_BRANCH: ${{ needs.setup.outputs.preview_branch }}
         run: |
           echo "🔍 Checking Neon Configuration..."
 
@@ -83,24 +108,8 @@ jobs:
           echo ""
           echo "🌿 Branch Information:"
 
-          # Sanitize branch name deterministically and safely
-          sanitized_branch=$(echo "$RAW_BRANCH_NAME" | \
-            tr '[:upper:]' '[:lower:]' | \
-            sed -E 's/[^a-z0-9-]/-/g' | \
-            sed -E 's/--+/-/g' | \
-            sed -E 's/^-+|-+$//g')
-
-          # Calculate prefix length: "preview/pr-${PR_NUMBER}-" (preview/pr- = 11 chars + PR number + dash)
-          prefix_length=$((11 + ${#PR_NUMBER} + 1))
-          max_branch_length=$((63 - prefix_length))
-
-          # Cap sanitized branch to fit within 63-char limit accounting for prefix
-          if [ ${#sanitized_branch} -gt $max_branch_length ]; then
-            sanitized_branch=$(echo "$sanitized_branch" | cut -c1-$max_branch_length | sed -E 's/-+$//')
-          fi
-
-          # Create safe preview branch name (total length <= 63 chars)
-          preview_branch="preview/pr-${PR_NUMBER}-${sanitized_branch}"
+          preview_branch="$PREVIEW_BRANCH"
+          sanitized_branch="${preview_branch#preview/pr-${PR_NUMBER}-}"
 
           echo "Raw branch name: $RAW_BRANCH_NAME"
           echo "Sanitized branch slug: $sanitized_branch"
@@ -135,14 +144,20 @@ jobs:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           PREVIEW_BRANCH_NAME: ${{ env.PREVIEW_BRANCH_NAME }}
 
+      # Branches expire after 3 days even if the PR stays open; the next push
+      # recreates it. Caps cost if the delete job or the cap sweeper misses one.
+      - name: ⏳ Compute branch expiry
+        run: echo "BRANCH_EXPIRES_AT=$(date -u -d '+3 days' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
       - name: 🗄️ Create Neon Branch
         id: create_neon_branch
-        uses: neondatabase/create-branch-action@v5
+        uses: neondatabase/create-branch-action@v6
         with:
           project_id: ${{ vars.NEON_PROJECT_ID }}
           branch_name: ${{ env.PREVIEW_BRANCH_NAME }}
           api_key: ${{ secrets.NEON_API_KEY }}
-          username: ${{ secrets.NEON_DATABASE_USERNAME || 'elevadb_owner' }}
+          role: ${{ secrets.NEON_DATABASE_USERNAME || 'elevadb_owner' }}
+          expires_at: ${{ env.BRANCH_EXPIRES_AT }}
           database: ${{ vars.NEON_DATABASE_NAME || 'elevadb' }}
         continue-on-error: true
         timeout-minutes: 5
@@ -171,7 +186,7 @@ jobs:
 
           BRANCH_ID="${{ steps.create_neon_branch.outputs.branch_id }}"
           DB_URL="${{ steps.create_neon_branch.outputs.db_url }}"
-          DB_URL_POOLER="${{ steps.create_neon_branch.outputs.db_url_with_pooler }}"
+          DB_URL_POOLER="${{ steps.create_neon_branch.outputs.db_url_pooled }}"
 
           if [ -z "$BRANCH_ID" ] || [ -z "$DB_URL" ] || [ -z "$DB_URL_POOLER" ]; then
             echo "❌ ERROR: Branch creation succeeded but outputs are missing!"
@@ -369,7 +384,7 @@ jobs:
         uses: neondatabase/delete-branch-action@v3
         with:
           project_id: ${{ vars.NEON_PROJECT_ID }}
-          branch: preview/pr-${{ github.event.number }}-${{ needs.setup.outputs.branch }}
+          branch: ${{ needs.setup.outputs.preview_branch }}
           api_key: ${{ secrets.NEON_API_KEY }}
 
       - name: 💬 Confirm deletion
@@ -378,7 +393,7 @@ jobs:
           script: |
             const comment = `## 🗑️ Preview Branch Cleaned Up
 
-            The preview database branch \`preview/pr-${{ github.event.number }}-${{ needs.setup.outputs.branch }}\` has been deleted.
+            The preview database branch \`${{ needs.setup.outputs.preview_branch }}\` has been deleted.
 
             Thanks for your contribution! 🙏`;
 
