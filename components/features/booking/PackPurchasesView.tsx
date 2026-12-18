@@ -1,3 +1,4 @@
+import { CancelPackDialog } from '@/components/features/cancellations/CancelPackDialog';
 import {
   EmptyState,
   Panel,
@@ -29,6 +30,8 @@ type Purchase = {
   grossAmount: number;
   platformFeeAmount: number;
   netAmount: number;
+  /** What the buyer got back (cents). */
+  refundedAmount: number;
   packName: string;
   packSessionsCount: number;
 };
@@ -157,7 +160,20 @@ export async function PackPurchasesView({ purchases, locale }: PackPurchasesView
               <span>
                 {t('code')}: <span className="font-mono">{purchase.promotionCode}</span>
               </span>
+              {purchase.refundedAmount > 0 ? (
+                <span>
+                  {t('refunded', { amount: money(purchase.refundedAmount, purchase.currency) })}
+                </span>
+              ) : null}
             </div>
+            {purchase.status !== 'cancelled' ? (
+              <div className="sm:pl-[52px]">
+                <CancelPackDialog
+                  packPurchaseId={purchase.id}
+                  clientName={purchase.buyerName || purchase.buyerEmail}
+                />
+              </div>
+            ) : null}
           </PanelRow>
         );
       })}

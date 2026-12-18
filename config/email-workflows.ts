@@ -1,3 +1,7 @@
+import {
+  AppointmentCancelledEmail,
+  appointmentCancelledSubject,
+} from '@/emails/appointments/appointment-cancelled';
 import { appointmentConfirmationSubject } from '@/emails/appointments/appointment-confirmation';
 import { appointmentReminderSubject } from '@/emails/appointments/appointment-reminder';
 import { bookingRequestDeclinedSubject } from '@/emails/booking-requests/booking-request-declined';
@@ -7,6 +11,7 @@ import { bookingRequestSentSubject } from '@/emails/booking-requests/booking-req
 import { expertNewAppointmentSubject } from '@/emails/experts/expert-new-appointment';
 import { marketplaceEventSubject } from '@/emails/experts/marketplace-event';
 import { myPacksLinkSubject } from '@/emails/packs/my-packs-link';
+import { PackCancelledEmail, packCancelledSubject } from '@/emails/packs/pack-cancelled';
 import { packPurchaseConfirmationSubject } from '@/emails/packs/pack-purchase-confirmation';
 import { packSessionUsedSubject } from '@/emails/packs/pack-session-used';
 import { ExpertPayoutNotificationTemplate } from '@/emails/payments';
@@ -16,6 +21,7 @@ import { paymentConfirmationSubject } from '@/emails/payments/payment-confirmati
 import { refundNotificationSubject } from '@/emails/payments/refund-notification';
 import { reservationExpiredSubject } from '@/emails/payments/reservation-expired';
 import { normalizeLocale, type SupportedLocale } from '@/emails/utils/i18n';
+import { CANCELLATION_REASONS } from '@/lib/constants/cancellations';
 import { elevaEmailService } from '@/lib/integrations/email/email-service';
 import { workflow } from '@/lib/integrations/email/workflow';
 import { render } from '@react-email/render';
@@ -1623,6 +1629,99 @@ export const bookingRequestDeclinedWorkflow = workflow(
   },
 );
 
+// EXPERT CANCELLATIONS
+// An expert cancels a booked session or a session pack. Each workflow is sent
+// twice, once with `recipient: 'client'` and once with `recipient: 'expert'`.
+// Amounts arrive already formatted with their currency (e.g. '70,00 €').
+
+const cancelledSession = z.object({ date: z.string(), time: z.string() });
+
+export const appointmentCancelledWorkflow = workflow(
+  'appointment-cancelled',
+  async ({ payload, step }) => {
+    await step.email('appointment-cancelled-email', async () => ({
+      subject: appointmentCancelledSubject({
+        recipient: payload.recipient,
+        serviceName: payload.serviceName,
+        clientName: payload.clientName,
+        locale: payload.locale,
+      }),
+      body: await render(React.createElement(AppointmentCancelledEmail, payload)),
+    }));
+  },
+  {
+    name: 'Appointment Cancelled',
+    description:
+      'Tells a client (or the expert) that the expert cancelled a session, with the refund.',
+    payloadSchema: z.object({
+      recipient: z.enum(['client', 'expert']),
+      recipientName: z.string(),
+      expertName: z.string(),
+      clientName: z.string(),
+      serviceName: z.string(),
+      appointmentDate: z.string(),
+      appointmentTime: z.string(),
+      timezone: z.string(),
+      reason: z.enum(CANCELLATION_REASONS),
+      note: z.string().optional(),
+      paidAmount: z.string().optional(),
+      refundAmount: z.string().optional(),
+      refundPercentage: z.number().int().min(0).max(100).optional(),
+      refundMethod: z.enum(['card', 'multibanco', 'pack', 'none']),
+      expertGivesBack: z.string().optional(),
+      expertKeeps: z.string().optional(),
+      fromFutureEarnings: z.boolean().optional(),
+      rebookUrl: z.string().optional(),
+      locale: z.string().optional().default('en'),
+    }),
+    tags: ['appointments', 'payments'],
+    preferences: emailPreferences,
+  },
+);
+
+export const packCancelledWorkflow = workflow(
+  'pack-cancelled',
+  async ({ payload, step }) => {
+    await step.email('pack-cancelled-email', async () => ({
+      subject: packCancelledSubject({
+        recipient: payload.recipient,
+        packName: payload.packName,
+        clientName: payload.clientName,
+        locale: payload.locale,
+      }),
+      body: await render(React.createElement(PackCancelledEmail, payload)),
+    }));
+  },
+  {
+    name: 'Pack Cancelled',
+    description:
+      'Tells a client (or the expert) that the expert cancelled a session pack, with the refund.',
+    payloadSchema: z.object({
+      recipient: z.enum(['client', 'expert']),
+      recipientName: z.string(),
+      expertName: z.string(),
+      clientName: z.string(),
+      packName: z.string(),
+      sessionsTotal: z.number().int().positive(),
+      sessionsUsed: z.number().int().min(0),
+      reason: z.enum(CANCELLATION_REASONS),
+      note: z.string().optional(),
+      paidAmount: z.string(),
+      refundAmount: z.string().optional(),
+      refundPercentage: z.number().int().min(0).max(100).optional(),
+      refundMethod: z.enum(['card', 'multibanco', 'none']),
+      cancelledSessions: z.array(cancelledSession).default([]),
+      keptSessions: z.array(cancelledSession).default([]),
+      expertGivesBack: z.string().optional(),
+      expertKeeps: z.string().optional(),
+      fromFutureEarnings: z.boolean().optional(),
+      locale: z.string().optional().default('en'),
+    }),
+    tags: ['packs', 'payments'],
+    preferences: emailPreferences,
+  },
+);
+
 // All email workflows, by id (see lib/integrations/email/send.ts)
 export const workflows = [
   userLifecycleWorkflow,
@@ -1644,4 +1743,6 @@ export const workflows = [
   bookingRequestSentWorkflow,
   bookingRequestReplyWorkflow,
   bookingRequestDeclinedWorkflow,
+  appointmentCancelledWorkflow,
+  packCancelledWorkflow,
 ];

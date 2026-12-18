@@ -1,4 +1,5 @@
 import { DAYS_OF_WEEK_IN_ORDER } from '@/app/data/constants';
+import { CANCELLATION_REASONS } from '@/lib/constants/cancellations';
 import {
   PAYMENT_TRANSFER_STATUS_PENDING,
   PAYMENT_TRANSFER_STATUSES,
@@ -199,11 +200,24 @@ export const MeetingTable = pgTable(
     lastProcessedAt: timestamp('lastProcessedAt'),
     // Idempotency flag to prevent duplicate calendar event creation during concurrent webhook retries
     calendarCreationClaimed: boolean('calendar_creation_claimed').default(false).notNull(),
+    /** The Google Calendar event (expert's primary calendar), to remove it on cancellation. */
+    googleCalendarEventId: text('google_calendar_event_id'),
+    /** The pack whose code paid for this session; null otherwise. */
+    packPurchaseId: uuid('pack_purchase_id'),
+    /** Set when the expert cancelled the session: it no longer holds its slot. */
+    cancelledAt: timestamp('cancelled_at'),
+    /** Clerk user id of whoever cancelled it. */
+    cancelledBy: text('cancelled_by'),
+    cancellationReason: text('cancellation_reason', { enum: CANCELLATION_REASONS }),
+    cancellationNote: text('cancellation_note'),
+    /** What the client got back for this session (cents), from its own or its pack's payment. */
+    refundedAmount: integer('refunded_amount').notNull().default(0),
     createdAt,
     updatedAt,
   },
   (table) => ({
     clerkUserIdIndex: index('meetings_clerkUserId_idx').on(table.clerkUserId),
+    packPurchaseIdIndex: index('meetings_pack_purchase_id_idx').on(table.packPurchaseId),
     eventIdIndex: index('meetings_eventId_idx').on(table.eventId),
     paymentIntentIdIndex: index('meetings_paymentIntentId_idx').on(table.stripePaymentIntentId),
     sessionIdIndex: index('meetings_sessionId_idx').on(table.stripeSessionId),
@@ -771,6 +785,19 @@ export const PackPurchaseTable = pgTable(
     redemptionsUsed: integer('redemptions_used').notNull().default(0),
     expiresAt: timestamp('expires_at'),
     status: packPurchaseStatusEnum('status').notNull().default('active'),
+    /**
+     * The expert's share stays in their Stripe balance until the day after
+     * the pack's first session (or its expiry), so a refund never has to
+     * pull back money already sent to their bank. False for packs sold
+     * before the hold existed (their money was paid out as usual).
+     */
+    payoutHeld: boolean('payout_held').notNull().default(false),
+    /** What the buyer got back (cents); kept in sync with Stripe by the refund webhooks. */
+    refundedAmount: integer('refunded_amount').notNull().default(0),
+    stripeRefundId: text('stripe_refund_id'),
+    cancelledAt: timestamp('cancelled_at'),
+    cancellationReason: text('cancellation_reason', { enum: CANCELLATION_REASONS }),
+    cancellationNote: text('cancellation_note'),
     createdAt,
     updatedAt,
   },

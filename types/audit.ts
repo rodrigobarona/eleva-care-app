@@ -38,6 +38,7 @@ export const MEETING_CANCELLED = 'MEETING_CANCELLED' as const;
 export const PACK_CREATED = 'PACK_CREATED' as const;
 export const PACK_UPDATED = 'PACK_UPDATED' as const;
 export const PACK_DELETED = 'PACK_DELETED' as const;
+export const PACK_PURCHASE_CANCELLED = 'PACK_PURCHASE_CANCELLED' as const;
 
 // Schedule Management
 export const SCHEDULE_UPDATED = 'SCHEDULE_UPDATED' as const;
@@ -88,6 +89,7 @@ export type AuditEventType =
   | typeof PACK_CREATED
   | typeof PACK_UPDATED
   | typeof PACK_DELETED
+  | typeof PACK_PURCHASE_CANCELLED
 
   // Schedule Management
   | typeof SCHEDULE_UPDATED
@@ -123,6 +125,7 @@ export type AuditResourceType =
   | 'profile'
   | 'legal_agreement'
   | 'session_pack'
+  | 'pack_purchase'
   | 'system'
   | 'security_event';
 

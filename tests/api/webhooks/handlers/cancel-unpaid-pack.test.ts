@@ -42,7 +42,11 @@ describe('cancelPackPurchaseForUnpaidSession', () => {
 
     await expect(cancelPackPurchaseForUnpaidSession('cs_unpaid')).resolves.toBe(true);
 
-    expect(mockSet).toHaveBeenCalledWith({ status: 'cancelled', updatedAt: expect.any(Date) });
+    expect(mockSet).toHaveBeenCalledWith({
+      status: 'cancelled',
+      cancelledAt: expect.any(Date),
+      updatedAt: expect.any(Date),
+    });
     expect(updatePromo).toHaveBeenCalledWith('promo_1', { active: false });
   });
 

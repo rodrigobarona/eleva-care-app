@@ -115,5 +115,87 @@
     "copied": "Copied.",
     "copyFailed": "Couldn't copy. Select the text and copy it by hand.",
     "loadError": "The clients' invoice data couldn't be loaded. Reload the page to try again."
+  },
+  "cancellation": {
+    "loading": "Checking the payment…",
+    "keep": "Keep session",
+    "keepPack": "Keep pack",
+    "calendarNotRemoved": "We couldn't remove the calendar invite. Our team has been told and will remove it.",
+    "reason": {
+      "label": "Why are you cancelling?",
+      "placeholder": "Choose a reason",
+      "options": {
+        "expert_unavailable": "I can't do it",
+        "client_requested": "The client asked to cancel",
+        "late_cancellation": "The client cancelled late",
+        "other": "Other reason"
+      }
+    },
+    "note": {
+      "label": "Message to the client",
+      "optional": "(optional)",
+      "placeholder": "e.g. I'm sorry, I'm unwell that day. You can book another time on my page.",
+      "help": "Included in the client's email."
+    },
+    "refund": {
+      "label": "Refund",
+      "full": "Everything ({amount})",
+      "partial": "Part of it",
+      "none": "No refund",
+      "lockedFull": "When you can't do it, the client gets everything back: {amount}.",
+      "amountLabel": "Amount to refund",
+      "amountHelp": "Up to {max}.",
+      "timingCard": "The client usually sees the money back in 5–10 business days.",
+      "timingMultibanco": "Paid with Multibanco: Stripe emails the client to ask for a bank account (IBAN) and sends the money there."
+    },
+    "breakdown": {
+      "clientGets": "Client gets back",
+      "youGiveBack": "From your Stripe balance",
+      "elevaGivesBack": "Eleva gives back (its fee)",
+      "youKeep": "You keep",
+      "stripeFee": "The refund comes back in proportion from your share and from Eleva's fee. Eleva covers Stripe's processing fee.",
+      "fromFutureEarnings": "{amount} of this was already paid out to your bank. Stripe takes it from your next earnings (or from your bank account if you have none for a while). You'll see it on your earnings page and in the confirmation email."
+    },
+    "session": {
+      "open": "Cancel session",
+      "title": "Cancel this session",
+      "description": "Session with {clientName}. They'll get an email and the calendar invite will be removed.",
+      "paid": "The client paid {amount}.",
+      "paidWithPack": "Booked with the pack “{pack}”: this session's share is {amount}.",
+      "free": "This session is free: there's nothing to refund.",
+      "awaitingPayment": "The client hasn't paid yet: the Multibanco reference will stop working.",
+      "nothingToRefund": "There's nothing left to refund for this session.",
+      "whatHappens": "The session is cancelled straight away, the time becomes free again, and you and the client get an email.",
+      "confirm": "Cancel session",
+      "confirmWithRefund": "Cancel and refund {amount}",
+      "done": "Session cancelled. You and the client will get an email."
+    },
+    "pack": {
+      "open": "Cancel pack",
+      "title": "Cancel this pack",
+      "description": "Pack bought by {clientName}. Its code stops working and they'll get an email.",
+      "summary": "“{pack}”: {used} of {total} sessions used. The client paid {amount}.",
+      "unused": "Unused sessions ({count}): {amount}",
+      "cancelUpcoming": "Also cancel the {count, plural, one {session} other {# sessions}} already booked with this pack",
+      "whatHappens": "The pack code stops working straight away, and you and the client get an email.",
+      "confirm": "Cancel pack",
+      "confirmWithRefund": "Cancel and refund {amount}",
+      "done": "Pack cancelled. You and the client will get an email.",
+      "unlinkedSessions": "{count, plural, one {# session was} other {# sessions were}} booked with this pack before bookings were linked to packs. Check your Bookings: cancel {count, plural, one {it} other {them}} there if needed."
+    },
+    "errors": {
+      "NOT_FOUND": "We couldn't find this booking.",
+      "ALREADY_CANCELLED": "This is already cancelled.",
+      "SESSION_STARTED": "This session has already started. Contact support for refunds after a session.",
+      "PAYMENT_NOT_SETTLED": "The payment is still being confirmed. Try again in a little while.",
+      "DISPUTED": "The client opened a dispute on this payment. Contact support.",
+      "FULL_REFUND_REQUIRED": "When you can't do it, the client must get everything back.",
+      "AMOUNT_OUT_OF_RANGE": "Check the amount to refund.",
+      "IN_PROGRESS": "This is already being cancelled. Refresh the page in a moment.",
+      "REFUND_REJECTED": "Stripe didn't accept the refund, so nothing was cancelled. Our team has been told and will contact you.",
+      "VALIDATION_ERROR": "Check the form and try again.",
+      "UNAUTHORIZED": "Your session expired. Sign in again.",
+      "ERROR": "Something went wrong. Nothing was cancelled; please try again."
+    }
   }
 }

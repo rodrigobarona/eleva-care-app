@@ -115,5 +115,87 @@
     "copied": "Copiado.",
     "copyFailed": "Não foi possível copiar. Selecione o texto e copie manualmente.",
     "loadError": "Não foi possível carregar os dados para fatura dos clientes. Recarregue a página para tentar de novo."
+  },
+  "cancellation": {
+    "loading": "Verificando o pagamento…",
+    "keep": "Manter sessão",
+    "keepPack": "Manter pacote",
+    "calendarNotRemoved": "Não conseguimos remover o convite do calendário. Nossa equipe já foi avisada e vai removê-lo.",
+    "reason": {
+      "label": "Por que você está cancelando?",
+      "placeholder": "Escolha um motivo",
+      "options": {
+        "expert_unavailable": "Não posso realizá-la",
+        "client_requested": "O cliente pediu para cancelar",
+        "late_cancellation": "O cliente cancelou em cima da hora",
+        "other": "Outro motivo"
+      }
+    },
+    "note": {
+      "label": "Mensagem para o cliente",
+      "optional": "(opcional)",
+      "placeholder": "Ex.: Sinto muito, não estou bem nesse dia. Você pode agendar outro horário na minha página.",
+      "help": "Incluída no email enviado ao cliente."
+    },
+    "refund": {
+      "label": "Reembolso",
+      "full": "Tudo ({amount})",
+      "partial": "Uma parte",
+      "none": "Sem reembolso",
+      "lockedFull": "Quando você não pode realizar a sessão, o cliente recebe tudo de volta: {amount}.",
+      "amountLabel": "Valor a reembolsar",
+      "amountHelp": "Até {max}.",
+      "timingCard": "Normalmente o cliente recebe o dinheiro em 5 a 10 dias úteis.",
+      "timingMultibanco": "Pago com Multibanco: o Stripe envia um email ao cliente pedindo uma conta bancária (IBAN) e transfere o valor para ela."
+    },
+    "breakdown": {
+      "clientGets": "O cliente recebe",
+      "youGiveBack": "Do seu saldo Stripe",
+      "elevaGivesBack": "A Eleva devolve (a comissão dela)",
+      "youKeep": "Fica com você",
+      "stripeFee": "O reembolso sai proporcionalmente da sua parte e da comissão da Eleva. A Eleva arca com a taxa de processamento do Stripe.",
+      "fromFutureEarnings": "{amount} desse valor já foi transferido para sua conta bancária. O Stripe desconta dos seus próximos ganhos (ou da sua conta bancária, se você ficar um tempo sem ganhos). Você verá isso na página de ganhos e no email de confirmação."
+    },
+    "session": {
+      "open": "Cancelar sessão",
+      "title": "Cancelar esta sessão",
+      "description": "Sessão com {clientName}. Ele vai receber um email e o convite do calendário será removido.",
+      "paid": "O cliente pagou {amount}.",
+      "paidWithPack": "Agendada com o pacote “{pack}”: a parte desta sessão é {amount}.",
+      "free": "Esta sessão é gratuita: não há nada a reembolsar.",
+      "awaitingPayment": "O cliente ainda não pagou: a referência Multibanco deixa de funcionar.",
+      "nothingToRefund": "Não há mais nada a reembolsar nesta sessão.",
+      "whatHappens": "A sessão é cancelada na hora, o horário fica livre de novo e vocês dois recebem um email.",
+      "confirm": "Cancelar sessão",
+      "confirmWithRefund": "Cancelar e reembolsar {amount}",
+      "done": "Sessão cancelada. Vocês dois vão receber um email."
+    },
+    "pack": {
+      "open": "Cancelar pacote",
+      "title": "Cancelar este pacote",
+      "description": "Pacote comprado por {clientName}. O código deixa de funcionar e o cliente vai receber um email.",
+      "summary": "“{pack}”: {used} de {total} sessões usadas. O cliente pagou {amount}.",
+      "unused": "Sessões não usadas ({count}): {amount}",
+      "cancelUpcoming": "Cancelar também {count, plural, one {a sessão já agendada} other {as # sessões já agendadas}} com este pacote",
+      "whatHappens": "O código do pacote deixa de funcionar na hora e vocês dois recebem um email.",
+      "confirm": "Cancelar pacote",
+      "confirmWithRefund": "Cancelar e reembolsar {amount}",
+      "done": "Pacote cancelado. Vocês dois vão receber um email.",
+      "unlinkedSessions": "{count, plural, one {# sessão foi agendada} other {# sessões foram agendadas}} com este pacote antes de os agendamentos ficarem ligados aos pacotes. Confira seus Agendamentos e cancele {count, plural, one {essa sessão} other {essas sessões}} lá, se precisar."
+    },
+    "errors": {
+      "NOT_FOUND": "Não encontramos este agendamento.",
+      "ALREADY_CANCELLED": "Isto já está cancelado.",
+      "SESSION_STARTED": "Esta sessão já começou. Fale com o suporte para reembolsos depois de uma sessão.",
+      "PAYMENT_NOT_SETTLED": "O pagamento ainda está sendo confirmado. Tente de novo daqui a pouco.",
+      "DISPUTED": "O cliente abriu uma contestação deste pagamento. Fale com o suporte.",
+      "FULL_REFUND_REQUIRED": "Quando você não pode realizar a sessão, o cliente precisa receber tudo de volta.",
+      "AMOUNT_OUT_OF_RANGE": "Confira o valor a reembolsar.",
+      "IN_PROGRESS": "Isto já está sendo cancelado. Atualize a página daqui a pouco.",
+      "REFUND_REJECTED": "O Stripe não aceitou o reembolso, então nada foi cancelado. Nossa equipe já foi avisada e vai entrar em contato.",
+      "VALIDATION_ERROR": "Confira o formulário e tente de novo.",
+      "UNAUTHORIZED": "Sua sessão expirou. Entre de novo.",
+      "ERROR": "Algo deu errado. Nada foi cancelado; tente de novo."
+    }
   }
 }

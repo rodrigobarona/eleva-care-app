@@ -17,6 +17,7 @@ import { guestNotesToMetadata, MAX_GUEST_NOTES_LENGTH } from '@/lib/payments/boo
 import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { FormCache, RateLimitCache } from '@/lib/redis/manager';
 import { toBookingLocale } from '@/lib/utils/locale';
+import { meetingHoldsSlot as holdsSlot } from '@/lib/utils/server/meeting-slot';
 import { localizeEventName } from '@/server/localized-content';
 import {
   isPrivateLinkForAnotherGuest,
@@ -24,7 +25,7 @@ import {
   validateBookingSlot,
 } from '@/server/meetings';
 import { formatInTimeZone } from 'date-fns-tz';
-import { and, eq, gt, isNull, lt, notInArray, or, sql } from 'drizzle-orm';
+import { and, eq, gt, lt, sql } from 'drizzle-orm';
 import { getTranslations } from 'next-intl/server';
 import { after } from 'next/server';
 import { NextRequest, NextResponse } from 'next/server';
@@ -54,11 +55,7 @@ const checkoutRequestSchema = z.object({
   inviteToken: z.string().optional(),
 });
 
-/** A meeting that still holds its slot: anything but a failed or refunded payment. */
-const meetingHoldsSlot = or(
-  isNull(MeetingTable.stripePaymentStatus),
-  notInArray(MeetingTable.stripePaymentStatus, ['failed', 'refunded']),
-);
+const meetingHoldsSlot = holdsSlot();
 
 /** Statuses of a checkout that was completed but not paid yet (a voucher). */
 const PENDING_PAYMENT_STATUSES: string[] = ['pending', 'processing'];

@@ -15,3 +15,16 @@ export function canIssuePack(paymentStatus: string | null | undefined): boolean 
     paymentStatus === STRIPE_PAYMENT_STATUS_NO_PAYMENT_REQUIRED
   );
 }
+
+/**
+ * A session checkout the client paid nothing for (a pack code covered it).
+ * Stripe reports these as 'no_payment_required' or, depending on how the
+ * Checkout Session was set up, as 'paid' with a total of 0: both redeem a
+ * pack session.
+ */
+export function isZeroAmountCheckout(session: {
+  amount_total: number | null;
+  payment_status: string | null;
+}): boolean {
+  return session.amount_total === 0 && canIssuePack(session.payment_status);
+}

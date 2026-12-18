@@ -115,5 +115,87 @@
     "copied": "Copiado.",
     "copyFailed": "No se ha podido copiar. Selecciona el texto y cópialo a mano.",
     "loadError": "No se han podido cargar los datos para la factura de los clientes. Recarga la página para intentarlo de nuevo."
+  },
+  "cancellation": {
+    "loading": "Comprobando el pago…",
+    "keep": "Mantener sesión",
+    "keepPack": "Mantener pack",
+    "calendarNotRemoved": "No hemos podido eliminar la invitación del calendario. Nuestro equipo ya está avisado y la eliminará.",
+    "reason": {
+      "label": "¿Por qué cancelas?",
+      "placeholder": "Elige un motivo",
+      "options": {
+        "expert_unavailable": "No puedo hacerla",
+        "client_requested": "El cliente pidió cancelar",
+        "late_cancellation": "El cliente canceló con poca antelación",
+        "other": "Otro motivo"
+      }
+    },
+    "note": {
+      "label": "Mensaje para el cliente",
+      "optional": "(opcional)",
+      "placeholder": "P. ej.: Lo siento, ese día no me encuentro bien. Puedes reservar otra hora en mi página.",
+      "help": "Se incluye en el email que recibe el cliente."
+    },
+    "refund": {
+      "label": "Reembolso",
+      "full": "Todo ({amount})",
+      "partial": "Una parte",
+      "none": "Sin reembolso",
+      "lockedFull": "Cuando no puedes hacer la sesión, el cliente recupera todo: {amount}.",
+      "amountLabel": "Importe a reembolsar",
+      "amountHelp": "Hasta {max}.",
+      "timingCard": "Normalmente el cliente recibe el dinero en 5–10 días hábiles.",
+      "timingMultibanco": "Pagado con Multibanco: Stripe envía un email al cliente para pedirle una cuenta bancaria (IBAN) y le transfiere el importe allí."
+    },
+    "breakdown": {
+      "clientGets": "El cliente recupera",
+      "youGiveBack": "De tu saldo de Stripe",
+      "elevaGivesBack": "Eleva devuelve (su comisión)",
+      "youKeep": "Te quedas con",
+      "stripeFee": "El reembolso sale en proporción de tu parte y de la comisión de Eleva. Eleva asume la comisión de procesamiento de Stripe.",
+      "fromFutureEarnings": "{amount} de este importe ya se transfirió a tu cuenta bancaria. Stripe lo descuenta de tus próximos ingresos (o de tu cuenta bancaria si no tienes ingresos durante un tiempo). Lo verás en tu página de ingresos y en el email de confirmación."
+    },
+    "session": {
+      "open": "Cancelar sesión",
+      "title": "Cancelar esta sesión",
+      "description": "Sesión con {clientName}. Recibirá un email y se eliminará la invitación del calendario.",
+      "paid": "El cliente pagó {amount}.",
+      "paidWithPack": "Reservada con el pack “{pack}”: la parte de esta sesión es {amount}.",
+      "free": "Esta sesión es gratuita: no hay nada que reembolsar.",
+      "awaitingPayment": "El cliente aún no ha pagado: la referencia Multibanco dejará de funcionar.",
+      "nothingToRefund": "Ya no queda nada que reembolsar en esta sesión.",
+      "whatHappens": "La sesión se cancela al momento, la hora vuelve a quedar libre y ambos recibís un email.",
+      "confirm": "Cancelar sesión",
+      "confirmWithRefund": "Cancelar y reembolsar {amount}",
+      "done": "Sesión cancelada. Ambos recibiréis un email."
+    },
+    "pack": {
+      "open": "Cancelar pack",
+      "title": "Cancelar este pack",
+      "description": "Pack comprado por {clientName}. El código deja de funcionar y recibirá un email.",
+      "summary": "“{pack}”: {used} de {total} sesiones usadas. El cliente pagó {amount}.",
+      "unused": "Sesiones sin usar ({count}): {amount}",
+      "cancelUpcoming": "Cancelar también {count, plural, one {la sesión ya reservada} other {las # sesiones ya reservadas}} con este pack",
+      "whatHappens": "El código del pack deja de funcionar al momento y ambos recibís un email.",
+      "confirm": "Cancelar pack",
+      "confirmWithRefund": "Cancelar y reembolsar {amount}",
+      "done": "Pack cancelado. Ambos recibiréis un email.",
+      "unlinkedSessions": "{count, plural, one {# sesión se reservó} other {# sesiones se reservaron}} con este pack antes de que las reservas quedaran vinculadas a los packs. Revisa tus Reservas y cancéla{count, plural, one {la} other {las}} allí si hace falta."
+    },
+    "errors": {
+      "NOT_FOUND": "No hemos encontrado esta reserva.",
+      "ALREADY_CANCELLED": "Ya está cancelado.",
+      "SESSION_STARTED": "Esta sesión ya ha empezado. Contacta con soporte para reembolsos después de una sesión.",
+      "PAYMENT_NOT_SETTLED": "El pago aún se está confirmando. Inténtalo de nuevo en un rato.",
+      "DISPUTED": "El cliente abrió una disputa sobre este pago. Contacta con soporte.",
+      "FULL_REFUND_REQUIRED": "Cuando no puedes hacer la sesión, el cliente debe recuperar todo.",
+      "AMOUNT_OUT_OF_RANGE": "Revisa el importe a reembolsar.",
+      "IN_PROGRESS": "Ya se está cancelando. Actualiza la página en un momento.",
+      "REFUND_REJECTED": "Stripe no aceptó el reembolso, así que no se canceló nada. Nuestro equipo ya está avisado y se pondrá en contacto contigo.",
+      "VALIDATION_ERROR": "Revisa el formulario e inténtalo de nuevo.",
+      "UNAUTHORIZED": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
+      "ERROR": "Algo salió mal. No se canceló nada; inténtalo de nuevo."
+    }
   }
 }

@@ -57,7 +57,7 @@ import { decidePaidBookingFailure } from '@/lib/payments/booking-failure';
 import { guestNotesFromMetadata } from '@/lib/payments/booking-notes';
 import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
-import { canIssuePack } from '@/lib/payments/pack-issuance';
+import { canIssuePack, isZeroAmountCheckout } from '@/lib/payments/pack-issuance';
 import { refundDoubleBooking, refundUnfulfilledBooking } from '@/lib/payments/refunds';
 import { claimStripeEvent, releaseStripeEvent } from '@/lib/payments/webhook-event-lock';
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
@@ -73,7 +73,7 @@ import { recordClientBillingDetails } from '@/server/client-billing-details';
 import { getLocalizedPack } from '@/server/localized-content';
 import { createMeetingRecord } from '@/server/meetings';
 import { Client as QStashClient, Receiver as QStashReceiver } from '@upstash/qstash';
-import { and, eq, or, sql } from 'drizzle-orm';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { NextRequest, NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import Stripe from 'stripe';
@@ -743,6 +743,7 @@ async function handlePackPurchase(session: StripeCheckoutSession) {
         redemptionsUsed: 0,
         expiresAt,
         status: 'active',
+        payoutHeld: true,
       })
       .returning({ id: PackPurchaseTable.id });
   } catch (dbError) {
@@ -1111,7 +1112,7 @@ async function handleCheckoutSession(
           { sessionId: session.id, paymentIntent: refundablePaymentIntentId },
         );
         await refundFailedBooking(refundablePaymentIntentId, result.code, meetingData);
-      } else if (session.payment_status === STRIPE_PAYMENT_STATUS_NO_PAYMENT_REQUIRED) {
+      } else if (isZeroAmountCheckout(session)) {
         console.error(
           `🚨 Pack-code booking could not be created (code: ${result.code}); the pack session needs a manual credit:`,
           { sessionId: session.id, guest: meetingData.guest, eventId: meetingData.id },
@@ -1195,7 +1196,8 @@ async function handleCheckoutSession(
     }
 
     // Track pack redemption for no-cost sessions (promo code applied)
-    if (session.payment_status === STRIPE_PAYMENT_STATUS_NO_PAYMENT_REQUIRED) {
+    const bookedMeetingId = result.meeting?.id;
+    if (bookedMeetingId && isZeroAmountCheckout(session)) {
       try {
         const expandedSession = await stripe.checkout.sessions.retrieve(session.id, {
           expand: ['total_details.breakdown'],
@@ -1234,6 +1236,26 @@ async function handleCheckoutSession(
                   },
                 );
               }
+            }
+
+            // Linking the meeting to its pack is what counts the redemption:
+            // a redelivered webhook finds the meeting already linked and
+            // doesn't use a second session.
+            const linked = packPurchase
+              ? await db
+                  .update(MeetingTable)
+                  .set({ packPurchaseId: packPurchase.id, updatedAt: new Date() })
+                  .where(
+                    and(eq(MeetingTable.id, bookedMeetingId), isNull(MeetingTable.packPurchaseId)),
+                  )
+                  .returning({ id: MeetingTable.id })
+              : [];
+            if (packPurchase && linked.length === 0) {
+              console.log('📦 Pack redemption already counted for this meeting:', {
+                purchaseId: packPurchase.id,
+                meetingId: bookedMeetingId,
+              });
+              continue;
             }
 
             if (packPurchase && packPurchase.status === 'active') {

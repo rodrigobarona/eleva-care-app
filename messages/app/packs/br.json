@@ -47,7 +47,8 @@
     "remaining": "{count, plural, one {falta #} other {faltam #}}",
     "purchased": "Comprado em {date}",
     "expires": "Expira em {date}",
-    "code": "Código"
+    "code": "Código",
+    "refunded": "Reembolsado {amount}"
   },
   "new": {
     "title": "Novo pacote de sessões",

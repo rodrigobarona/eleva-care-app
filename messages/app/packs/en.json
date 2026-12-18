@@ -47,7 +47,8 @@
     "remaining": "{count, plural, one {# left} other {# left}}",
     "purchased": "Bought {date}",
     "expires": "Expires {date}",
-    "code": "Code"
+    "code": "Code",
+    "refunded": "Refunded {amount}"
   },
   "new": {
     "title": "New session pack",

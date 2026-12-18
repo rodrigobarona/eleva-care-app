@@ -12,6 +12,18 @@ import { describe, it } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 
+// The cancel dialogs call server actions (Stripe, database); stubs are enough here.
+jest.mock('@/components/features/cancellations/CancelSessionDialog', () => ({
+  CancelSessionDialog: ({ clientName }: { clientName: string }) => (
+    <button type="button">Cancel session with {clientName}</button>
+  ),
+}));
+jest.mock('@/components/features/cancellations/CancelPackDialog', () => ({
+  CancelPackDialog: ({ clientName }: { clientName: string }) => (
+    <button type="button">Cancel pack of {clientName}</button>
+  ),
+}));
+
 // The notes dialog loads Tiptap on demand; a stub is enough here.
 jest.mock('@/components/features/appointments/RecordDialog', () => ({
   RecordDialog: ({ guestName }: { guestName: string }) => (
@@ -42,6 +54,7 @@ const session: BookingCardView = {
   guestNotes: 'Back pain since March',
   invoiceData: null,
   ended: false,
+  cancellable: false,
   expiresAt: null,
   heldUntilLabel: null,
 };
@@ -104,6 +117,37 @@ describe('AppointmentCard', () => {
     );
     expect(screen.getByText('Paid')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Join meeting' })).not.toBeInTheDocument();
+  });
+
+  it('offers cancelling only an upcoming session that is still happening', () => {
+    const { rerender } = render(
+      <AppointmentCard
+        booking={{ ...session, payment: 'paid', cancellable: true }}
+        serverNow={NOW}
+        timeZone="Europe/Lisbon"
+      />,
+    );
+    expect(
+      screen.getByRole('button', { name: 'Cancel session with Ana Silva' }),
+    ).toBeInTheDocument();
+
+    rerender(
+      <AppointmentCard
+        booking={{ ...session, payment: 'cancelled', cancellable: true }}
+        serverNow={NOW}
+        timeZone="Europe/Lisbon"
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Cancel session/ })).not.toBeInTheDocument();
+
+    rerender(
+      <AppointmentCard
+        booking={{ ...session, payment: 'paid', cancellable: false }}
+        serverNow={NOW}
+        timeZone="Europe/Lisbon"
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Cancel session/ })).not.toBeInTheDocument();
   });
 
   it('shows a Multibanco hold with the time left', () => {

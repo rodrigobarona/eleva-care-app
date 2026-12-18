@@ -122,6 +122,7 @@ export const PAYMENT_TONES: Record<ClientSessionPayment, StatusTone> = {
   refunded: 'neutral',
   failed: 'danger',
   free: 'neutral',
+  cancelled: 'neutral',
 };
 
 /** Badge tones for where a session's money is, as on the earnings page. */

@@ -87,6 +87,7 @@ export default async function BookingsPage({
       // Every booking on the Today tab is today.
       relative: view === 'today' ? null : format.relativeDay(item.startTime),
       ended: item.endTime <= now,
+      cancellable: false,
     };
     if (item.kind === 'reservation') {
       return {
@@ -108,6 +109,11 @@ export default async function BookingsPage({
     return {
       ...base,
       kind: 'session',
+      cancellable:
+        item.startTime > now &&
+        item.payment !== 'cancelled' &&
+        item.payment !== 'refunded' &&
+        item.payment !== 'failed',
       title: item.guestName,
       guestPhone: item.guestPhone,
       payment: item.payment,

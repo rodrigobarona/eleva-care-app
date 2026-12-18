@@ -1,5 +1,7 @@
 import {
   balanceShortfall,
+  PACK_HELD_STATUS,
+  packHoldEndsAt,
   type PayoutRow,
   planDailyPayout,
   sessionWindowEndsAt,
@@ -139,5 +141,66 @@ describe('sessionWindowEndsAt', () => {
     expect(sessionWindowEndsAt({ sessionStartTime: start, eventId: 'x' }, known, 24)).toBe(
       NOW + 27 * HOUR,
     );
+  });
+});
+
+describe('pack payout hold', () => {
+  const heldPack = (amount: number): PayoutRow =>
+    row({
+      id: -1,
+      amount,
+      heldAmount: amount,
+      status: PACK_HELD_STATUS,
+      windowEndsAt: Number.POSITIVE_INFINITY,
+    });
+
+  it("keeps a held pack's money in the balance while sessions are paid", () => {
+    // €68 session ready + €276.25 pack on hold in the balance.
+    expect(plan(6800 + 27625, [row({ id: 1 }), heldPack(27625)])).toMatchObject({
+      rowIds: [1],
+      sessionsAmount: 6800,
+      extraAmount: 0,
+      total: 6800,
+    });
+  });
+
+  it('pays nothing when only held pack money is available', () => {
+    expect(plan(27625, [heldPack(27625)])).toBeNull();
+  });
+
+  it('pays the pack money out as other money once its hold ended (no held row)', () => {
+    expect(plan(27625, [])).toMatchObject({ rowIds: [], extraAmount: 27625, total: 27625 });
+  });
+
+  it('does not count held pack money still pending (not available yet)', () => {
+    expect(
+      plan(6800, [row({ id: 1 }), { ...heldPack(27625), fundsAvailable: false }]),
+    ).toMatchObject({ rowIds: [1], total: 6800 });
+  });
+});
+
+describe('packHoldEndsAt', () => {
+  const day = 24 * HOUR;
+  const base = { cancelledAt: null, firstSessionEndsAt: null, expiresAt: null };
+
+  it('ends the day after the first session', () => {
+    const end = new Date(NOW + 5 * day);
+    expect(packHoldEndsAt({ ...base, firstSessionEndsAt: end }, 24)).toBe(end.getTime() + day);
+  });
+
+  it('holds an unused pack until it expires, or for good without an expiry', () => {
+    const expiresAt = new Date(NOW + 180 * day);
+    expect(packHoldEndsAt({ ...base, expiresAt }, 24)).toBe(expiresAt.getTime());
+    expect(packHoldEndsAt(base, 24)).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it('releases a cancelled pack straight away', () => {
+    const cancelledAt = new Date(NOW);
+    expect(
+      packHoldEndsAt(
+        { cancelledAt, firstSessionEndsAt: new Date(NOW + 5 * day), expiresAt: null },
+        24,
+      ),
+    ).toBe(NOW);
   });
 });

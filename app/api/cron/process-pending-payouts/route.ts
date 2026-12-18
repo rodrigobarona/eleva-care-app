@@ -18,10 +18,12 @@ import {
   balanceShortfall,
   type DailyPayoutPlan,
   isReadyForPayout,
+  PACK_HELD_STATUS,
   type PayoutRow,
   planDailyPayout,
   sessionWindowEndsAt,
 } from '@/lib/payments/daily-payout';
+import { listHeldPacks } from '@/lib/payments/pack-hold';
 import { PAYOUT_COMPLAINT_WINDOW_HOURS } from '@/lib/payments/payout-timeline';
 import { redisManager } from '@/lib/redis/manager';
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
@@ -222,7 +224,10 @@ async function payOutExpert(
     }
 
     // Every lookup must succeed: never pay out without knowing what to hold.
-    const rows = await getUnpaidRows(expert.clerkUserId, connectAccountId);
+    const rows = [
+      ...(await getUnpaidRows(expert.clerkUserId, connectAccountId)),
+      ...(await getHeldPackRows(expert.clerkUserId, connectAccountId, now)),
+    ];
 
     const toRecover = rows.filter(
       (row) =>
@@ -443,6 +448,38 @@ async function getUnpaidRows(
   return payoutRows;
 }
 
+/**
+ * Pack sales whose money is still held in the expert's balance (see
+ * lib/payments/pack-hold.ts). They are never paid on their own; once the
+ * hold ends the money goes out as other money.
+ */
+async function getHeldPackRows(
+  expertClerkUserId: string,
+  connectAccountId: string,
+  now: Date,
+): Promise<PayoutRow[]> {
+  const held = await listHeldPacks(expertClerkUserId, now);
+  return Promise.all(
+    held.map(async (pack, index): Promise<PayoutRow> => {
+      const { available, heldAmount } = await getPaymentInConnectBalance(
+        pack.paymentIntentId,
+        connectAccountId,
+        null,
+      );
+      return {
+        // Not a payment transfer row: never paid on its own, so never in a plan.
+        id: -(index + 1),
+        amount: heldAmount ?? 0,
+        currency: pack.currency,
+        status: PACK_HELD_STATUS,
+        windowEndsAt: Number.POSITIVE_INFINITY,
+        fundsAvailable: available,
+        heldAmount,
+      };
+    }),
+  );
+}
+
 /** True when the charge had disputes and Eleva won all of them. */
 async function disputesAllWon(chargeId: string | null): Promise<boolean> {
   if (!chargeId) return false;
@@ -464,7 +501,7 @@ async function getPaymentInConnectBalance(
   separateTransferId: string | null,
 ): Promise<{ available: boolean; heldAmount: number | null; chargeId: string | null }> {
   const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, {
-    expand: ['latest_charge.transfer'],
+    expand: ['latest_charge.transfer', 'latest_charge.application_fee'],
   });
   const charge = paymentIntent.latest_charge;
   if (!charge || typeof charge === 'string') {
@@ -481,16 +518,17 @@ async function getPaymentInConnectBalance(
   }
   // What the payment left in the balance: a destination charge moves the
   // whole amount and takes Eleva's fee back; a reversal (refund) takes back
-  // what it reversed. Before release a discounted booking holds less than its
-  // recorded share (Eleva refunds part of its fee at release).
+  // what it reversed, and a fee refund (partial refunds, discount top-ups)
+  // gives part of the fee back. Before release a discounted booking holds
+  // less than its recorded share (Eleva refunds part of its fee at release).
+  const fee = charge.application_fee;
+  const feeKept =
+    fee && typeof fee !== 'string'
+      ? fee.amount - fee.amount_refunded
+      : (charge.application_fee_amount ?? 0);
   const heldAmount =
     transfer && typeof transfer !== 'string' && typeof transfer.amount === 'number'
-      ? Math.max(
-          transfer.amount -
-            transfer.amount_reversed -
-            (destinationCharge ? (charge.application_fee_amount ?? 0) : 0),
-          0,
-        )
+      ? Math.max(transfer.amount - transfer.amount_reversed - (destinationCharge ? feeKept : 0), 0)
       : null;
   const destinationPaymentId =
     transfer && typeof transfer !== 'string'
@@ -553,7 +591,7 @@ async function notifyExpert(expert: ExpertForPayout, payoutId: string, plan: Dai
         ? (single.serviceName ?? single.rowServiceName ?? 'Session')
         : sessions.length > 0
           ? `${sessions.length} sessions`
-          : 'Balance (fee refunds and adjustments)',
+          : 'Balance (pack sales, fee refunds and adjustments)',
       appointmentDate: single?.startTime.toISOString().split('T')[0],
       amount: plan.total,
       currency: plan.currency,

@@ -8,6 +8,7 @@ import { findBlockedDateConflict } from '@/lib/utils/blocked-dates';
 import { toBookingLocale } from '@/lib/utils/locale';
 import { logAuditEvent } from '@/lib/utils/server/audit';
 import { hasTimedCalendarConflict } from '@/lib/utils/server/calendar-conflicts';
+import { meetingHoldsSlot } from '@/lib/utils/server/meeting-slot';
 import { verifyPrivateBookingToken } from '@/lib/utils/server/private-booking-token';
 import { getValidTimesFromSchedule } from '@/lib/utils/server/scheduling';
 import { meetingActionSchema } from '@/schema/meetings';
@@ -335,11 +336,8 @@ export async function createMeetingRecord(
             operators.eq(fields.eventId, data.eventId),
             operators.eq(fields.startTime, data.startTime),
             operators.eq(fields.guestEmail, data.guestEmail),
-            // The guest's own failed/refunded booking is not this booking.
-            operators.or(
-              operators.isNull(fields.stripePaymentStatus),
-              operators.notInArray(fields.stripePaymentStatus, ['failed', 'refunded']),
-            ),
+            // The guest's own failed, refunded or cancelled booking is not this booking.
+            meetingHoldsSlot(),
           ),
         ),
     });
@@ -355,19 +353,17 @@ export async function createMeetingRecord(
     }
 
     // Step 3: Check if time slot is already taken by a different user.
-    // Bookings whose payment failed (e.g. an expired voucher) or was refunded
-    // no longer hold the slot. Free bookings (stored as 'pending', or null on
-    // legacy rows), open vouchers and paid bookings do.
+    // Bookings whose payment failed (e.g. an expired voucher), was refunded
+    // or that the expert cancelled no longer hold the slot. Free bookings
+    // (stored as 'pending', or null on legacy rows), open vouchers and paid
+    // bookings do.
     const conflictingMeeting = await db.query.MeetingTable.findFirst({
       where: (fields, operators) =>
         operators.and(
           operators.eq(fields.eventId, data.eventId),
           operators.eq(fields.startTime, data.startTime),
           operators.ne(fields.guestEmail, data.guestEmail),
-          operators.or(
-            operators.isNull(fields.stripePaymentStatus),
-            operators.notInArray(fields.stripePaymentStatus, ['failed', 'refunded']),
-          ),
+          meetingHoldsSlot(),
         ),
     });
 
@@ -559,6 +555,7 @@ export async function createMeetingRecord(
               timezone: data.timezone,
               locale: clientLocale,
               meetingUrl: meetingUrl,
+              googleCalendarEventId: calendarEvent?.id ?? null,
               stripePaymentIntentId: data.stripePaymentIntentId,
               stripeSessionId: data.stripeSessionId,
               stripePaymentStatus: data.stripePaymentStatus as

@@ -304,6 +304,7 @@ export async function loadClientTouches(expertId?: string): Promise<ClientTouch[
       .where(
         and(
           lt(MeetingTable.startTime, now),
+          isNull(MeetingTable.cancelledAt),
           // Sessions that happened: paid, or free (a free event, booked
           // without a payment, keeps the default 'pending' status — as
           // sessionPayment in server/clients.ts). Not refunded, failed or

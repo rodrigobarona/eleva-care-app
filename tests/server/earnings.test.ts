@@ -168,6 +168,7 @@ describe('expert earnings aggregation', () => {
       grossAmount: 30000,
       platformFeeAmount: 4500,
       netAmount: 25500,
+      refundedAmount: 0,
       status: 'active',
       maxRedemptions: 5,
       createdAt: new Date('2026-03-20T10:00:00.000Z'),
@@ -318,6 +319,9 @@ describe('expert earnings aggregation', () => {
         grossAmount: 10000,
         platformFeeAmount: 1500,
         netAmount: 8500,
+        // Cancelled before expert cancellations existed: refunded in full.
+        refundedAmount: 10000,
+        cancellationReason: null,
         status: 'cancelled',
         maxRedemptions: 5,
         createdAt: new Date('2026-03-21T10:00:00.000Z'),
@@ -332,6 +336,61 @@ describe('expert earnings aggregation', () => {
     expect(march.netAmount).toBe(0);
     expect(march.packNetAmount).toBe(0);
     expect(march.paidOutAmount).toBe(0);
+  });
+
+  it('counts what the expert keeps after a partial pack refund, and nothing after a full one', () => {
+    const pack = (overrides: Record<string, unknown>) => ({
+      id: 'pack_refund',
+      packId: 'pack_1',
+      eventId: 'event-pack-1',
+      expertClerkUserId: 'user_1',
+      buyerEmail: 'carla@example.com',
+      buyerName: 'Carla',
+      packNameSnapshot: 'Pack',
+      eventNameSnapshot: 'Event',
+      stripeSessionId: 'cs_pack_refund',
+      stripePaymentIntentId: 'pi_pack_refund',
+      currency: 'eur',
+      grossAmount: 32500,
+      platformFeeAmount: 4875,
+      netAmount: 27625,
+      refundedAmount: 0,
+      status: 'active',
+      maxRedemptions: 5,
+      createdAt: new Date('2026-03-21T10:00:00.000Z'),
+      packName: 'Pack',
+      packCurrency: 'eur',
+      packPrice: 32500,
+      ...overrides,
+    });
+
+    // Cancelled with the 4 unused sessions refunded (€260 of €325).
+    const [partial] = buildPackEarningsRecords([
+      pack({ status: 'cancelled', cancellationReason: 'client_requested', refundedAmount: 26000 }),
+    ] as any);
+    expect(partial).toMatchObject({ statusGroup: 'sale', grossAmount: 6500, netAmount: 5525 });
+    expect(buildMonthlySeries([partial], 2026)[2].packNetAmount).toBe(5525);
+
+    const [full] = buildPackEarningsRecords([
+      pack({
+        status: 'cancelled',
+        cancellationReason: 'expert_unavailable',
+        refundedAmount: 32500,
+      }),
+    ] as any);
+    expect(full).toMatchObject({ statusGroup: 'refunded', netAmount: 27625 });
+    expect(buildMonthlySeries([full], 2026)[2].packNetAmount).toBe(0);
+
+    // Cancelled before experts could cancel packs: shown as before, not counted.
+    const [legacy] = buildPackEarningsRecords([
+      pack({ status: 'cancelled', cancellationReason: null, refundedAmount: 32500 }),
+    ] as any);
+    expect(legacy).toMatchObject({ statusGroup: 'sale', netAmount: 27625 });
+    expect(buildMonthlySeries([legacy], 2026)[2].packNetAmount).toBe(0);
+
+    // One session given back while the pack stays active (€65 of €325).
+    const [active] = buildPackEarningsRecords([pack({ refundedAmount: 6500 })] as any);
+    expect(active).toMatchObject({ statusGroup: 'sale', grossAmount: 26000, netAmount: 22100 });
   });
 
   it('treats an unpaid Multibanco booking as waiting for payment, not as earnings', () => {

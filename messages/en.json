@@ -503,6 +503,10 @@
       "text": "Questions about your booking?",
       "contact": "Contact support",
       "policies": "Cancellation and refund policy"
+    },
+    "cancelled": {
+      "title": "This session was cancelled",
+      "subtitle": "The expert cancelled this session. You received an email with the details, including any refund."
     }
   },
   "experts": {
@@ -1319,7 +1323,8 @@
       "notConnectedAction": "Payout settings",
       "errorTitle": "Stripe balance and payouts couldn't be loaded",
       "errorDescription": "Reload the page to try again. Your earnings above are not affected."
-    }
+    },
+    "negativeBalance": "Your Stripe balance is {amount} below zero because a refund took back money that had already been paid out to your bank. Stripe takes it from your next earnings (or from your bank account if you have none for a while). Your payouts start again once the balance is back above zero."
   },
   "BookingPage": {
     "defaultEventDescription": "Book a consultation session",

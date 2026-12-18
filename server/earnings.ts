@@ -21,6 +21,7 @@ import {
   type PaymentTransferStatus,
 } from '@/lib/constants/payment-transfers';
 import { getConnectAccountBalance, getConnectAccountPayouts } from '@/lib/integrations/stripe';
+import { keptShare } from '@/lib/payments/cancellation-math';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
 import { estimatePayout } from '@/lib/payments/payout-timeline';
 import { and, eq, gte, inArray, isNull, lt, or } from 'drizzle-orm';
@@ -45,6 +46,10 @@ type PackPurchaseRecord = {
   grossAmount: number | null;
   platformFeeAmount: number | null;
   netAmount: number | null;
+  /** What the buyer got back (cents). */
+  refundedAmount: number;
+  /** Set when the expert cancelled the pack (null for older cancellations). */
+  cancellationReason: PackPurchaseDbRecord['cancellationReason'];
   status: PackPurchaseDbRecord['status'];
   maxRedemptions: number;
   createdAt: Date;
@@ -495,10 +500,20 @@ export function buildPackEarningsRecords(
   { timeZone = 'UTC' }: { timeZone?: string } = {},
 ): EarningsRecord[] {
   return purchases.map((purchase) => {
-    const grossAmount = purchase.grossAmount ?? purchase.packPrice;
-    const platformFeeAmount =
-      purchase.platformFeeAmount ?? calculateApplicationFee(purchase.packPrice);
-    const netAmount = purchase.netAmount ?? Math.max(grossAmount - platformFeeAmount, 0);
+    const paidAmount = purchase.grossAmount ?? purchase.packPrice;
+    const paidFee = purchase.platformFeeAmount ?? calculateApplicationFee(purchase.packPrice);
+    const paidNet = purchase.netAmount ?? Math.max(paidAmount - paidFee, 0);
+    // A refund takes back the same part of the expert's share and of the fee.
+    // Packs cancelled before experts could cancel them stay as they were
+    // shown (a sale that doesn't count). Refunded in full, the row shows what
+    // was refunded (like a refunded session); in part, what the expert keeps.
+    const legacyCancelled = purchase.status === 'cancelled' && !purchase.cancellationReason;
+    const refunded = legacyCancelled ? 0 : Math.min(purchase.refundedAmount, paidAmount);
+    const fullyRefunded = paidAmount > 0 && refunded >= paidAmount;
+    const grossAmount = fullyRefunded ? paidAmount : paidAmount - refunded;
+    const netAmount = fullyRefunded ? paidNet : keptShare(paidNet, paidAmount, refunded);
+    const platformFeeAmount = Math.max(grossAmount - netAmount, 0);
+    const statusGroup: EarningsStatusGroup = fullyRefunded ? 'refunded' : 'sale';
     const activityDate = purchase.createdAt;
     const serviceName = purchase.packNameSnapshot ?? purchase.packName ?? null;
 
@@ -527,11 +542,14 @@ export function buildPackEarningsRecords(
       payoutId: null,
       bankDate: null,
       bankDateIsEstimate: false,
-      rawStatus: purchase.status,
+      rawStatus:
+        purchase.status === 'cancelled' && !legacyCancelled
+          ? PACK_CANCELLED_WITH_SHARE_KEPT
+          : purchase.status,
       statusUpdatedAt: null,
       customerPaymentStatus: null,
-      statusGroup: 'sale',
-      statusLabel: getEarningsStatusLabel('sale'),
+      statusGroup,
+      statusLabel: getEarningsStatusLabel(statusGroup),
     };
   });
 }
@@ -600,12 +618,16 @@ export function applyDatabasePayoutStatuses(
   });
 }
 
+/** Raw status of a pack the expert cancelled keeping part of the money. */
+const PACK_CANCELLED_WITH_SHARE_KEPT = 'cancelled_share_kept';
+
 /** Pack purchase DB status: only these count as a completed (successful) checkout for earnings. */
 function isPackPurchaseSuccessfulForEarnings(rawStatus: string): boolean {
   switch (rawStatus) {
     case 'active':
     case 'fully_redeemed':
     case 'expired':
+    case PACK_CANCELLED_WITH_SHARE_KEPT:
       return true;
     case 'cancelled':
       return false;
@@ -984,6 +1006,8 @@ async function getPackPurchasesForExpert({
       grossAmount: PackPurchaseTable.grossAmount,
       platformFeeAmount: PackPurchaseTable.platformFeeAmount,
       netAmount: PackPurchaseTable.netAmount,
+      refundedAmount: PackPurchaseTable.refundedAmount,
+      cancellationReason: PackPurchaseTable.cancellationReason,
       status: PackPurchaseTable.status,
       maxRedemptions: PackPurchaseTable.maxRedemptions,
       createdAt: PackPurchaseTable.createdAt,

@@ -105,7 +105,8 @@
     "awaiting_payment": "Pendiente de pago",
     "refunded": "Reembolsada",
     "failed": "Pago fallido",
-    "free": "Gratis"
+    "free": "Gratis",
+    "cancelled": "Cancelada"
   },
   "earningsStatus": {
     "awaiting_payment": "Pendiente de pago",

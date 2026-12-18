@@ -1,7 +1,8 @@
 import { db } from '@/drizzle/db';
 import { MeetingTable } from '@/drizzle/schema';
 import { stripe } from '@/lib/integrations/stripe';
-import { and, eq, isNull, notInArray, or } from 'drizzle-orm';
+import { meetingHoldsSlot } from '@/lib/utils/server/meeting-slot';
+import { and, eq } from 'drizzle-orm';
 import type Stripe from 'stripe';
 
 type Meeting = typeof MeetingTable.$inferSelect;
@@ -48,17 +49,15 @@ export type BookingOutcome =
     }
   | { kind: 'notPaid'; checkoutUrl: string | null }
   | { kind: 'expired' }
+  /** The expert cancelled the session. */
+  | { kind: 'cancelled' }
   | { kind: 'failed' }
   | { kind: 'notFound' };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CHECKOUT_SESSION_ID = /^cs_(test|live)_[A-Za-z0-9]+$/;
 
-/** A booking that still holds its slot (not failed or refunded). */
-const activeMeeting = or(
-  isNull(MeetingTable.stripePaymentStatus),
-  notInArray(MeetingTable.stripePaymentStatus, ['failed', 'refunded']),
-);
+const activeMeeting = meetingHoldsSlot();
 
 export async function resolveBookingOutcome({
   eventId,
@@ -107,6 +106,7 @@ export async function resolveBookingOutcome({
 async function outcomeForMeeting(meeting: Meeting, trusted: boolean): Promise<BookingOutcome> {
   const status = meeting.stripePaymentStatus;
 
+  if (meeting.cancelledAt) return { kind: 'cancelled' };
   if (status === 'failed' || status === 'refunded') return { kind: 'failed' };
 
   // Free sessions have no checkout and are confirmed when created.
