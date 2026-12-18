@@ -25,6 +25,8 @@ export async function createMeeting(unsafeData: z.infer<typeof meetingActionSche
   delete data.stripePaymentStatus;
   delete data.stripeAmount;
   delete data.stripeApplicationFeeAmount;
+  delete data.listAmount;
+  delete data.discountCode;
 
   let event: { price: number } | undefined;
   try {

@@ -64,6 +64,8 @@ type MeetingRecord = Pick<
   | 'stripePaymentStatus'
   | 'stripeAmount'
   | 'stripeApplicationFeeAmount'
+  | 'listAmount'
+  | 'discountCode'
   | 'stripePayoutId'
   | 'startTime'
   | 'endTime'
@@ -114,6 +116,9 @@ export type EarningsRecord = {
   grossAmount: number;
   netAmount: number;
   platformFeeAmount: number;
+  /** A discount code the client used (cents off the price; 0 without one). */
+  discountAmount: number;
+  discountCode: string | null;
   paidAt: Date;
   activityDate: Date;
   /** Calendar year/month (1–12) of `activityDate` in the expert's timezone. */
@@ -459,6 +464,11 @@ export function buildEarningsRecords(
       bankDate = meeting?.stripePayoutPaidAt ?? null;
     }
 
+    const discountAmount =
+      meeting?.listAmount && meeting.listAmount > resolvedAmounts.grossAmount
+        ? meeting.listAmount - resolvedAmounts.grossAmount
+        : 0;
+
     return {
       id: `session-${transfer.id}`,
       sourceType: 'session',
@@ -471,6 +481,8 @@ export function buildEarningsRecords(
       grossAmount: resolvedAmounts.grossAmount,
       netAmount: resolvedAmounts.expertAmount,
       platformFeeAmount: resolvedAmounts.platformFeeAmount,
+      discountAmount,
+      discountCode: discountAmount > 0 ? (meeting?.discountCode ?? null) : null,
       paidAt: transfer.created,
       activityDate: sessionStartTime,
       ...activityPeriod(sessionStartTime, timeZone),
@@ -529,6 +541,8 @@ export function buildPackEarningsRecords(
       grossAmount,
       netAmount,
       platformFeeAmount,
+      discountAmount: 0,
+      discountCode: null,
       paidAt: purchase.createdAt,
       activityDate,
       ...activityPeriod(activityDate, timeZone),
@@ -1049,6 +1063,8 @@ const MEETING_COLUMNS = {
   stripePaymentStatus: true,
   stripeAmount: true,
   stripeApplicationFeeAmount: true,
+  listAmount: true,
+  discountCode: true,
   stripePayoutId: true,
   stripePayoutPaidAt: true,
   startTime: true,

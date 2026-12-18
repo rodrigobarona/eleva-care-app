@@ -393,6 +393,37 @@ describe('expert earnings aggregation', () => {
     expect(active).toMatchObject({ statusGroup: 'sale', grossAmount: 26000, netAmount: 22100 });
   });
 
+  it('shows the discount code a client used, with the price before it', () => {
+    // €80 session, €10 code: client paid €70, Eleva's fee €2, expert €68.
+    const [discounted, plain] = buildEarningsRecords(
+      [
+        { ...transfer(11, 'pi_code', 'PAID_OUT'), amount: 6800, platformFee: 200 },
+        transfer(12, 'pi_plain', 'PAID_OUT'),
+      ] as any,
+      new Map([
+        [
+          'pi_code',
+          {
+            ...meeting('pi_code'),
+            stripeAmount: 7000,
+            stripeApplicationFeeAmount: 200,
+            listAmount: 8000,
+            discountCode: 'NATAL10',
+          },
+        ],
+        ['pi_plain', { ...meeting('pi_plain'), listAmount: 8000, discountCode: null }],
+      ]) as any,
+    );
+    expect(discounted).toMatchObject({
+      grossAmount: 7000,
+      platformFeeAmount: 200,
+      netAmount: 6800,
+      discountAmount: 1000,
+      discountCode: 'NATAL10',
+    });
+    expect(plain).toMatchObject({ grossAmount: 8000, discountAmount: 0, discountCode: null });
+  });
+
   it('treats an unpaid Multibanco booking as waiting for payment, not as earnings', () => {
     expect(getEarningsStatusGroup('PENDING', 'pending')).toBe('awaiting_payment');
     expect(getEarningsStatusGroup('PENDING', 'processing')).toBe('awaiting_payment');
@@ -734,6 +765,8 @@ function base(id: string): EarningsRecord {
     grossAmount: 8000,
     netAmount: 6800,
     platformFeeAmount: 1200,
+    discountAmount: 0,
+    discountCode: null,
     paidAt: new Date('2026-11-01T00:00:00.000Z'),
     activityDate: new Date('2026-11-05T10:00:00.000Z'),
     activityYear: 2026,

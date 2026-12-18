@@ -1156,7 +1156,8 @@
       "bankBy": "No seu banco até {date}",
       "arrives": "Chega no seu banco {date}",
       "awaiting": "Aguardando o cliente pagar a referência Multibanco",
-      "noDate": "Data de chegada ainda indisponível"
+      "noDate": "Data de chegada ainda indisponível",
+      "breakdownDiscount": "O cliente pagou {gross} ({discount}) · Taxa Eleva {fee}"
     },
     "paid": {
       "title": "Pagamentos para o seu banco",
@@ -1219,7 +1220,10 @@
       "bankBy": "No seu banco até {date}",
       "fee": "Taxa Eleva {fee}",
       "stripeTitle": "Saldo e pagamentos Stripe",
-      "stripeDescription": "Dados em tempo real da sua conta Stripe."
+      "stripeDescription": "Dados em tempo real da sua conta Stripe.",
+      "discount": "−{discount} de desconto",
+      "discountCode": "−{discount} cupom {code}",
+      "discountCovered": "A Eleva arcou com o desconto de {discount} na taxa dela"
     },
     "invoices": {
       "title": "Faturas da taxa da Eleva",

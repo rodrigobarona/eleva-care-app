@@ -181,6 +181,10 @@ export const MeetingTable = pgTable(
       enum: ['pending', 'processing', 'succeeded', 'failed', 'refunded'],
     }).default('pending'),
     stripeAmount: integer('stripeAmount'),
+    /** The session's price before any discount code (cents); null when not known. */
+    listAmount: integer('list_amount'),
+    /** The promotion code the client used at checkout, as they typed it. */
+    discountCode: text('discount_code'),
     stripeApplicationFeeAmount: integer('stripeApplicationFeeAmount'),
     stripeApplicationFeeId: text('stripeApplicationFeeId').unique(),
     stripeRefundId: text('stripeRefundId').unique(),

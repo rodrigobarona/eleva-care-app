@@ -74,6 +74,14 @@ export function serviceLabel(record: EarningsRecord, t: EarningsTranslator) {
   );
 }
 
+/** "−€10.00 code NATAL10" (or without the code when it isn't known). */
+export function discountLabel(record: EarningsRecord, { t, fmt }: SectionProps) {
+  const discount = fmt.money(record.discountAmount, record.currency);
+  return record.discountCode
+    ? t('activity.discountCode', { discount, code: record.discountCode })
+    : t('activity.discount', { discount });
+}
+
 /** Where the row's money is, in words, with its bank date. */
 export function bankLine(record: EarningsRecord, { t, fmt }: SectionProps) {
   if (record.statusGroup === 'awaiting_payment') return t('comingUp.awaiting');
@@ -300,10 +308,16 @@ export function ComingUpList({
                   {record.sessionStartTime &&
                     t('comingUp.session', { date: fmt.sessionTime(record.sessionStartTime) })}
                   {' · '}
-                  {t('comingUp.breakdown', {
-                    gross: fmt.money(record.grossAmount, record.currency),
-                    fee: fmt.money(record.platformFeeAmount, record.currency),
-                  })}
+                  {record.discountAmount > 0
+                    ? t('comingUp.breakdownDiscount', {
+                        gross: fmt.money(record.grossAmount, record.currency),
+                        discount: discountLabel(record, { t, fmt }),
+                        fee: fmt.money(record.platformFeeAmount, record.currency),
+                      })
+                    : t('comingUp.breakdown', {
+                        gross: fmt.money(record.grossAmount, record.currency),
+                        fee: fmt.money(record.platformFeeAmount, record.currency),
+                      })}
                 </p>
               </div>
               <div className="shrink-0 sm:text-right">
@@ -554,6 +568,11 @@ export function ActivityLedger({
                     </TableCell>
                     <TableCell className="text-right text-sm tabular-nums">
                       {fmt.money(entry.grossAmount, entry.currency)}
+                      {entry.discountAmount > 0 ? (
+                        <span className="block text-xs text-eleva-neutral-900/60">
+                          {discountLabel(entry, { t, fmt })}
+                        </span>
+                      ) : null}
                     </TableCell>
                     <TableCell className="text-right text-sm">
                       <Tooltip>
@@ -566,6 +585,11 @@ export function ActivityLedger({
                           {t('activity.fee', {
                             fee: fmt.money(entry.platformFeeAmount, entry.currency),
                           })}
+                          {entry.discountAmount > 0
+                            ? ` · ${t('activity.discountCovered', {
+                                discount: fmt.money(entry.discountAmount, entry.currency),
+                              })}`
+                            : null}
                         </TooltipContent>
                       </Tooltip>
                     </TableCell>
