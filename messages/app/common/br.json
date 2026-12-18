@@ -180,7 +180,8 @@
       "whatHappens": "O código do pacote deixa de funcionar na hora e vocês dois recebem um email.",
       "confirm": "Cancelar pacote",
       "confirmWithRefund": "Cancelar e reembolsar {amount}",
-      "done": "Pacote cancelado. Vocês dois vão receber um email."
+      "done": "Pacote cancelado. Vocês dois vão receber um email.",
+      "unlinkedSessions": "{count, plural, one {# sessão foi agendada} other {# sessões foram agendadas}} com este pacote antes de os agendamentos ficarem ligados aos pacotes. Confira seus Agendamentos e cancele {count, plural, one {essa sessão} other {essas sessões}} lá, se precisar."
     },
     "errors": {
       "NOT_FOUND": "Não encontramos este agendamento.",

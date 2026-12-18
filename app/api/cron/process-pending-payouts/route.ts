@@ -1,12 +1,6 @@
 import { STRIPE_CONFIG } from '@/config/stripe';
 import { db } from '@/drizzle/db';
-import {
-  EventTable,
-  MeetingTable,
-  PackPurchaseTable,
-  PaymentTransferTable,
-  UserTable,
-} from '@/drizzle/schema';
+import { EventTable, MeetingTable, PaymentTransferTable, UserTable } from '@/drizzle/schema';
 import {
   PAYMENT_TRANSFER_STATUS_APPROVED,
   PAYMENT_TRANSFER_STATUS_COMPLETED,
@@ -25,15 +19,14 @@ import {
   type DailyPayoutPlan,
   isReadyForPayout,
   PACK_HELD_STATUS,
-  packHoldEndsAt,
   type PayoutRow,
   planDailyPayout,
   sessionWindowEndsAt,
 } from '@/lib/payments/daily-payout';
+import { listHeldPacks } from '@/lib/payments/pack-hold';
 import { PAYOUT_COMPLAINT_WINDOW_HOURS } from '@/lib/payments/payout-timeline';
 import { redisManager } from '@/lib/redis/manager';
-import { meetingHoldsSlot } from '@/lib/utils/server/meeting-slot';
-import { and, eq, inArray, isNotNull, isNull, min, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import Stripe from 'stripe';
@@ -456,82 +449,35 @@ async function getUnpaidRows(
 }
 
 /**
- * Pack sales whose money is still held in the expert's balance: sold with the
- * hold, and its hold (see `packHoldEndsAt`) hasn't ended. They are never paid
- * on their own; once the hold ends the money goes out as other money.
+ * Pack sales whose money is still held in the expert's balance (see
+ * lib/payments/pack-hold.ts). They are never paid on their own; once the
+ * hold ends the money goes out as other money.
  */
 async function getHeldPackRows(
   expertClerkUserId: string,
   connectAccountId: string,
   now: Date,
 ): Promise<PayoutRow[]> {
-  const packs = await db
-    .select({
-      id: PackPurchaseTable.id,
-      paymentIntentId: PackPurchaseTable.stripePaymentIntentId,
-      currency: PackPurchaseTable.currency,
-      expiresAt: PackPurchaseTable.expiresAt,
-      cancelledAt: PackPurchaseTable.cancelledAt,
-    })
-    .from(PackPurchaseTable)
-    .where(
-      and(
-        eq(PackPurchaseTable.expertClerkUserId, expertClerkUserId),
-        eq(PackPurchaseTable.payoutHeld, true),
-        isNotNull(PackPurchaseTable.stripePaymentIntentId),
-        ne(PackPurchaseTable.status, 'cancelled'),
-      ),
-    );
-  if (packs.length === 0) return [];
-
-  const firstSessions = await db
-    .select({ packPurchaseId: MeetingTable.packPurchaseId, endsAt: min(MeetingTable.endTime) })
-    .from(MeetingTable)
-    .where(
-      and(
-        inArray(
-          MeetingTable.packPurchaseId,
-          packs.map((pack) => pack.id),
-        ),
-        meetingHoldsSlot(),
-      ),
-    )
-    .groupBy(MeetingTable.packPurchaseId);
-  const firstSessionEnd = new Map(
-    firstSessions.map((row) => [row.packPurchaseId, row.endsAt ?? null]),
+  const held = await listHeldPacks(expertClerkUserId, now);
+  return Promise.all(
+    held.map(async (pack, index): Promise<PayoutRow> => {
+      const { available, heldAmount } = await getPaymentInConnectBalance(
+        pack.paymentIntentId,
+        connectAccountId,
+        null,
+      );
+      return {
+        // Not a payment transfer row: never paid on its own, so never in a plan.
+        id: -(index + 1),
+        amount: heldAmount ?? 0,
+        currency: pack.currency,
+        status: PACK_HELD_STATUS,
+        windowEndsAt: Number.POSITIVE_INFINITY,
+        fundsAvailable: available,
+        heldAmount,
+      };
+    }),
   );
-
-  const held = packs.filter(
-    (pack) =>
-      packHoldEndsAt(
-        {
-          cancelledAt: pack.cancelledAt,
-          firstSessionEndsAt: firstSessionEnd.get(pack.id) ?? null,
-          expiresAt: pack.expiresAt,
-        },
-        PAYOUT_COMPLAINT_WINDOW_HOURS,
-      ) > now.getTime(),
-  );
-
-  const rows: PayoutRow[] = [];
-  for (const [index, pack] of held.entries()) {
-    const { available, heldAmount } = await getPaymentInConnectBalance(
-      pack.paymentIntentId!,
-      connectAccountId,
-      null,
-    );
-    rows.push({
-      // Not a payment transfer row: never paid on its own, so never in a plan.
-      id: -(index + 1),
-      amount: heldAmount ?? 0,
-      currency: pack.currency ?? 'eur',
-      status: PACK_HELD_STATUS,
-      windowEndsAt: Number.POSITIVE_INFINITY,
-      fundsAvailable: available,
-      heldAmount,
-    });
-  }
-  return rows;
 }
 
 /** True when the charge had disputes and Eleva won all of them. */

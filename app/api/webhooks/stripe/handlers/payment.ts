@@ -641,6 +641,8 @@ export async function checkAppointmentConflict(
         and(
           eq(MeetingTable.clerkUserId, expertId),
           eq(MeetingTable.stripePaymentStatus, 'succeeded'),
+          // A session the expert cancelled (and kept paid) no longer holds its time.
+          isNull(MeetingTable.cancelledAt),
           excludePaymentIntentId
             ? or(
                 isNull(MeetingTable.stripePaymentIntentId),
@@ -2257,8 +2259,13 @@ async function cancelPackPurchaseRow(
   );
 }
 
-export async function handleChargeRefunded(charge: Stripe.Charge) {
-  console.log('Payment refunded:', charge.id);
+export async function handleChargeRefunded(eventCharge: Stripe.Charge) {
+  console.log('Payment refunded:', eventCharge.id);
+
+  // Deliveries can arrive out of order (two quick partial refunds, or the
+  // expert's cancellation already saved): act on the charge as it is now,
+  // never on an older snapshot.
+  const charge = await stripe.charges.retrieve(eventCharge.id);
 
   // What the expert sees as refunded on the client's invoice data. Never throws.
   await recordClientRefund(charge);
@@ -2292,7 +2299,7 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
       const { listAmount, expertAmount } = parsePaymentMetadata(paymentIntent);
       // The share before any refund: the checkout's own figure, never the
       // row's amount (an earlier refund may already have reduced it).
-      const fullShare = expertAmount ?? partialTransfer.amount;
+      const fullShare = expertAmount ?? charge.amount - (paymentIntent.application_fee_amount ?? 0);
       const destinationCharge = Boolean(charge.transfer);
       const discounted = Boolean(listAmount && paymentIntent.amount_received < listAmount);
       if (discounted && expertAmount) {

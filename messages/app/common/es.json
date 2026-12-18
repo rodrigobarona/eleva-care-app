@@ -180,7 +180,8 @@
       "whatHappens": "El código del pack deja de funcionar al momento y ambos recibís un email.",
       "confirm": "Cancelar pack",
       "confirmWithRefund": "Cancelar y reembolsar {amount}",
-      "done": "Pack cancelado. Ambos recibiréis un email."
+      "done": "Pack cancelado. Ambos recibiréis un email.",
+      "unlinkedSessions": "{count, plural, one {# sesión se reservó} other {# sesiones se reservaron}} con este pack antes de que las reservas quedaran vinculadas a los packs. Revisa tus Reservas y cancéla{count, plural, one {la} other {las}} allí si hace falta."
     },
     "errors": {
       "NOT_FOUND": "No hemos encontrado esta reserva.",

@@ -196,11 +196,18 @@ function PackForm({
   const locked = reason !== null && !allowsPartialRefund(reason);
   const effectiveMode: PackRefundMode = !refundable ? 'none' : locked ? 'full' : mode;
   const partialCents = parseAmountToCents(amountText);
+  const cancelsUpcoming = cancelUpcoming && preview.upcomingSessions.length > 0;
+  const sessionsUsed = cancelsUpcoming
+    ? preview.sessionsUsedIfUpcomingCancelled
+    : preview.sessionsUsed;
+  const unusedValue = cancelsUpcoming
+    ? preview.unusedValueIfUpcomingCancelled
+    : preview.unusedValue;
   const refundAmount =
     effectiveMode === 'full'
       ? preview.maxRefund
       : effectiveMode === 'unused'
-        ? preview.unusedValue
+        ? unusedValue
         : effectiveMode === 'partial'
           ? (partialCents ?? 0)
           : 0;
@@ -210,7 +217,7 @@ function PackForm({
   const noteRequired = reason === 'other';
   const canSubmit =
     reason !== null && amountValid && (!noteRequired || note.trim().length > 0) && !pending;
-  const unused = Math.max(preview.sessionsTotal - preview.sessionsUsed, 0);
+  const unused = Math.max(preview.sessionsTotal - sessionsUsed, 0);
 
   return (
     <div className="space-y-5">
@@ -239,7 +246,7 @@ function PackForm({
               options={[
                 {
                   value: 'unused',
-                  label: t('pack.unused', { count: unused, amount: money(preview.unusedValue) }),
+                  label: t('pack.unused', { count: unused, amount: money(unusedValue) }),
                 },
                 { value: 'full', label: t('refund.full', { amount: money(preview.maxRefund) }) },
                 { value: 'partial', label: t('refund.partial') },
@@ -296,6 +303,12 @@ function PackForm({
             ))}
           </ul>
         </div>
+      ) : null}
+
+      {preview.unlinkedSessions > 0 ? (
+        <p className="rounded-md border border-eleva-warning/40 bg-eleva-warning/10 p-3 text-sm">
+          {t('pack.unlinkedSessions', { count: preview.unlinkedSessions })}
+        </p>
       ) : null}
 
       <NoteField value={note} onChange={onNoteChange} required={noteRequired} />

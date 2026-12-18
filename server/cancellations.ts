@@ -8,7 +8,11 @@ import {
   UserTable,
 } from '@/drizzle/schema';
 import { formatEmailAmount, normalizeLocale } from '@/emails/utils/i18n';
-import type { CancellationReason } from '@/lib/constants/cancellations';
+import {
+  allowsPartialRefund,
+  type CancellationReason,
+  EXPERT_CANCELLATION_REFUND_SOURCE,
+} from '@/lib/constants/cancellations';
 import {
   ACTIVE_PAYMENT_TRANSFER_STATUSES,
   PAYMENT_TRANSFER_STATUS_COMPLETED,
@@ -30,6 +34,7 @@ import {
   unusedPackValue,
 } from '@/lib/payments/cancellation-math';
 import { parsePaymentMetadata } from '@/lib/payments/expert-share';
+import { listHeldPacks } from '@/lib/payments/pack-hold';
 import { syncRefundedAmounts } from '@/lib/payments/refund-sync';
 import { isRejectedRequest, refundForCancellation, stripeErrorCode } from '@/lib/payments/refunds';
 import { recordReleasedShare } from '@/lib/payments/release-share';
@@ -126,9 +131,18 @@ export type PackCancellationPreview = {
   maxRefund: number;
   expertShare: number;
   sessionsTotal: number;
+  /** Sessions used, counting the upcoming ones as used (they're kept). */
   sessionsUsed: number;
   unusedValue: number;
+  /** The same if the upcoming sessions are cancelled with the pack. */
+  sessionsUsedIfUpcomingCancelled: number;
+  unusedValueIfUpcomingCancelled: number;
   upcomingSessions: Array<{ meetingId: string; startTime: string }>;
+  /**
+   * Sessions booked with the pack before bookings were linked to it: not in
+   * `upcomingSessions`, so they aren't cancelled with the pack.
+   */
+  unlinkedSessions: number;
   freeBalance: number | null;
 };
 
@@ -189,10 +203,12 @@ async function freeBalanceFor({
   expert,
   currency,
   excludeTransferId,
+  excludePackPurchaseId,
 }: {
   expert: ExpertRow;
   currency: string;
   excludeTransferId?: number;
+  excludePackPurchaseId?: string;
 }): Promise<number | null> {
   if (!expert.stripeConnectAccountId) return null;
   try {
@@ -217,10 +233,23 @@ async function freeBalanceFor({
           ]),
         ),
       );
-    const heldForOthers = unpaid
+    const heldForSessions = unpaid
       .filter((row) => row.id !== excludeTransferId)
       .reduce((sum, row) => sum + row.amount, 0);
-    return inCurrency(balance.available) + inCurrency(balance.pending) - heldForOthers;
+    // Pack money on hold is owed to the expert later, like a session's.
+    const heldForPacks = (await listHeldPacks(expert.clerkUserId, new Date()))
+      .filter(
+        (pack) =>
+          pack.id !== excludePackPurchaseId &&
+          pack.currency.toLowerCase() === currency.toLowerCase(),
+      )
+      .reduce((sum, pack) => {
+        const gross = pack.grossAmount ?? 0;
+        return sum + keptShare(pack.netAmount ?? gross, gross, pack.refundedAmount);
+      }, 0);
+    return (
+      inCurrency(balance.available) + inCurrency(balance.pending) - heldForSessions - heldForPacks
+    );
   } catch (error) {
     console.error('Could not read the expert balance for a cancellation:', error);
     return null;
@@ -245,6 +274,27 @@ async function withLock<T>(
   } finally {
     await redisManager.del(key).catch(() => undefined);
   }
+}
+
+/**
+ * A refund this feature already made for the same session or pack, still
+ * live. A retry after a crash (or with another amount) reuses it instead of
+ * refunding twice.
+ */
+async function findCancellationRefund(
+  paymentIntentId: string,
+  matches: (metadata: Stripe.Metadata) => boolean,
+): Promise<Stripe.Refund | null> {
+  const refunds = await stripe.refunds.list({ payment_intent: paymentIntentId, limit: 100 });
+  return (
+    refunds.data.find(
+      (refund) =>
+        refund.metadata?.source === EXPERT_CANCELLATION_REFUND_SOURCE &&
+        matches(refund.metadata) &&
+        refund.status !== 'failed' &&
+        refund.status !== 'canceled',
+    ) ?? null
+  );
 }
 
 /** Runs the refund; a refusal from Stripe is reported, not thrown. */
@@ -405,10 +455,9 @@ async function loadSessionContext(
   if (!chargeState) return { error: 'PAYMENT_NOT_SETTLED' };
   const gross = chargeState.charge.amount;
   const { expertAmount } = parsePaymentMetadata(chargeState.paymentIntent);
+  // Never the payout row's amount: an earlier refund may already have reduced it.
   const expertShare =
-    expertAmount ??
-    transfer?.amount ??
-    gross - (chargeState.paymentIntent.application_fee_amount ?? 0);
+    expertAmount ?? gross - (chargeState.paymentIntent.application_fee_amount ?? 0);
   return {
     ...base,
     transfer: transfer ?? null,
@@ -498,18 +547,26 @@ export async function cancelSession(
   const blocker = sessionBlocker(context, new Date());
   if (blocker) return { ok: false, code: blocker };
 
-  const decision = resolveRefundAmount({
-    reason: input.reason,
-    mode: input.refundMode,
-    amount: input.refundAmount,
-    maxRefund: context.maxRefund,
+  return withLock(`cancel:meeting:${context.meeting.id}`, async () => {
+    // An earlier attempt refunded but didn't finish: finish it with that refund.
+    const existing = context.refundSource
+      ? await findCancellationRefund(
+          context.refundSource.paymentIntentId,
+          (metadata) => metadata.meetingId === context.meeting.id,
+        )
+      : null;
+    if (existing) {
+      return runSessionCancellation(clerkUserId, context, input, existing.amount, existing);
+    }
+    const decision = resolveRefundAmount({
+      reason: input.reason,
+      mode: input.refundMode,
+      amount: input.refundAmount,
+      maxRefund: context.maxRefund,
+    });
+    if (!decision.ok) return { ok: false, code: decision.code };
+    return runSessionCancellation(clerkUserId, context, input, decision.amount, null);
   });
-  if (!decision.ok) return { ok: false, code: decision.code };
-
-  const result = await withLock(`cancel:meeting:${context.meeting.id}`, () =>
-    runSessionCancellation(clerkUserId, context, input, decision.amount),
-  );
-  return result;
 }
 
 async function runSessionCancellation(
@@ -517,6 +574,7 @@ async function runSessionCancellation(
   context: SessionContext,
   input: CancelSessionInput,
   refundAmount: number,
+  existingRefund: Stripe.Refund | null,
 ): Promise<CancellationResult> {
   const { meeting, expert } = context;
   const source = context.refundSource;
@@ -556,7 +614,8 @@ async function runSessionCancellation(
   const split = source
     ? splitRefund({
         grossAmount: source.charge.charge.amount,
-        alreadyRefunded: source.charge.charge.amount_refunded,
+        // The charge already counts an earlier attempt's refund.
+        alreadyRefunded: source.charge.charge.amount_refunded - (existingRefund?.amount ?? 0),
         refundAmount,
         expertShare: source.expertShare,
       })
@@ -565,9 +624,11 @@ async function runSessionCancellation(
     split && freeBalance !== null && split.expertGivesBack > Math.max(freeBalance, 0),
   );
 
-  let refund: Stripe.Refund | null = null;
+  let refund: Stripe.Refund | null = existingRefund;
   let refundedOnCharge: number | null = null;
-  if (source && refundAmount > 0) {
+  if (source && existingRefund) {
+    refundedOnCharge = await syncRefundedAmounts(source.paymentIntentId);
+  } else if (source && refundAmount > 0) {
     const outcome = await refundOrReport(
       {
         paymentIntentId: source.paymentIntentId,
@@ -835,7 +896,10 @@ type PackContext = {
   expertShare: number;
   sessionsUsed: number;
   unusedValue: number;
+  sessionsUsedIfUpcomingCancelled: number;
+  unusedValueIfUpcomingCancelled: number;
   upcoming: Array<typeof MeetingTable.$inferSelect>;
+  unlinkedSessions: number;
 };
 
 async function loadPackContext(
@@ -867,12 +931,24 @@ async function loadPackContext(
   ]);
   const happening = linkedMeetings.filter(isMeetingHappening);
   const now = Date.now();
+  const upcoming = happening
+    .filter((meeting) => meeting.startTime.getTime() > now)
+    .toSorted((a, b) => a.startTime.getTime() - b.startTime.getTime());
   const sessionsUsed = Math.min(
     Math.max(pack.redemptionsUsed, happening.length),
     pack.maxRedemptions,
   );
+  // Cancelling the upcoming sessions too gives them back as unused.
+  const sessionsUsedIfUpcomingCancelled = Math.max(sessionsUsed - upcoming.length, 0);
   const grossAmount = charge?.charge.amount ?? 0;
   const alreadyRefunded = charge?.charge.amount_refunded ?? pack.refundedAmount;
+  const unusedValueFor = (used: number) =>
+    unusedPackValue({
+      grossAmount,
+      alreadyRefunded,
+      sessionsTotal: pack.maxRedemptions,
+      sessionsUsed: used,
+    });
   return {
     pack,
     packName: pack.packNameSnapshot ?? row.packName,
@@ -884,15 +960,11 @@ async function loadPackContext(
     maxRefund: maxRefundable(grossAmount, alreadyRefunded),
     expertShare: grossAmount - (charge?.paymentIntent.application_fee_amount ?? 0),
     sessionsUsed,
-    unusedValue: unusedPackValue({
-      grossAmount,
-      alreadyRefunded,
-      sessionsTotal: pack.maxRedemptions,
-      sessionsUsed,
-    }),
-    upcoming: happening
-      .filter((meeting) => meeting.startTime.getTime() > now)
-      .toSorted((a, b) => a.startTime.getTime() - b.startTime.getTime()),
+    unusedValue: unusedValueFor(sessionsUsed),
+    sessionsUsedIfUpcomingCancelled,
+    unusedValueIfUpcomingCancelled: unusedValueFor(sessionsUsedIfUpcomingCancelled),
+    upcoming,
+    unlinkedSessions: Math.max(pack.redemptionsUsed - linkedMeetings.length, 0),
   };
 }
 
@@ -927,12 +999,19 @@ export async function previewPackCancellation(
       sessionsTotal: context.pack.maxRedemptions,
       sessionsUsed: context.sessionsUsed,
       unusedValue: context.unusedValue,
+      sessionsUsedIfUpcomingCancelled: context.sessionsUsedIfUpcomingCancelled,
+      unusedValueIfUpcomingCancelled: context.unusedValueIfUpcomingCancelled,
       upcomingSessions: context.upcoming.map((meeting) => ({
         meetingId: meeting.id,
         startTime: meeting.startTime.toISOString(),
       })),
+      unlinkedSessions: context.unlinkedSessions,
       freeBalance: context.charge
-        ? await freeBalanceFor({ expert: context.expert, currency: context.currency })
+        ? await freeBalanceFor({
+            expert: context.expert,
+            currency: context.currency,
+            excludePackPurchaseId: context.pack.id,
+          })
         : null,
     },
   };
@@ -959,22 +1038,35 @@ export async function cancelPack(
   const blocker = packBlocker(context);
   if (blocker) return { ok: false, code: blocker };
 
-  const decision = resolveRefundAmount({
-    reason: input.reason,
-    mode: input.refundMode === 'unused' ? 'partial' : input.refundMode,
-    amount: input.refundMode === 'unused' ? context.unusedValue : input.refundAmount,
-    maxRefund: context.maxRefund,
-  });
-  // Nothing unused left to refund is a valid "unused" choice.
-  const amount =
-    input.refundMode === 'unused' && context.unusedValue === 0
-      ? { ok: true as const, amount: 0 }
-      : decision;
-  if (!amount.ok) return { ok: false, code: amount.code };
+  return withLock(`cancel:pack:${context.pack.id}`, async () => {
+    // An earlier attempt refunded but didn't finish: finish it with that refund.
+    const existing = context.pack.stripePaymentIntentId
+      ? await findCancellationRefund(
+          context.pack.stripePaymentIntentId,
+          (metadata) => metadata.packPurchaseId === context.pack.id && !metadata.meetingId,
+        )
+      : null;
+    if (existing) {
+      return runPackCancellation(clerkUserId, context, input, existing.amount, existing);
+    }
 
-  return withLock(`cancel:pack:${context.pack.id}`, () =>
-    runPackCancellation(clerkUserId, context, input, amount.amount),
-  );
+    const unusedValue = input.cancelUpcomingSessions
+      ? context.unusedValueIfUpcomingCancelled
+      : context.unusedValue;
+    // Nothing unused left is a valid "unused" choice, except when the expert
+    // can't provide the sessions (the client gets everything back).
+    if (input.refundMode === 'unused' && unusedValue === 0 && allowsPartialRefund(input.reason)) {
+      return runPackCancellation(clerkUserId, context, input, 0, null);
+    }
+    const decision = resolveRefundAmount({
+      reason: input.reason,
+      mode: input.refundMode === 'unused' ? 'partial' : input.refundMode,
+      amount: input.refundMode === 'unused' ? unusedValue : input.refundAmount,
+      maxRefund: context.maxRefund,
+    });
+    if (!decision.ok) return { ok: false, code: decision.code };
+    return runPackCancellation(clerkUserId, context, input, decision.amount, null);
+  });
 }
 
 async function setPromotionCodeActive(promotionCodeId: string | null, active: boolean) {
@@ -991,6 +1083,7 @@ async function runPackCancellation(
   context: PackContext,
   input: CancelPackInput,
   refundAmount: number,
+  existingRefund: Stripe.Refund | null,
 ): Promise<CancellationResult> {
   const { pack, expert, charge } = context;
   const now = new Date();
@@ -1007,44 +1100,60 @@ async function runPackCancellation(
   const split = charge
     ? splitRefund({
         grossAmount: context.grossAmount,
-        alreadyRefunded: context.alreadyRefunded,
+        // The charge already counts an earlier attempt's refund.
+        alreadyRefunded: context.alreadyRefunded - (existingRefund?.amount ?? 0),
         refundAmount,
         expertShare: context.expertShare,
       })
     : null;
   const freeBalance =
     charge && refundAmount > 0
-      ? await freeBalanceFor({ expert, currency: context.currency })
+      ? await freeBalanceFor({
+          expert,
+          currency: context.currency,
+          excludePackPurchaseId: pack.id,
+        })
       : null;
   const fromFutureEarnings = Boolean(
     split && freeBalance !== null && split.expertGivesBack > Math.max(freeBalance, 0),
   );
 
-  let refund: Stripe.Refund | null = null;
-  if (charge && pack.stripePaymentIntentId && refundAmount > 0) {
-    const outcome = await refundOrReport(
-      {
-        paymentIntentId: pack.stripePaymentIntentId,
-        amount: refundAmount,
-        idempotencyKey: `expert-cancel:pack:${pack.id}:${refundAmount}`,
-        metadata: {
-          packPurchaseId: pack.id,
-          cancellation_reason: input.reason,
-          refund_percentage: String(refundPercentage(refundAmount, context.grossAmount)),
-          cancelled_by: clerkUserId,
+  let refund: Stripe.Refund | null = existingRefund;
+  try {
+    if (charge && pack.stripePaymentIntentId && refundAmount > 0 && !existingRefund) {
+      const outcome = await refundOrReport(
+        {
+          paymentIntentId: pack.stripePaymentIntentId,
+          amount: refundAmount,
+          idempotencyKey: `expert-cancel:pack:${pack.id}:${refundAmount}`,
+          metadata: {
+            packPurchaseId: pack.id,
+            cancellation_reason: input.reason,
+            refund_percentage: String(refundPercentage(refundAmount, context.grossAmount)),
+            cancelled_by: clerkUserId,
+          },
         },
-      },
-      { packPurchaseId: pack.id, expert: clerkUserId },
-    );
-    if (!outcome.ok) {
-      // Nothing was cancelled: the code works again.
-      await setPromotionCodeActive(pack.stripePromotionCodeId, true).catch((error) =>
-        console.error(`Could not re-activate the code of pack ${pack.id}:`, error),
+        { packPurchaseId: pack.id, expert: clerkUserId },
       );
-      return outcome;
+      if (!outcome.ok) {
+        // Nothing was cancelled: the code works again.
+        await setPromotionCodeActive(pack.stripePromotionCodeId, true).catch((error) =>
+          console.error(`Could not re-activate the code of pack ${pack.id}:`, error),
+        );
+        return outcome;
+      }
+      refund = outcome.refund;
     }
-    refund = outcome.refund;
-    await syncRefundedAmounts(pack.stripePaymentIntentId);
+    if (refund && pack.stripePaymentIntentId) await syncRefundedAmounts(pack.stripePaymentIntentId);
+  } catch (error) {
+    // Nothing was cancelled (or the refund is retried with the same key): the
+    // code works again until the cancellation goes through.
+    if (!refund) {
+      await setPromotionCodeActive(pack.stripePromotionCodeId, true).catch((reactivateError) =>
+        console.error(`Could not re-activate the code of pack ${pack.id}:`, reactivateError),
+      );
+    }
+    throw error;
   }
 
   await db
@@ -1079,10 +1188,7 @@ async function runPackCancellation(
       .returning({ id: MeetingTable.id });
     if (updated.length > 0) cancelled.push(meeting);
   }
-  let calendarRemoved = true;
-  for (const meeting of cancelled) {
-    if (!(await removeInvite(meeting))) calendarRemoved = false;
-  }
+  const calendarRemoved = (await Promise.all(cancelled.map(removeInvite))).every(Boolean);
 
   const meta = await requestMeta();
   after(async () => {
@@ -1163,7 +1269,8 @@ async function sendPackCancellationEmails({
     expertName,
     clientName,
     sessionsTotal: pack.maxRedemptions,
-    sessionsUsed: context.sessionsUsed,
+    sessionsUsed:
+      cancelled.length > 0 ? context.sessionsUsedIfUpcomingCancelled : context.sessionsUsed,
     reason,
     note,
     refundPercentage:

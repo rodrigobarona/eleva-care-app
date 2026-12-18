@@ -180,7 +180,8 @@
       "whatHappens": "The pack code stops working straight away, and you and the client get an email.",
       "confirm": "Cancel pack",
       "confirmWithRefund": "Cancel and refund {amount}",
-      "done": "Pack cancelled. You and the client will get an email."
+      "done": "Pack cancelled. You and the client will get an email.",
+      "unlinkedSessions": "{count, plural, one {# session was} other {# sessions were}} booked with this pack before bookings were linked to packs. Check your Bookings: cancel {count, plural, one {it} other {them}} there if needed."
     },
     "errors": {
       "NOT_FOUND": "We couldn't find this booking.",

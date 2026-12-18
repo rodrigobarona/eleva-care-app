@@ -48,6 +48,8 @@ type PackPurchaseRecord = {
   netAmount: number | null;
   /** What the buyer got back (cents). */
   refundedAmount: number;
+  /** Set when the expert cancelled the pack (null for older cancellations). */
+  cancellationReason: PackPurchaseDbRecord['cancellationReason'];
   status: PackPurchaseDbRecord['status'];
   maxRedemptions: number;
   createdAt: Date;
@@ -502,8 +504,11 @@ export function buildPackEarningsRecords(
     const paidFee = purchase.platformFeeAmount ?? calculateApplicationFee(purchase.packPrice);
     const paidNet = purchase.netAmount ?? Math.max(paidAmount - paidFee, 0);
     // A refund takes back the same part of the expert's share and of the fee.
-    // Refunded in full, the row shows what was refunded (like a refunded session).
-    const refunded = Math.min(purchase.refundedAmount, paidAmount);
+    // Packs cancelled before experts could cancel them stay as they were
+    // shown (a sale that doesn't count). Refunded in full, the row shows what
+    // was refunded (like a refunded session); in part, what the expert keeps.
+    const legacyCancelled = purchase.status === 'cancelled' && !purchase.cancellationReason;
+    const refunded = legacyCancelled ? 0 : Math.min(purchase.refundedAmount, paidAmount);
     const fullyRefunded = paidAmount > 0 && refunded >= paidAmount;
     const grossAmount = fullyRefunded ? paidAmount : paidAmount - refunded;
     const netAmount = fullyRefunded ? paidNet : keptShare(paidNet, paidAmount, refunded);
@@ -537,7 +542,10 @@ export function buildPackEarningsRecords(
       payoutId: null,
       bankDate: null,
       bankDateIsEstimate: false,
-      rawStatus: purchase.status,
+      rawStatus:
+        purchase.status === 'cancelled' && !legacyCancelled
+          ? PACK_CANCELLED_WITH_SHARE_KEPT
+          : purchase.status,
       statusUpdatedAt: null,
       customerPaymentStatus: null,
       statusGroup,
@@ -610,16 +618,19 @@ export function applyDatabasePayoutStatuses(
   });
 }
 
+/** Raw status of a pack the expert cancelled keeping part of the money. */
+const PACK_CANCELLED_WITH_SHARE_KEPT = 'cancelled_share_kept';
+
 /** Pack purchase DB status: only these count as a completed (successful) checkout for earnings. */
 function isPackPurchaseSuccessfulForEarnings(rawStatus: string): boolean {
   switch (rawStatus) {
     case 'active':
     case 'fully_redeemed':
     case 'expired':
+    case PACK_CANCELLED_WITH_SHARE_KEPT:
       return true;
     case 'cancelled':
-      // Cancelled with part of the money kept (refunded in full is 'refunded').
-      return true;
+      return false;
     default:
       return false;
   }
@@ -996,6 +1007,7 @@ async function getPackPurchasesForExpert({
       platformFeeAmount: PackPurchaseTable.platformFeeAmount,
       netAmount: PackPurchaseTable.netAmount,
       refundedAmount: PackPurchaseTable.refundedAmount,
+      cancellationReason: PackPurchaseTable.cancellationReason,
       status: PackPurchaseTable.status,
       maxRedemptions: PackPurchaseTable.maxRedemptions,
       createdAt: PackPurchaseTable.createdAt,

@@ -1,4 +1,4 @@
-import { handleChargeRefunded } from '@/app/api/webhooks/stripe/handlers/payment';
+import { handleChargeRefunded as handle } from '@/app/api/webhooks/stripe/handlers/payment';
 import { db } from '@/drizzle/db';
 import { createUserNotification } from '@/lib/notifications/core';
 import { syncRefundedAmounts } from '@/lib/payments/refund-sync';
@@ -39,6 +39,13 @@ jest.mock('@/server/client-billing-details', () => ({ recordClientRefund: jest.f
 // Same for the refunded amounts kept on the meeting / pack.
 jest.mock('@/lib/payments/refund-sync', () => ({ syncRefundedAmounts: jest.fn() }));
 
+let lastCharge: unknown;
+/** Delivers the event; Stripe returns the same charge when it is read back. */
+const handleChargeRefunded = (charge: Stripe.Charge) => {
+  lastCharge = charge;
+  return handle(charge);
+};
+
 const findPack = db.query.PackPurchaseTable.findFirst as unknown as jest.Mock;
 const findTransfer = db.query.PaymentTransferTable.findFirst as unknown as jest.Mock;
 
@@ -59,6 +66,8 @@ describe('handleChargeRefunded', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     findPack.mockResolvedValue(undefined);
     findTransfer.mockResolvedValue(undefined);
+    // Stripe's current charge; tests that need another state set it themselves.
+    mockRetrieveCharge.mockImplementation(async () => lastCharge);
     mockReturning.mockResolvedValue([]);
   });
 
@@ -92,6 +101,28 @@ describe('handleChargeRefunded', () => {
     expect(mockSet).not.toHaveBeenCalledWith(
       expect.objectContaining({ stripePaymentStatus: 'refunded' }),
     );
+  });
+
+  it('acts on the charge as it is now, not on a late (older) event', async () => {
+    findTransfer.mockResolvedValue({
+      id: 5,
+      amount: 6800,
+      status: 'PENDING',
+      paymentIntentId: 'pi_1',
+    });
+    mockRetrievePaymentIntent.mockResolvedValue({
+      amount_received: 8000,
+      metadata: { payment: JSON.stringify({ amount: '8000', expert: '6800' }) },
+    });
+    mockReturning.mockResolvedValue([]);
+    // The first of two refunds (€20) arrives after the second (€40 total).
+    const stale = { ...charge(2000, false), transfer: 'tr_dest' } as Stripe.Charge;
+    mockRetrieveCharge.mockResolvedValue({ ...stale, amount_refunded: 4000 });
+    await handle(stale);
+    expect(syncRefundedAmounts).toHaveBeenCalledWith('pi_1', 4000);
+    // €68 share × (€80 − €40) / €80, not × (€80 − €20) / €80 from the stale event.
+    expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({ amount: 3400 }));
+    expect(mockSet).not.toHaveBeenCalledWith(expect.objectContaining({ amount: 5100 }));
   });
 
   it('prorates from the checkout share, not from an already reduced row', async () => {

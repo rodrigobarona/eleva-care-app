@@ -180,7 +180,8 @@
       "whatHappens": "O código do pack deixa de funcionar de imediato e ambos recebem um email.",
       "confirm": "Cancelar pack",
       "confirmWithRefund": "Cancelar e reembolsar {amount}",
-      "done": "Pack cancelado. Ambos vão receber um email."
+      "done": "Pack cancelado. Ambos vão receber um email.",
+      "unlinkedSessions": "{count, plural, one {# sessão foi marcada} other {# sessões foram marcadas}} com este pack antes de as marcações ficarem ligadas aos packs. Veja as suas Marcações e cancele-{count, plural, one {a} other {as}} aí, se for preciso."
     },
     "errors": {
       "NOT_FOUND": "Não encontrámos esta marcação.",

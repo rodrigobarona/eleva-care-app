@@ -22,11 +22,12 @@ ALTER TABLE pack_purchases ADD COLUMN IF NOT EXISTS cancelled_at timestamp;
 ALTER TABLE pack_purchases ADD COLUMN IF NOT EXISTS cancellation_reason text;
 ALTER TABLE pack_purchases ADD COLUMN IF NOT EXISTS cancellation_note text;
 
--- Packs cancelled before this change were refunded in full (or never paid).
+-- Paid packs cancelled before this change were refunded in full.
 UPDATE pack_purchases
    SET refunded_amount = COALESCE(gross_amount, 0),
        cancelled_at = COALESCE(cancelled_at, "updatedAt")
  WHERE status = 'cancelled'
+   AND stripe_payment_intent_id IS NOT NULL
    AND refunded_amount = 0;
 
 -- Meetings already refunded in full keep their full amount as refunded.
@@ -35,21 +36,6 @@ UPDATE meetings
  WHERE "stripePaymentStatus" = 'refunded'
    AND refunded_amount = 0
    AND "stripeAmount" IS NOT NULL;
-
--- One-off: the Dec 23 session of the pack cancelled and refunded by hand on
--- 2026-12-18 (pack 576a020e…), recorded as a cancellation.
-UPDATE meetings
-   SET cancelled_at = '2026-12-18 22:40:00',
-       cancellation_reason = 'other',
-       cancellation_note = 'Pack cancelled and refunded in full (manual, 2026-12-18)'
- WHERE id = 'd2beb424-3fab-4138-ad30-070363129ed8'
-   AND cancelled_at IS NULL;
-UPDATE pack_purchases
-   SET stripe_refund_id = 're_3Uo2ixK5Ap4Um3Sp1wwvgJRb',
-       cancellation_reason = 'other',
-       cancellation_note = 'Cancelled and refunded in full (manual, 2026-12-18)'
- WHERE id = '576a020e-f50f-4544-8096-3abb90d5690a'
-   AND stripe_refund_id IS NULL;
 
 -- Verification (expect 7 and 6):
 --   SELECT count(*) AS meeting_columns FROM information_schema.columns

@@ -291,6 +291,7 @@ async function loadPacks(clerkUserId: string, emails?: string[]): Promise<PackRo
       platformFeeAmount: PackPurchaseTable.platformFeeAmount,
       netAmount: PackPurchaseTable.netAmount,
       refundedAmount: PackPurchaseTable.refundedAmount,
+      cancellationReason: PackPurchaseTable.cancellationReason,
       packPrice: SessionPackTable.price,
       currency: PackPurchaseTable.currency,
       packCurrency: SessionPackTable.currency,

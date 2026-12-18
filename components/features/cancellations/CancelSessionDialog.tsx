@@ -125,13 +125,13 @@ export function CancelSessionDialog({
             onNoteChange={setNote}
             pending={pending}
             onCancel={() => handleOpenChange(false)}
-            onSubmit={(refundAmount) =>
+            onSubmit={(effectiveMode, refundAmount) =>
               startTransition(async () => {
                 const result = await cancelSessionAction({
                   meetingId,
                   reason: reason!,
-                  refundMode: mode,
-                  refundAmount: mode === 'partial' ? refundAmount : undefined,
+                  refundMode: effectiveMode,
+                  refundAmount: effectiveMode === 'partial' ? refundAmount : undefined,
                   note: note.trim() || undefined,
                 });
                 if (!result.ok) {
@@ -176,7 +176,7 @@ function SessionForm({
   onNoteChange: (note: string) => void;
   pending: boolean;
   onCancel: () => void;
-  onSubmit: (refundAmount: number) => void;
+  onSubmit: (mode: RefundMode, refundAmount: number) => void;
 }) {
   const t = useTranslations('app.common.cancellation');
   const money = useMoney(preview.currency);
@@ -273,7 +273,7 @@ function SessionForm({
           type="button"
           variant="destructive"
           disabled={!canSubmit}
-          onClick={() => onSubmit(refundAmount)}
+          onClick={() => onSubmit(effectiveMode, refundAmount)}
         >
           {pending ? <Loader2 className="animate-spin" aria-hidden /> : null}
           {refundAmount > 0
