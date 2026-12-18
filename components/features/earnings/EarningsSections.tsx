@@ -445,6 +445,8 @@ export function PayoutHistory({
                               {' · '}
                               {serviceLabel(record, t)}
                               {record.sessionStartTime && ` · ${fmt.day(record.sessionStartTime)}`}
+                              {record.discountAmount > 0 &&
+                                ` · ${discountLabel(record, { t, fmt })}`}
                             </span>
                           </span>
                           <span className="shrink-0 tabular-nums text-eleva-neutral-900/60">
