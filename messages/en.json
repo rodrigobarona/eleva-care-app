@@ -1190,7 +1190,8 @@
       "bankBy": "In your bank by {date}",
       "arrives": "Arrives in your bank {date}",
       "awaiting": "Waiting for the client to pay the Multibanco voucher",
-      "noDate": "Bank date not available yet"
+      "noDate": "Bank date not available yet",
+      "breakdownDiscount": "Client paid {gross} ({discount}) · Eleva fee {fee}"
     },
     "paid": {
       "title": "Payments to your bank",
@@ -1253,7 +1254,10 @@
       "bankBy": "In your bank by {date}",
       "fee": "Eleva fee {fee}",
       "stripeTitle": "Stripe balance and payouts",
-      "stripeDescription": "Live data from your connected Stripe account."
+      "stripeDescription": "Live data from your connected Stripe account.",
+      "discount": "−{discount} discount",
+      "discountCode": "−{discount} code {code}",
+      "discountCovered": "Eleva covered the {discount} discount from its fee"
     },
     "invoices": {
       "title": "Eleva's fee invoices",

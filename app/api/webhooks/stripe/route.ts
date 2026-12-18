@@ -1071,6 +1071,8 @@ async function handleCheckoutSession(
         stripePaymentStatus: mapPaymentStatus(session.payment_status, session.id),
         stripeAmount: resolvedAmounts.grossAmount || undefined,
         stripeApplicationFeeAmount: resolvedAmounts.platformFeeAmount || undefined,
+        listAmount: listAmountFromPayment(paymentData),
+        discountCode: await checkoutDiscountCode(session),
         locale: meetingData.locale || 'en',
         // Forwarded from the Checkout Session metadata so a private booking link
         // can bypass schedule validation for deferred (e.g. Multibanco) payments.
@@ -1366,6 +1368,30 @@ async function handleCheckoutSession(
   } catch (error) {
     console.error('Error processing checkout session:', error);
     throw error;
+  }
+}
+
+/** The session's price before any discount, from the checkout metadata. */
+function listAmountFromPayment(paymentData: ParsedPaymentMetadata | undefined) {
+  const amount = paymentData ? Number.parseInt(paymentData.amount, 10) : Number.NaN;
+  return Number.isFinite(amount) && amount >= 0 ? amount : undefined;
+}
+
+/**
+ * The promotion code the client used, as they typed it (shown to the expert
+ * on their earnings). Never fails the booking: a lookup error leaves it out.
+ */
+async function checkoutDiscountCode(session: Stripe.Checkout.Session) {
+  const promotionCode = session.discounts?.find(
+    (discount) => discount.promotion_code,
+  )?.promotion_code;
+  if (!promotionCode) return undefined;
+  if (typeof promotionCode !== 'string') return promotionCode.code;
+  try {
+    return (await stripe.promotionCodes.retrieve(promotionCode)).code;
+  } catch (error) {
+    console.error(`Could not read promotion code ${promotionCode} for ${session.id}:`, error);
+    return undefined;
   }
 }
 

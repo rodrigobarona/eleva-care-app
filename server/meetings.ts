@@ -566,6 +566,8 @@ export async function createMeetingRecord(
                 | 'refunded',
               stripeAmount: data.stripeAmount,
               stripeApplicationFeeAmount: data.stripeApplicationFeeAmount,
+              listAmount: data.listAmount,
+              discountCode: data.discountCode,
             })
             .returning(),
       );

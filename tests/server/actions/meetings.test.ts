@@ -169,6 +169,8 @@ describe('Meeting Actions', () => {
     stripePaymentStatus: validMeetingData.stripePaymentStatus,
     stripeAmount: validMeetingData.stripeAmount,
     stripeApplicationFeeAmount: null,
+    listAmount: null,
+    discountCode: null,
     stripeApplicationFeeId: null,
     stripeRefundId: null,
     stripeMetadata: null,

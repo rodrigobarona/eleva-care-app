@@ -77,6 +77,9 @@ export const meetingActionSchema = z.object({
     .optional(), // Aligned with potential Stripe statuses and internal DB enum
   stripeAmount: z.number().optional(),
   stripeApplicationFeeAmount: z.number().optional(),
+  // Price before a discount code, and the code (set by the Stripe webhook only).
+  listAmount: z.number().int().nonnegative().optional(),
+  discountCode: z.string().optional(),
   locale: z.string().optional().default('en'),
   // Signed private-booking token; when valid, bypasses schedule validation
   // (weekly availability, blocked dates, minimum notice) for one exact slot.

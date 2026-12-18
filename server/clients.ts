@@ -135,6 +135,8 @@ type MeetingRow = SummaryMeetingRow & {
   meetingUrl: string | null;
   stripeAmount: number | null;
   stripeApplicationFeeAmount: number | null;
+  listAmount: number | null;
+  discountCode: string | null;
   stripePayoutId: string | null;
   stripePayoutPaidAt: Date | null;
   eventId: string;
@@ -254,6 +256,8 @@ async function loadClientMeetings(clerkUserId: string, emails: string[]): Promis
       cancelledAt: MeetingTable.cancelledAt,
       stripeAmount: MeetingTable.stripeAmount,
       stripeApplicationFeeAmount: MeetingTable.stripeApplicationFeeAmount,
+      listAmount: MeetingTable.listAmount,
+      discountCode: MeetingTable.discountCode,
       stripePayoutId: MeetingTable.stripePayoutId,
       stripePayoutPaidAt: MeetingTable.stripePayoutPaidAt,
       eventId: MeetingTable.eventId,
@@ -385,6 +389,8 @@ async function loadClientEarningsRecords({
         stripePaymentStatus: true,
         stripeAmount: true,
         stripeApplicationFeeAmount: true,
+        listAmount: true,
+        discountCode: true,
         stripePayoutId: true,
         stripePayoutPaidAt: true,
         startTime: true,
