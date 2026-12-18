@@ -378,6 +378,7 @@ async function SuccessPageContent({ props }: { props: PageProps }) {
       );
 
     case 'expired':
+    case 'cancelled':
     case 'failed':
     case 'notFound':
       return (

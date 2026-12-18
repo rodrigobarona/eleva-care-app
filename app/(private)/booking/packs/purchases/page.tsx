@@ -4,6 +4,7 @@ import { calculateApplicationFee } from '@/config/stripe';
 import { db } from '@/drizzle/db';
 import { PackPurchaseTable, SessionPackTable } from '@/drizzle/schema';
 import { getPrivateLocale } from '@/lib/i18n/private-locale';
+import { keptShare } from '@/lib/payments/cancellation-math';
 import { auth } from '@clerk/nextjs/server';
 import { desc, eq } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
@@ -35,6 +36,7 @@ export default async function PackPurchasesPage() {
         grossAmount: PackPurchaseTable.grossAmount,
         platformFeeAmount: PackPurchaseTable.platformFeeAmount,
         netAmount: PackPurchaseTable.netAmount,
+        refundedAmount: PackPurchaseTable.refundedAmount,
         packName: SessionPackTable.name,
         packSessionsCount: SessionPackTable.sessionsCount,
         packPrice: SessionPackTable.price,
@@ -51,13 +53,16 @@ export default async function PackPurchasesPage() {
     const platformFeeAmount =
       purchase.platformFeeAmount ?? calculateApplicationFee(purchase.packPrice);
     const netAmount = purchase.netAmount ?? Math.max(grossAmount - platformFeeAmount, 0);
+    // A refund takes back the same part of the expert's share and of the fee.
+    const refunded = Math.min(purchase.refundedAmount, grossAmount);
+    const keptNet = keptShare(netAmount, grossAmount, refunded);
 
     return {
       ...purchase,
       currency: purchase.currency ?? purchase.packCurrency,
       grossAmount,
-      platformFeeAmount,
-      netAmount,
+      platformFeeAmount: Math.max(grossAmount - refunded - keptNet, 0),
+      netAmount: keptNet,
     };
   });
 

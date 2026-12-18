@@ -1,3 +1,4 @@
+import { EXPERT_CANCELLATION_REFUND_SOURCE } from '@/lib/constants/cancellations';
 import { stripe } from '@/lib/integrations/stripe';
 import type Stripe from 'stripe';
 
@@ -60,7 +61,7 @@ export async function findFullRefund(paymentIntentId: string): Promise<Stripe.Re
  * `invalid_request_error`), excluding idempotency conflicts. Read structurally
  * so it works with any Stripe SDK error instance.
  */
-function isRejectedRequest(error: unknown): boolean {
+export function isRejectedRequest(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
   const { type, rawType } = error as { type?: unknown; rawType?: unknown };
   return (
@@ -71,7 +72,7 @@ function isRejectedRequest(error: unknown): boolean {
 }
 
 /** Stripe error code, read structurally (works for any Stripe SDK error). */
-function stripeErrorCode(error: unknown): string | undefined {
+export function stripeErrorCode(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null) return undefined;
   const code = (error as { code?: unknown }).code;
   return typeof code === 'string' ? code : undefined;
@@ -182,6 +183,39 @@ export function refundConflictingBooking({
       policy_version: '3.0',
     },
   });
+}
+
+/**
+ * Refund an expert chose when cancelling a session or a pack. Takes back the
+ * same part of the expert's share and of Eleva's fee. Unlike the refunds
+ * above, nothing falls back to Eleva paying: if Stripe refuses (e.g. the
+ * expert's account can't cover the reversal) the error reaches the expert
+ * and an admin, and nothing is cancelled.
+ *
+ * `idempotencyKey` must identify this exact refund (record and amount), so a
+ * retried click returns the same refund instead of a second one.
+ */
+export function refundForCancellation({
+  paymentIntentId,
+  amount,
+  idempotencyKey,
+  metadata,
+}: {
+  paymentIntentId: string;
+  amount: number;
+  idempotencyKey: string;
+  metadata: Record<string, string>;
+}): Promise<Stripe.Refund> {
+  return stripe.refunds.create(
+    {
+      payment_intent: paymentIntentId,
+      amount,
+      reason: 'requested_by_customer',
+      ...UNFULFILLED_BOOKING_REFUND_PARAMS,
+      metadata: { ...metadata, source: EXPERT_CANCELLATION_REFUND_SOURCE },
+    },
+    { idempotencyKey },
+  );
 }
 
 /** Full refund for a paid checkout whose slot was taken by someone else. */

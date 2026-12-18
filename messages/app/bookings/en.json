@@ -37,7 +37,8 @@
       "awaiting_payment": "Awaiting payment",
       "refunded": "Refunded",
       "failed": "Payment failed",
-      "free": "Free"
+      "free": "Free",
+      "cancelled": "Cancelled"
     },
     "clientNote": "Client's note:",
     "join": "Join meeting",

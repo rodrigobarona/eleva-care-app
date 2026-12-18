@@ -56,6 +56,7 @@ const meetingColumns = {
   guestEmail: MeetingTable.guestEmail,
   meetingUrl: MeetingTable.meetingUrl,
   stripePaymentStatus: MeetingTable.stripePaymentStatus,
+  cancelledAt: MeetingTable.cancelledAt,
   stripePaymentIntentId: MeetingTable.stripePaymentIntentId,
   eventName: EventTable.name,
   eventPrice: EventTable.price,
@@ -69,6 +70,7 @@ type MeetingAgendaRow = {
   guestEmail: string;
   meetingUrl: string | null;
   stripePaymentStatus: 'pending' | 'processing' | 'succeeded' | 'failed' | 'refunded' | null;
+  cancelledAt: Date | null;
   stripePaymentIntentId: string | null;
   eventName: string;
   eventPrice: number;
@@ -77,7 +79,7 @@ type MeetingAgendaRow = {
 function meetingItem(clerkUserId: string, row: MeetingAgendaRow): AgendaItem | null {
   const payment = sessionPayment(row);
   // Refunded or failed: the session isn't happening.
-  if (payment === 'refunded' || payment === 'failed') return null;
+  if (payment === 'refunded' || payment === 'failed' || payment === 'cancelled') return null;
   return {
     id: row.id,
     kind: 'session',

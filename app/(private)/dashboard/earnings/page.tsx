@@ -110,7 +110,8 @@ function formatting(data: ExpertEarningsDashboardData, { locale, year, month }: 
   return { fmt, periodLabel: fmt.period(year, month) };
 }
 
-function AccountNotices({ data, t }: { data: ExpertEarningsDashboardData; t: EarningsTranslator }) {
+function AccountNotices({ data, view }: { data: ExpertEarningsDashboardData; view: ViewContext }) {
+  const { t } = view;
   if (!data.connectAccountId) {
     return (
       <Callout
@@ -127,6 +128,18 @@ function AccountNotices({ data, t }: { data: ExpertEarningsDashboardData; t: Ear
   }
   if (data.stripeUnavailable) {
     return <Callout tone="danger">{t('stripeUnavailable')}</Callout>;
+  }
+  // A refund took back money already paid out: Stripe recovers it from the
+  // next earnings (or the bank account).
+  const balance = data.stripeBalance;
+  const owed = balance ? -(balance.availableAmount + balance.pendingAmount) : 0;
+  if (balance && owed > 0) {
+    const { fmt } = formatting(data, view);
+    return (
+      <Callout tone="warning">
+        {t('negativeBalance', { amount: fmt.money(owed, balance.currency) })}
+      </Callout>
+    );
   }
   return null;
 }
@@ -225,7 +238,7 @@ export default async function EarningsPage({
             <DatabaseThenLive
               database={database}
               live={live}
-              render={(data) => <AccountNotices data={data} t={t} />}
+              render={(data) => <AccountNotices data={data} view={view} />}
             />
           </Suspense>
 

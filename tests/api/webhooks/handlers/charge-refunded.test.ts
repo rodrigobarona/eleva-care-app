@@ -1,6 +1,7 @@
 import { handleChargeRefunded } from '@/app/api/webhooks/stripe/handlers/payment';
 import { db } from '@/drizzle/db';
 import { createUserNotification } from '@/lib/notifications/core';
+import { syncRefundedAmounts } from '@/lib/payments/refund-sync';
 import { redisManager } from '@/lib/redis/manager';
 import { recordClientRefund } from '@/server/client-billing-details';
 import type Stripe from 'stripe';
@@ -35,6 +36,8 @@ jest.mock('@/lib/notifications/core', () => ({ createUserNotification: jest.fn()
 jest.mock('@/lib/integrations/email/trigger');
 // Keeps its own table: mocked so `db.update` below is only about the booking.
 jest.mock('@/server/client-billing-details', () => ({ recordClientRefund: jest.fn() }));
+// Same for the refunded amounts kept on the meeting / pack.
+jest.mock('@/lib/payments/refund-sync', () => ({ syncRefundedAmounts: jest.fn() }));
 
 const findPack = db.query.PackPurchaseTable.findFirst as unknown as jest.Mock;
 const findTransfer = db.query.PaymentTransferTable.findFirst as unknown as jest.Mock;
@@ -66,6 +69,46 @@ describe('handleChargeRefunded', () => {
     expect(findPack).not.toHaveBeenCalled();
     // The expert still sees what the client got back, on the invoice data.
     expect(recordClientRefund).toHaveBeenCalledWith(partial);
+    expect(syncRefundedAmounts).toHaveBeenCalledWith('pi_1', 2000);
+  });
+
+  it('prorates the payout row of a normal (not discounted) booking after a partial refund', async () => {
+    // €80 session, expert €68; the expert cancels and gives back half.
+    findTransfer.mockResolvedValue({
+      id: 5,
+      amount: 6800,
+      status: 'PENDING',
+      paymentIntentId: 'pi_1',
+    });
+    mockRetrievePaymentIntent.mockResolvedValue({
+      amount_received: 8000,
+      metadata: { payment: JSON.stringify({ amount: '8000', expert: '6800' }) },
+    });
+    mockReturning.mockResolvedValue([]);
+    await handleChargeRefunded({ ...charge(4000, false), transfer: 'tr_dest' } as Stripe.Charge);
+    expect(mockSet).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 3400, platformFee: 600 }),
+    );
+    expect(mockSet).not.toHaveBeenCalledWith(
+      expect.objectContaining({ stripePaymentStatus: 'refunded' }),
+    );
+  });
+
+  it('prorates from the checkout share, not from an already reduced row', async () => {
+    // A second partial refund: the row already holds the share after the first.
+    findTransfer.mockResolvedValue({
+      id: 5,
+      amount: 3400,
+      status: 'PENDING',
+      paymentIntentId: 'pi_1',
+    });
+    mockRetrievePaymentIntent.mockResolvedValue({
+      amount_received: 8000,
+      metadata: { payment: JSON.stringify({ amount: '8000', expert: '6800' }) },
+    });
+    mockReturning.mockResolvedValue([]);
+    await handleChargeRefunded({ ...charge(6000, false), transfer: 'tr_dest' } as Stripe.Charge);
+    expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({ amount: 1700 }));
   });
 
   it('marks the booking refunded on a full refund', async () => {

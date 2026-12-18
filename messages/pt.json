@@ -496,6 +496,10 @@
       "text": "Dúvidas sobre a sua marcação?",
       "contact": "Contactar o apoio",
       "policies": "Política de cancelamento e reembolso"
+    },
+    "cancelled": {
+      "title": "Esta sessão foi cancelada",
+      "subtitle": "O especialista cancelou esta sessão. Recebeu um email com os detalhes, incluindo o eventual reembolso."
     }
   },
   "experts": {
@@ -1319,7 +1323,8 @@
       "notConnectedAction": "Definições de pagamento",
       "errorTitle": "Não foi possível carregar o saldo e os pagamentos da Stripe",
       "errorDescription": "Recarregue a página para tentar novamente. Os seus ganhos acima não são afetados."
-    }
+    },
+    "negativeBalance": "O seu saldo Stripe está {amount} abaixo de zero porque um reembolso retirou dinheiro que já tinha sido transferido para a sua conta bancária. O Stripe desconta-o dos seus próximos ganhos (ou da sua conta bancária, se não tiver ganhos durante algum tempo). As transferências voltam assim que o saldo ficar acima de zero."
   },
   "BookingPage": {
     "defaultEventDescription": "Marque uma consulta",

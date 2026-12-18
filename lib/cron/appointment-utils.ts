@@ -38,7 +38,7 @@ import {
 } from '@/lib/i18n/content';
 import { resolveExpertLocale } from '@/lib/i18n/expert-locale';
 import { bookingLocaleOrEnglish } from '@/lib/utils/locale';
-import { and, between, eq } from 'drizzle-orm';
+import { and, between, eq, isNull } from 'drizzle-orm';
 
 /**
  * Appointment data structure used by reminder cron jobs.
@@ -313,6 +313,7 @@ export async function getUpcomingAppointments(
         and(
           between(MeetingTable.startTime, windowStart, windowEnd),
           eq(MeetingTable.stripePaymentStatus, 'succeeded'), // Only confirmed appointments
+          isNull(MeetingTable.cancelledAt),
         ),
       );
 

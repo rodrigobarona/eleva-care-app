@@ -11,11 +11,13 @@ import {
   UserTable,
 } from '@/drizzle/schema';
 import { formatEmailAmount, normalizeLocale } from '@/emails/utils/i18n';
+import { EXPERT_CANCELLATION_REFUND_SOURCE } from '@/lib/constants/cancellations';
 import {
   NOTIFICATION_TYPE_ACCOUNT_UPDATE,
   NOTIFICATION_TYPE_SECURITY_ALERT,
 } from '@/lib/constants/notifications';
 import {
+  PAYMENT_TRANSFER_STATUS_APPROVED,
   PAYMENT_TRANSFER_STATUS_COMPLETED,
   PAYMENT_TRANSFER_STATUS_DISPUTED,
   PAYMENT_TRANSFER_STATUS_FAILED,
@@ -39,6 +41,7 @@ import {
   shareAfterRefunds,
 } from '@/lib/payments/expert-share';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
+import { syncRefundedAmounts } from '@/lib/payments/refund-sync';
 import {
   type BookingConflictType,
   findFullRefund,
@@ -56,8 +59,17 @@ import {
   inviteEventName,
   localizeEventName,
 } from '@/server/localized-content';
-import { and, eq, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import Stripe from 'stripe';
+
+/** Payout rows whose amount follows a partial refund (not refunded, failed or disputed). */
+const PRORATABLE_TRANSFER_STATUSES = new Set<string>([
+  PAYMENT_TRANSFER_STATUS_PENDING,
+  PAYMENT_TRANSFER_STATUS_READY,
+  PAYMENT_TRANSFER_STATUS_APPROVED,
+  PAYMENT_TRANSFER_STATUS_COMPLETED,
+  PAYMENT_TRANSFER_STATUS_PAID_OUT,
+]);
 
 // Helper function to parse metadata safely
 function parseMetadata<T>(json: string | undefined, fallback: T): T {
@@ -402,6 +414,7 @@ async function createDeferredCalendarEvent(
     }
 
     const meetingUrl = calendarEvent.conferenceData?.entryPoints?.[0]?.uri ?? null;
+    const googleCalendarEventId = calendarEvent.id ?? null;
 
     // Update meeting with the new URL and mark claim as completed
     if (meetingUrl) {
@@ -409,6 +422,7 @@ async function createDeferredCalendarEvent(
         .update(MeetingTable)
         .set({
           meetingUrl: meetingUrl,
+          googleCalendarEventId,
           calendarCreationClaimed: true, // Keep claimed to prevent re-processing
           updatedAt: new Date(),
         })
@@ -423,6 +437,7 @@ async function createDeferredCalendarEvent(
       await db
         .update(MeetingTable)
         .set({
+          googleCalendarEventId,
           calendarCreationClaimed: true,
           updatedAt: new Date(),
         })
@@ -2234,7 +2249,7 @@ async function cancelPackPurchaseRow(
   //    further redemptions allowed — and avoids a migration here).
   await db
     .update(PackPurchaseTable)
-    .set({ status: 'cancelled', updatedAt: new Date() })
+    .set({ status: 'cancelled', cancelledAt: new Date(), updatedAt: new Date() })
     .where(eq(PackPurchaseTable.id, pack.id));
 
   console.log(
@@ -2255,56 +2270,59 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
     return;
   }
 
-  // charge.refunded also fires for PARTIAL refunds (e.g. a goodwill discount).
-  // Only a full refund cancels the booking/pack and the expert's earnings.
+  // Stripe is the record of what the client got back. Throws so the webhook
+  // retries rather than leave the amount unsaved.
+  await syncRefundedAmounts(paymentIntentId, charge.amount_refunded);
+
+  // charge.refunded also fires for PARTIAL refunds (e.g. a goodwill discount,
+  // or an expert cancelling with part of the money back). Only a full refund
+  // cancels the booking/pack and the expert's earnings.
   const isFullRefund = charge.refunded || charge.amount_refunded >= charge.amount;
   if (!isFullRefund) {
     console.log(
       `Partial refund on charge ${charge.id} (PI: ${paymentIntentId}): ` +
         `${charge.amount_refunded} of ${charge.amount} refunded; booking stays valid.`,
     );
-    // Eleva-funded discount: if the expert now holds more than their share
-    // of what the client still paid, flag it for manual recovery.
     const partialTransfer = await db.query.PaymentTransferTable.findFirst({
       where: eq(PaymentTransferTable.paymentIntentId, paymentIntentId),
       columns: { id: true, amount: true, status: true, paymentIntentId: true },
     });
-    if (partialTransfer) {
+    if (partialTransfer && PRORATABLE_TRANSFER_STATUSES.has(partialTransfer.status)) {
       const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
       const { listAmount, expertAmount } = parsePaymentMetadata(paymentIntent);
-      if (listAmount && expertAmount && paymentIntent.amount_received < listAmount) {
-        // Same full share the release job uses.
-        const fullShare = Math.max(partialTransfer.amount, expertAmount);
-        const destinationCharge = Boolean(charge.transfer);
+      // The share before any refund: the checkout's own figure, never the
+      // row's amount (an earlier refund may already have reduced it).
+      const fullShare = expertAmount ?? partialTransfer.amount;
+      const destinationCharge = Boolean(charge.transfer);
+      const discounted = Boolean(listAmount && paymentIntent.amount_received < listAmount);
+      if (discounted && expertAmount) {
+        // Eleva-funded discount: if the expert now holds more than their share
+        // of what the client still paid, flag it for manual recovery.
         await reportDiscountOverpayment(stripe, {
           paymentTransferId: partialTransfer.id,
           chargeId: charge.id,
           fullShare,
         });
-        if (!destinationCharge) {
-          await alertAdmin({
-            key: `partial-refund-separate-charge:${charge.id}:${charge.amount_refunded}`,
-            title: `MANUAL RECOVERY: partial refund on a discounted separate-charge booking (payment transfer ${partialTransfer.id}); the expert's transfer was not adjusted.`,
-            action: "Reverse the refunded part of the expert's transfer in Stripe.",
-            details: {
-              chargeId: charge.id,
-              paymentIntentId,
-              paymentTransferId: partialTransfer.id,
-            },
-          });
-        }
-        // Already released: record the prorated share (unreleased rows are
-        // corrected when they're released).
-        if (
-          destinationCharge &&
-          (partialTransfer.status === PAYMENT_TRANSFER_STATUS_COMPLETED ||
-            partialTransfer.status === PAYMENT_TRANSFER_STATUS_PAID_OUT)
-        ) {
-          await recordReleasedShare(partialTransfer, {
-            targetAmount: shareAfterRefunds(fullShare, charge),
-            keptGrossAmount: charge.amount - charge.amount_refunded,
-          });
-        }
+      }
+      if (!destinationCharge) {
+        await alertAdmin({
+          key: `partial-refund-separate-charge:${charge.id}:${charge.amount_refunded}`,
+          title: `MANUAL RECOVERY: partial refund on a separate-charge booking (payment transfer ${partialTransfer.id}); the expert's transfer was not adjusted.`,
+          action: "Reverse the refunded part of the expert's transfer in Stripe.",
+          details: {
+            chargeId: charge.id,
+            paymentIntentId,
+            paymentTransferId: partialTransfer.id,
+          },
+        });
+      } else {
+        // The refund took back the same part of the expert's transfer (and of
+        // Eleva's fee): the payout must only cover what is left, or it would
+        // wait forever for money that is no longer in the balance.
+        await recordReleasedShare(partialTransfer, {
+          targetAmount: shareAfterRefunds(fullShare, charge),
+          keptGrossAmount: charge.amount - charge.amount_refunded,
+        });
       }
     }
     return;
@@ -2402,6 +2420,28 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
  *
  * For `succeeded` we no-op (charge.refunded already handled the success path).
  */
+/** The refund was made by an expert cancelling, or its session/pack is cancelled. */
+async function isExpertCancellation(refund: Stripe.Refund, paymentIntentId: string) {
+  if (refund.metadata?.source === EXPERT_CANCELLATION_REFUND_SOURCE) return true;
+  const [meeting, pack] = await Promise.all([
+    db.query.MeetingTable.findFirst({
+      where: and(
+        eq(MeetingTable.stripePaymentIntentId, paymentIntentId),
+        isNotNull(MeetingTable.cancelledAt),
+      ),
+      columns: { id: true },
+    }),
+    db.query.PackPurchaseTable.findFirst({
+      where: and(
+        eq(PackPurchaseTable.stripePaymentIntentId, paymentIntentId),
+        isNotNull(PackPurchaseTable.cancellationReason),
+      ),
+      columns: { id: true },
+    }),
+  ]);
+  return Boolean(meeting || pack);
+}
+
 export async function handleRefundUpdated(refund: Stripe.Refund) {
   const refundId = refund.id;
   const refundStatus = refund.status;
@@ -2431,6 +2471,27 @@ export async function handleRefundUpdated(refund: Stripe.Refund) {
   );
 
   try {
+    await syncRefundedAmounts(paymentIntentId);
+
+    // The expert cancelled this session or pack: it stays cancelled and its
+    // share stays reversed (a failed refund returns the money to Eleva's
+    // balance, not the expert's). The client still has to get their money.
+    if (await isExpertCancellation(refund, paymentIntentId)) {
+      await alertAdmin({
+        key: `cancellation-refund-${refundStatus}:${refundId}`,
+        title: `A refund for a session or pack the expert cancelled ${refundStatus}`,
+        action:
+          "The money is back in Eleva's Stripe balance. Contact the client and refund them again (e.g. to another card or by bank transfer). The cancellation stays as it is; don't pay the expert this share.",
+        details: {
+          refundId,
+          paymentIntentId,
+          amount: `${(refund.amount / 100).toFixed(2)} ${refund.currency}`,
+          refundFailureReason: refund.failure_reason ?? undefined,
+        },
+      });
+      return;
+    }
+
     // 1) Restore the meeting from 'refunded' back to 'succeeded' (idempotent
     //    via the eq guard on stripePaymentStatus).
     const restoredMeetings = await db

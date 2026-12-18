@@ -1,6 +1,7 @@
 'use client';
 
 import { RecordDialog } from '@/components/features/appointments/RecordDialog';
+import { CancelSessionDialog } from '@/components/features/cancellations/CancelSessionDialog';
 import { PAYMENT_TONES } from '@/components/features/clients/client-format';
 import { ClientInvoiceDataDialog } from '@/components/features/invoicing/ClientInvoiceDataDialog';
 import { StatusBadge } from '@/components/shared/page';
@@ -40,6 +41,8 @@ export type BookingCardView = {
   invoiceData: ClientInvoiceData | null;
   /** The session has finished. */
   ended: boolean;
+  /** Not started and still happening: the expert may cancel it. */
+  cancellable: boolean;
   /** Reservations: when the hold is released (ms) and that time, formatted. */
   expiresAt: number | null;
   heldUntilLabel: string | null;
@@ -62,7 +65,10 @@ export function AppointmentCard({
 }) {
   const t = useTranslations('app.bookings.card');
   const isReservation = booking.kind === 'reservation';
-  const cancelled = booking.payment === 'refunded' || booking.payment === 'failed';
+  const cancelled =
+    booking.payment === 'refunded' ||
+    booking.payment === 'failed' ||
+    booking.payment === 'cancelled';
 
   return (
     <div role="listitem" className="flex gap-4 px-4 py-4">
@@ -165,6 +171,9 @@ export function AppointmentCard({
               timeZone={timeZone}
             />
             {booking.invoiceData ? <ClientInvoiceDataDialog data={booking.invoiceData} /> : null}
+            {booking.cancellable && !cancelled ? (
+              <CancelSessionDialog meetingId={booking.id} clientName={booking.title} />
+            ) : null}
           </div>
         ) : null}
       </div>

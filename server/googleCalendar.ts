@@ -399,6 +399,67 @@ class GoogleCalendarService {
   }
 
   /**
+   * Removes a booked session's invite from the expert's calendar; Google
+   * emails both attendees the cancellation. Meetings booked before the event
+   * id was saved are found by their start time and the client's email (and
+   * Meet link, when known).
+   *
+   * - `deleted`: removed now;
+   * - `not_found`: no matching event (deleted by hand, or never created).
+   *
+   * Throws when Google can't be reached or the expert's token is missing.
+   */
+  async cancelMeetingEvent(meeting: {
+    clerkUserId: string;
+    googleCalendarEventId: string | null;
+    startTime: Date;
+    endTime: Date;
+    guestEmail: string;
+    meetingUrl: string | null;
+  }): Promise<'deleted' | 'not_found'> {
+    const oAuthClient = await this.getOAuthClient(meeting.clerkUserId);
+    const events = calendar('v3').events;
+
+    let eventId = meeting.googleCalendarEventId;
+    if (!eventId) {
+      const { data } = await events.list({
+        calendarId: 'primary',
+        auth: oAuthClient,
+        timeMin: addMinutes(meeting.startTime, -1).toISOString(),
+        timeMax: addMinutes(meeting.endTime, 1).toISOString(),
+        singleEvents: true,
+      });
+      const guest = meeting.guestEmail.trim().toLowerCase();
+      const match = (data.items ?? []).find(
+        (item) =>
+          item.status !== 'cancelled' &&
+          item.start?.dateTime &&
+          new Date(item.start.dateTime).getTime() === meeting.startTime.getTime() &&
+          (item.attendees ?? []).some((a) => a.email?.trim().toLowerCase() === guest) &&
+          (!meeting.meetingUrl || !item.hangoutLink || item.hangoutLink === meeting.meetingUrl),
+      );
+      eventId = match?.id ?? null;
+    }
+    if (!eventId) return 'not_found';
+
+    try {
+      await events.delete({
+        calendarId: 'primary',
+        eventId,
+        auth: oAuthClient,
+        sendUpdates: 'all',
+      });
+      return 'deleted';
+    } catch (error) {
+      // Already deleted (by hand, or by an earlier attempt).
+      const status =
+        (error as { code?: number; status?: number }).code ?? (error as { status?: number }).status;
+      if (status === 404 || status === 410) return 'not_found';
+      throw error;
+    }
+  }
+
+  /**
    * Checks if a user has valid Google OAuth tokens
    *
    * Verifies that the specified user has connected their Google account

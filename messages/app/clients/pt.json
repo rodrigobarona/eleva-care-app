@@ -105,7 +105,8 @@
     "awaiting_payment": "À espera de pagamento",
     "refunded": "Reembolsada",
     "failed": "Pagamento falhou",
-    "free": "Gratuita"
+    "free": "Gratuita",
+    "cancelled": "Cancelada"
   },
   "earningsStatus": {
     "awaiting_payment": "À espera de pagamento",

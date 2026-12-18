@@ -1,6 +1,8 @@
 'use client';
 
 import { RecordDialog } from '@/components/features/appointments/RecordDialog';
+import { CancelPackDialog } from '@/components/features/cancellations/CancelPackDialog';
+import { CancelSessionDialog } from '@/components/features/cancellations/CancelSessionDialog';
 import { ClientInvoiceDataDialog } from '@/components/features/invoicing/ClientInvoiceDataDialog';
 import {
   Callout,
@@ -199,7 +201,7 @@ export function ClientDetailView({ client }: { client: ClientDetailViewModel }) 
           />
           <Panel variant="list">
             {client.packs.map((pack) => (
-              <PackItem key={pack.id} pack={pack} />
+              <PackItem key={pack.id} pack={pack} clientName={client.name} />
             ))}
           </Panel>
         </section>
@@ -275,7 +277,10 @@ function SessionItem({
   client: ClientDetailViewModel;
 }) {
   const t = useTranslations('app.clients');
-  const cancelled = session.payment === 'refunded' || session.payment === 'failed';
+  const cancelled =
+    session.payment === 'refunded' ||
+    session.payment === 'failed' ||
+    session.payment === 'cancelled';
   const amounts = [
     session.clientPaidLabel &&
       (session.payment === 'awaiting_payment'
@@ -373,6 +378,9 @@ function SessionItem({
               />
             )}
             {session.invoiceData && <ClientInvoiceDataDialog data={session.invoiceData} />}
+            {!cancelled && upcoming && (
+              <CancelSessionDialog meetingId={session.id} clientName={client.name} />
+            )}
           </div>
         )}
       </div>
@@ -380,7 +388,7 @@ function SessionItem({
   );
 }
 
-function PackItem({ pack }: { pack: ClientPackView }) {
+function PackItem({ pack, clientName }: { pack: ClientPackView; clientName: string }) {
   const t = useTranslations('app.clients.packs');
   const details = [
     t('bought', { date: pack.purchasedLabel }),
@@ -412,9 +420,12 @@ function PackItem({ pack }: { pack: ClientPackView }) {
         </span>
       </div>
       <p className="text-xs text-eleva-neutral-900/60">{details.join(' · ')}</p>
-      {pack.invoiceData && (
-        <div className="pt-1">
-          <ClientInvoiceDataDialog data={pack.invoiceData} />
+      {(pack.invoiceData || pack.status !== 'cancelled') && (
+        <div className="flex flex-wrap gap-2 pt-1">
+          {pack.invoiceData && <ClientInvoiceDataDialog data={pack.invoiceData} />}
+          {pack.status !== 'cancelled' && (
+            <CancelPackDialog packPurchaseId={pack.id} clientName={clientName} />
+          )}
         </div>
       )}
     </div>

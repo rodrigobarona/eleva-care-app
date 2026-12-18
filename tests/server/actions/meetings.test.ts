@@ -183,6 +183,13 @@ describe('Meeting Actions', () => {
     stripePayoutPaidAt: null,
     lastProcessedAt: null,
     calendarCreationClaimed: false,
+    googleCalendarEventId: null,
+    packPurchaseId: null,
+    cancelledAt: null,
+    cancelledBy: null,
+    cancellationReason: null,
+    cancellationNote: null,
+    refundedAmount: 0,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

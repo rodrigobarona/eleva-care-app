@@ -12,7 +12,9 @@ import { PAYMENT_TRANSFER_STATUS_COMPLETED } from '@/lib/constants/payment-trans
  *   balance) once it reaches `minimumExtra`;
  * - minus the money of every other unpaid session that is already in the
  *   balance (not finished, still in its complaint window, or not released
- *   yet, e.g. held for a dispute): it stays until that session is settled.
+ *   yet, e.g. held for a dispute): it stays until that session is settled;
+ * - minus the money of pack sales still on hold (`PACK_HELD_STATUS` rows,
+ *   see `packHoldEndsAt`): once the hold ends it goes out as other money.
  *
  * The plan lists which sessions the payout covers, so the payout, the
  * database rows and the expert's notification all agree.
@@ -64,6 +66,29 @@ export function sessionWindowEndsAt(
     durationMinutes * 60 * 1000 +
     complaintWindowHours * 60 * 60 * 1000
   );
+}
+
+/** Status of a pack sale whose money is still held (never ready on its own). */
+export const PACK_HELD_STATUS = 'PACK_HELD';
+
+/**
+ * When a pack sale's money may leave the expert's balance (ms since epoch),
+ * aligned with session payouts:
+ *
+ * - cancelled: now (what is left after the refund is the expert's);
+ * - its first session (not cancelled) ended: that session's end + the
+ *   complaint window, i.e. the day after the first session;
+ * - no session yet: the pack's expiry (Infinity when it never expires).
+ */
+export function packHoldEndsAt(
+  pack: { cancelledAt: Date | null; firstSessionEndsAt: Date | null; expiresAt: Date | null },
+  complaintWindowHours: number,
+): number {
+  if (pack.cancelledAt) return pack.cancelledAt.getTime();
+  if (pack.firstSessionEndsAt) {
+    return pack.firstSessionEndsAt.getTime() + complaintWindowHours * 60 * 60 * 1000;
+  }
+  return pack.expiresAt ? pack.expiresAt.getTime() : Number.POSITIVE_INFINITY;
 }
 
 /** What an unpaid, not-yet-payable row keeps in the balance. */

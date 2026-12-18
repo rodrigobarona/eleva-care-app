@@ -151,6 +151,7 @@ export async function getBookings({
         guestNotes: MeetingTable.guestNotes,
         meetingUrl: MeetingTable.meetingUrl,
         stripePaymentStatus: MeetingTable.stripePaymentStatus,
+        cancelledAt: MeetingTable.cancelledAt,
         stripePaymentIntentId: MeetingTable.stripePaymentIntentId,
         stripeSessionId: MeetingTable.stripeSessionId,
         eventName: EventTable.name,

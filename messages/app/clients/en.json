@@ -105,7 +105,8 @@
     "awaiting_payment": "Awaiting payment",
     "refunded": "Refunded",
     "failed": "Payment failed",
-    "free": "Free"
+    "free": "Free",
+    "cancelled": "Cancelled"
   },
   "earningsStatus": {
     "awaiting_payment": "Waiting for payment",

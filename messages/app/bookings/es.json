@@ -37,7 +37,8 @@
       "awaiting_payment": "Pendiente de pago",
       "refunded": "Reembolsada",
       "failed": "Pago fallido",
-      "free": "Gratis"
+      "free": "Gratis",
+      "cancelled": "Cancelada"
     },
     "clientNote": "Nota del cliente:",
     "join": "Unirse a la reunión",

@@ -21,6 +21,7 @@ import {
   type PaymentTransferStatus,
 } from '@/lib/constants/payment-transfers';
 import { getConnectAccountBalance, getConnectAccountPayouts } from '@/lib/integrations/stripe';
+import { keptShare } from '@/lib/payments/cancellation-math';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
 import { estimatePayout } from '@/lib/payments/payout-timeline';
 import { and, eq, gte, inArray, isNull, lt, or } from 'drizzle-orm';
@@ -45,6 +46,8 @@ type PackPurchaseRecord = {
   grossAmount: number | null;
   platformFeeAmount: number | null;
   netAmount: number | null;
+  /** What the buyer got back (cents). */
+  refundedAmount: number;
   status: PackPurchaseDbRecord['status'];
   maxRedemptions: number;
   createdAt: Date;
@@ -495,10 +498,17 @@ export function buildPackEarningsRecords(
   { timeZone = 'UTC' }: { timeZone?: string } = {},
 ): EarningsRecord[] {
   return purchases.map((purchase) => {
-    const grossAmount = purchase.grossAmount ?? purchase.packPrice;
-    const platformFeeAmount =
-      purchase.platformFeeAmount ?? calculateApplicationFee(purchase.packPrice);
-    const netAmount = purchase.netAmount ?? Math.max(grossAmount - platformFeeAmount, 0);
+    const paidAmount = purchase.grossAmount ?? purchase.packPrice;
+    const paidFee = purchase.platformFeeAmount ?? calculateApplicationFee(purchase.packPrice);
+    const paidNet = purchase.netAmount ?? Math.max(paidAmount - paidFee, 0);
+    // A refund takes back the same part of the expert's share and of the fee.
+    // Refunded in full, the row shows what was refunded (like a refunded session).
+    const refunded = Math.min(purchase.refundedAmount, paidAmount);
+    const fullyRefunded = paidAmount > 0 && refunded >= paidAmount;
+    const grossAmount = fullyRefunded ? paidAmount : paidAmount - refunded;
+    const netAmount = fullyRefunded ? paidNet : keptShare(paidNet, paidAmount, refunded);
+    const platformFeeAmount = Math.max(grossAmount - netAmount, 0);
+    const statusGroup: EarningsStatusGroup = fullyRefunded ? 'refunded' : 'sale';
     const activityDate = purchase.createdAt;
     const serviceName = purchase.packNameSnapshot ?? purchase.packName ?? null;
 
@@ -530,8 +540,8 @@ export function buildPackEarningsRecords(
       rawStatus: purchase.status,
       statusUpdatedAt: null,
       customerPaymentStatus: null,
-      statusGroup: 'sale',
-      statusLabel: getEarningsStatusLabel('sale'),
+      statusGroup,
+      statusLabel: getEarningsStatusLabel(statusGroup),
     };
   });
 }
@@ -608,7 +618,8 @@ function isPackPurchaseSuccessfulForEarnings(rawStatus: string): boolean {
     case 'expired':
       return true;
     case 'cancelled':
-      return false;
+      // Cancelled with part of the money kept (refunded in full is 'refunded').
+      return true;
     default:
       return false;
   }
@@ -984,6 +995,7 @@ async function getPackPurchasesForExpert({
       grossAmount: PackPurchaseTable.grossAmount,
       platformFeeAmount: PackPurchaseTable.platformFeeAmount,
       netAmount: PackPurchaseTable.netAmount,
+      refundedAmount: PackPurchaseTable.refundedAmount,
       status: PackPurchaseTable.status,
       maxRedemptions: PackPurchaseTable.maxRedemptions,
       createdAt: PackPurchaseTable.createdAt,

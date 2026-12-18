@@ -30,7 +30,14 @@ import 'server-only';
  */
 
 /** How the client paid for one session. */
-export type ClientSessionPayment = 'paid' | 'awaiting_payment' | 'refunded' | 'failed' | 'free';
+export type ClientSessionPayment =
+  | 'paid'
+  | 'awaiting_payment'
+  | 'refunded'
+  | 'failed'
+  | 'free'
+  /** The expert cancelled it (refunded in full, in part, or not at all). */
+  | 'cancelled';
 
 export type ClientSession = {
   id: string;
@@ -114,6 +121,7 @@ type SummaryMeetingRow = {
   createdAt: Date;
   stripePaymentIntentId: string | null;
   stripePaymentStatus: 'pending' | 'processing' | 'succeeded' | 'failed' | 'refunded' | null;
+  cancelledAt: Date | null;
   eventPrice: number;
   eventCurrency: string;
 };
@@ -154,8 +162,12 @@ type ClientGroup<Meeting extends SummaryMeetingRow = SummaryMeetingRow> = {
 
 /** How the client paid for a session, from the meeting's payment fields. */
 export function sessionPayment(
-  meeting: Pick<MeetingRow, 'stripePaymentStatus' | 'stripePaymentIntentId' | 'eventPrice'>,
+  meeting: Pick<
+    MeetingRow,
+    'stripePaymentStatus' | 'stripePaymentIntentId' | 'eventPrice' | 'cancelledAt'
+  >,
 ): ClientSessionPayment {
+  if (meeting.cancelledAt) return 'cancelled';
   switch (meeting.stripePaymentStatus) {
     case 'succeeded':
       return 'paid';
@@ -169,10 +181,10 @@ export function sessionPayment(
   }
 }
 
-/** A session that happened or will happen: its payment didn't fail and wasn't refunded. */
+/** A session that happened or will happen: not cancelled, its payment didn't fail and wasn't refunded. */
 function isBookedSession(meeting: SummaryMeetingRow) {
   const payment = sessionPayment(meeting);
-  return payment !== 'failed' && payment !== 'refunded';
+  return payment !== 'failed' && payment !== 'refunded' && payment !== 'cancelled';
 }
 
 function packStatus(pack: PackRow, now: Date): ClientPackStatus {
@@ -213,6 +225,7 @@ async function loadSummaryMeetings(clerkUserId: string): Promise<SummaryMeetingR
       createdAt: MeetingTable.createdAt,
       stripePaymentIntentId: MeetingTable.stripePaymentIntentId,
       stripePaymentStatus: MeetingTable.stripePaymentStatus,
+      cancelledAt: MeetingTable.cancelledAt,
       eventPrice: EventTable.price,
       eventCurrency: EventTable.currency,
     })
@@ -238,6 +251,7 @@ async function loadClientMeetings(clerkUserId: string, emails: string[]): Promis
       stripePaymentIntentId: MeetingTable.stripePaymentIntentId,
       stripeSessionId: MeetingTable.stripeSessionId,
       stripePaymentStatus: MeetingTable.stripePaymentStatus,
+      cancelledAt: MeetingTable.cancelledAt,
       stripeAmount: MeetingTable.stripeAmount,
       stripeApplicationFeeAmount: MeetingTable.stripeApplicationFeeAmount,
       stripePayoutId: MeetingTable.stripePayoutId,
@@ -276,6 +290,7 @@ async function loadPacks(clerkUserId: string, emails?: string[]): Promise<PackRo
       grossAmount: PackPurchaseTable.grossAmount,
       platformFeeAmount: PackPurchaseTable.platformFeeAmount,
       netAmount: PackPurchaseTable.netAmount,
+      refundedAmount: PackPurchaseTable.refundedAmount,
       packPrice: SessionPackTable.price,
       currency: PackPurchaseTable.currency,
       packCurrency: SessionPackTable.currency,
