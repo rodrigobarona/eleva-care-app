@@ -77,6 +77,7 @@ export type CancellationErrorCode =
   | 'PAYMENT_NOT_SETTLED'
   | 'DISPUTED'
   | 'FULL_REFUND_REQUIRED'
+  | 'UNUSED_REFUND_REQUIRED'
   | 'AMOUNT_OUT_OF_RANGE'
   | 'IN_PROGRESS'
   | 'REFUND_REJECTED'
@@ -502,6 +503,8 @@ export async function previewSessionCancellation(
         expert: context.expert,
         currency: context.currency,
         excludeTransferId: context.transfer?.id,
+        // A pack session's refund comes out of that pack's own held money.
+        excludePackPurchaseId: source.pack?.id,
       })
     : null;
   return {
@@ -609,6 +612,7 @@ async function runSessionCancellation(
           expert,
           currency: context.currency,
           excludeTransferId: context.transfer?.id,
+          excludePackPurchaseId: source.pack?.id,
         })
       : null;
   const split = source
@@ -900,6 +904,8 @@ type PackContext = {
   unusedValueIfUpcomingCancelled: number;
   upcoming: Array<typeof MeetingTable.$inferSelect>;
   unlinkedSessions: number;
+  /** Every session linked to the pack when it was read. */
+  linkedMeetingIds: string[];
 };
 
 async function loadPackContext(
@@ -965,6 +971,7 @@ async function loadPackContext(
     unusedValueIfUpcomingCancelled: unusedValueFor(sessionsUsedIfUpcomingCancelled),
     upcoming,
     unlinkedSessions: Math.max(pack.redemptionsUsed - linkedMeetings.length, 0),
+    linkedMeetingIds: linkedMeetings.map((meeting) => meeting.id),
   };
 }
 
@@ -1047,25 +1054,82 @@ export async function cancelPack(
         )
       : null;
     if (existing) {
-      return runPackCancellation(clerkUserId, context, input, existing.amount, existing);
+      // Keep the choice the refund was priced on (cancel the booked sessions
+      // or not), whatever this retry asked.
+      const pricedChoice = existing.metadata?.cancel_upcoming;
+      const cancelUpcomingSessions =
+        pricedChoice === 'true' || pricedChoice === 'false'
+          ? pricedChoice === 'true'
+          : input.cancelUpcomingSessions;
+      return runPackCancellation(
+        clerkUserId,
+        context,
+        { ...input, cancelUpcomingSessions },
+        existing.amount,
+        existing,
+      );
     }
 
-    const unusedValue = input.cancelUpcomingSessions
-      ? context.unusedValueIfUpcomingCancelled
-      : context.unusedValue;
-    // Nothing unused left is a valid "unused" choice, except when the expert
-    // can't provide the sessions (the client gets everything back).
-    if (input.refundMode === 'unused' && unusedValue === 0 && allowsPartialRefund(input.reason)) {
-      return runPackCancellation(clerkUserId, context, input, 0, null);
+    // Check what the expert asked before anything changes.
+    const choice = packRefundAmount(context, input);
+    if (!choice.ok) return { ok: false, code: choice.code };
+
+    // The code stops working first, then the pack is read again: a session
+    // booked while the dialog was open counts as used (or is cancelled with
+    // the pack) instead of being refunded as unused and still happening.
+    await setPromotionCodeActive(context.pack.stripePromotionCodeId, false);
+    let keepCodeOff = false;
+    try {
+      const current = await loadPackContext(input.packPurchaseId, clerkUserId);
+      if ('error' in current) return { ok: false, code: current.error };
+      const blocker = packBlocker(current);
+      if (blocker) {
+        keepCodeOff = blocker === 'ALREADY_CANCELLED';
+        return { ok: false, code: blocker };
+      }
+      const amount = packRefundAmount(current, input);
+      if (!amount.ok) return { ok: false, code: amount.code };
+      // From here runPackCancellation switches the code back on if needed.
+      keepCodeOff = true;
+      return await runPackCancellation(clerkUserId, current, input, amount.amount, null);
+    } finally {
+      if (!keepCodeOff) {
+        await setPromotionCodeActive(context.pack.stripePromotionCodeId, true).catch((error) =>
+          console.error(`Could not re-activate the code of pack ${context.pack.id}:`, error),
+        );
+      }
     }
-    const decision = resolveRefundAmount({
-      reason: input.reason,
-      mode: input.refundMode === 'unused' ? 'partial' : input.refundMode,
-      amount: input.refundMode === 'unused' ? unusedValue : input.refundAmount,
-      maxRefund: context.maxRefund,
-    });
-    if (!decision.ok) return { ok: false, code: decision.code };
-    return runPackCancellation(clerkUserId, context, input, decision.amount, null);
+  });
+}
+
+/**
+ * The refund for a pack cancellation, checked against the rules. When the
+ * expert can't continue, the client gets back exactly the sessions they
+ * won't have: the unused ones (and the booked ones cancelled with the pack);
+ * sessions already held stay paid. With nothing left to refund (a free pack,
+ * or one already refunded) any choice means no refund.
+ */
+function packRefundAmount(
+  context: PackContext,
+  input: CancelPackInput,
+): { ok: true; amount: number } | { ok: false; code: CancellationErrorCode } {
+  const unusedValue = input.cancelUpcomingSessions
+    ? context.unusedValueIfUpcomingCancelled
+    : context.unusedValue;
+  if (
+    !allowsPartialRefund(input.reason) &&
+    input.refundMode !== 'unused' &&
+    context.maxRefund > 0
+  ) {
+    return { ok: false, code: 'UNUSED_REFUND_REQUIRED' };
+  }
+  // Already capped at what is still refundable; nothing unused means no refund.
+  if (input.refundMode === 'unused') return { ok: true, amount: unusedValue };
+  return resolveRefundAmount({
+    reason: input.reason,
+    mode: input.refundMode,
+    amount: input.refundAmount,
+    maxRefund: context.maxRefund,
   });
 }
 
@@ -1088,14 +1152,28 @@ async function runPackCancellation(
   const { pack, expert, charge } = context;
   const now = new Date();
 
-  const fresh = await db.query.PackPurchaseTable.findFirst({
-    where: eq(PackPurchaseTable.id, pack.id),
-    columns: { status: true },
-  });
-  if (!fresh || fresh.status === 'cancelled') return { ok: false, code: 'ALREADY_CANCELLED' };
+  let refund: Stripe.Refund | null = existingRefund;
+  // Until money moves nothing is cancelled: a failure switches the code back on.
+  const reactivateUnlessRefunded = async () => {
+    if (refund) return;
+    await setPromotionCodeActive(pack.stripePromotionCodeId, true).catch((error) =>
+      console.error(`Could not re-activate the code of pack ${pack.id}:`, error),
+    );
+  };
 
-  // The code stops working first, so no session can be booked meanwhile.
-  await setPromotionCodeActive(pack.stripePromotionCodeId, false);
+  try {
+    const fresh = await db.query.PackPurchaseTable.findFirst({
+      where: eq(PackPurchaseTable.id, pack.id),
+      columns: { status: true },
+    });
+    if (!fresh || fresh.status === 'cancelled') return { ok: false, code: 'ALREADY_CANCELLED' };
+
+    // The code stops working first, so no session can be booked meanwhile.
+    await setPromotionCodeActive(pack.stripePromotionCodeId, false);
+  } catch (error) {
+    await reactivateUnlessRefunded();
+    throw error;
+  }
 
   const split = charge
     ? splitRefund({
@@ -1118,7 +1196,6 @@ async function runPackCancellation(
     split && freeBalance !== null && split.expertGivesBack > Math.max(freeBalance, 0),
   );
 
-  let refund: Stripe.Refund | null = existingRefund;
   try {
     if (charge && pack.stripePaymentIntentId && refundAmount > 0 && !existingRefund) {
       const outcome = await refundOrReport(
@@ -1131,15 +1208,15 @@ async function runPackCancellation(
             cancellation_reason: input.reason,
             refund_percentage: String(refundPercentage(refundAmount, context.grossAmount)),
             cancelled_by: clerkUserId,
+            // The refund was priced on this choice: a retry must keep it.
+            cancel_upcoming: String(input.cancelUpcomingSessions),
           },
         },
         { packPurchaseId: pack.id, expert: clerkUserId },
       );
       if (!outcome.ok) {
         // Nothing was cancelled: the code works again.
-        await setPromotionCodeActive(pack.stripePromotionCodeId, true).catch((error) =>
-          console.error(`Could not re-activate the code of pack ${pack.id}:`, error),
-        );
+        await reactivateUnlessRefunded();
         return outcome;
       }
       refund = outcome.refund;
@@ -1148,11 +1225,7 @@ async function runPackCancellation(
   } catch (error) {
     // Nothing was cancelled (or the refund is retried with the same key): the
     // code works again until the cancellation goes through.
-    if (!refund) {
-      await setPromotionCodeActive(pack.stripePromotionCodeId, true).catch((reactivateError) =>
-        console.error(`Could not re-activate the code of pack ${pack.id}:`, reactivateError),
-      );
-    }
+    await reactivateUnlessRefunded();
     throw error;
   }
 
@@ -1189,6 +1262,7 @@ async function runPackCancellation(
     if (updated.length > 0) cancelled.push(meeting);
   }
   const calendarRemoved = (await Promise.all(cancelled.map(removeInvite))).every(Boolean);
+  await reportLatePackBookings(context);
 
   const meta = await requestMeta();
   after(async () => {
@@ -1228,6 +1302,33 @@ async function runPackCancellation(
     calendarRemoved,
     fromFutureEarnings,
   };
+}
+
+/**
+ * A checkout that applied the pack code before it was switched off can link
+ * its session to the pack after the pack was read, but before it was marked
+ * cancelled (the webhook alerts when it links after). Such a session wasn't
+ * priced into the refund nor cancelled with the pack: an admin decides.
+ */
+async function reportLatePackBookings(context: PackContext) {
+  try {
+    const known = new Set(context.linkedMeetingIds);
+    const linked = await db.query.MeetingTable.findMany({
+      where: eq(MeetingTable.packPurchaseId, context.pack.id),
+      columns: { id: true, cancelledAt: true, stripePaymentStatus: true },
+    });
+    const late = linked.filter((meeting) => !known.has(meeting.id) && isMeetingHappening(meeting));
+    if (late.length === 0) return;
+    await alertAdmin({
+      key: `pack-booking-after-cancellation:${context.pack.id}`,
+      title: 'A session was booked with a pack code while the pack was being cancelled',
+      action:
+        "Ask the expert whether the session goes ahead. If not, cancel it from Bookings with no refund (the pack refund may already have paid it back: check the pack's refund in Stripe). If it does, decide whether to recover its share.",
+      details: { packPurchaseId: context.pack.id, meetingIds: late.map((meeting) => meeting.id) },
+    });
+  } catch (error) {
+    console.error(`Could not check pack ${context.pack.id} for late bookings:`, error);
+  }
 }
 
 async function sendPackCancellationEmails({

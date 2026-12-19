@@ -25,12 +25,12 @@ export const PRACTITIONER_AGREEMENT_CONFIG = {
    * Format: Use semantic versioning (e.g., "1.0", "1.1", "2.0")
    * or date-based versioning (e.g., "2024-10-01")
    */
-  version: '1.0',
+  version: '1.1',
 
   /**
    * When this version became effective
    */
-  effectiveDate: new Date('2024-10-01'),
+  effectiveDate: new Date('2026-12-19'),
 
   /**
    * Path to the agreement document

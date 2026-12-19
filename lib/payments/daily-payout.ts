@@ -75,19 +75,22 @@ export const PACK_HELD_STATUS = 'PACK_HELD';
  * When a pack sale's money may leave the expert's balance (ms since epoch),
  * aligned with session payouts:
  *
- * - cancelled: now (what is left after the refund is the expert's);
  * - its first session (not cancelled) ended: that session's end + the
- *   complaint window, i.e. the day after the first session;
+ *   complaint window, i.e. the day after the first session. This holds for
+ *   a cancelled pack too, while it still has a booked session that goes
+ *   ahead: that session may still need a refund;
+ * - cancelled with no session going ahead: when it was cancelled (what is
+ *   left after the refund is the expert's);
  * - no session yet: the pack's expiry (Infinity when it never expires).
  */
 export function packHoldEndsAt(
   pack: { cancelledAt: Date | null; firstSessionEndsAt: Date | null; expiresAt: Date | null },
   complaintWindowHours: number,
 ): number {
-  if (pack.cancelledAt) return pack.cancelledAt.getTime();
   if (pack.firstSessionEndsAt) {
     return pack.firstSessionEndsAt.getTime() + complaintWindowHours * 60 * 60 * 1000;
   }
+  if (pack.cancelledAt) return pack.cancelledAt.getTime();
   return pack.expiresAt ? pack.expiresAt.getTime() : Number.POSITIVE_INFINITY;
 }
 

@@ -68,10 +68,10 @@ export type RefundDecision =
   | { ok: false; code: 'FULL_REFUND_REQUIRED' | 'AMOUNT_OUT_OF_RANGE' };
 
 /**
- * The refund the expert asked for, checked against the rules: a
- * cancellation because the expert can't do it refunds everything that can
- * be refunded; otherwise none, all, or a whole number of cents up to what is
- * left.
+ * The refund the expert asked for, checked against the rules: a session
+ * cancelled because the expert can't do it refunds everything that can be
+ * refunded (packs: see `packRefundAmount` in server/cancellations.ts);
+ * otherwise none, all, or a whole number of cents up to what is left.
  */
 export function resolveRefundAmount({
   reason,

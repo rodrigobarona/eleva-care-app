@@ -58,6 +58,7 @@ import { guestNotesFromMetadata } from '@/lib/payments/booking-notes';
 import { ensureEventStripeProduct } from '@/lib/payments/event-product';
 import { resolveMarketplaceAmounts } from '@/lib/payments/marketplace-amounts';
 import { canIssuePack, isZeroAmountCheckout } from '@/lib/payments/pack-issuance';
+import { alertIfPackCancelledAfterBooking } from '@/lib/payments/pack-late-booking';
 import { refundDoubleBooking, refundUnfulfilledBooking } from '@/lib/payments/refunds';
 import { claimStripeEvent, releaseStripeEvent } from '@/lib/payments/webhook-event-lock';
 import { webhookMonitor } from '@/lib/redis/webhook-monitor';
@@ -1258,6 +1259,16 @@ async function handleCheckoutSession(
                 meetingId: bookedMeetingId,
               });
               continue;
+            }
+
+            // The expert may have cancelled the pack while this checkout was
+            // still open: the cancellation didn't see this session.
+            if (packPurchase) {
+              await alertIfPackCancelledAfterBooking({
+                packPurchaseId: packPurchase.id,
+                meetingId: bookedMeetingId,
+                checkoutSessionId: session.id,
+              });
             }
 
             if (packPurchase && packPurchase.status === 'active') {

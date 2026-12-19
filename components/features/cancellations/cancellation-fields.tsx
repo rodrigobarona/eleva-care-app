@@ -258,6 +258,7 @@ export function useCancellationErrorMessage() {
       case 'PAYMENT_NOT_SETTLED':
       case 'DISPUTED':
       case 'FULL_REFUND_REQUIRED':
+      case 'UNUSED_REFUND_REQUIRED':
       case 'AMOUNT_OUT_OF_RANGE':
       case 'IN_PROGRESS':
       case 'REFUND_REJECTED':
