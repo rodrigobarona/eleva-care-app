@@ -77,6 +77,7 @@ export type CancellationErrorCode =
   | 'PAYMENT_NOT_SETTLED'
   | 'DISPUTED'
   | 'FULL_REFUND_REQUIRED'
+  | 'UNUSED_REFUND_REQUIRED'
   | 'AMOUNT_OUT_OF_RANGE'
   | 'IN_PROGRESS'
   | 'REFUND_REJECTED'
@@ -502,6 +503,8 @@ export async function previewSessionCancellation(
         expert: context.expert,
         currency: context.currency,
         excludeTransferId: context.transfer?.id,
+        // A pack session's refund comes out of that pack's own held money.
+        excludePackPurchaseId: source.pack?.id,
       })
     : null;
   return {
@@ -609,6 +612,7 @@ async function runSessionCancellation(
           expert,
           currency: context.currency,
           excludeTransferId: context.transfer?.id,
+          excludePackPurchaseId: source.pack?.id,
         })
       : null;
   const split = source
@@ -1053,15 +1057,21 @@ export async function cancelPack(
     const unusedValue = input.cancelUpcomingSessions
       ? context.unusedValueIfUpcomingCancelled
       : context.unusedValue;
-    // Nothing unused left is a valid "unused" choice, except when the expert
-    // can't provide the sessions (the client gets everything back).
-    if (input.refundMode === 'unused' && unusedValue === 0 && allowsPartialRefund(input.reason)) {
-      return runPackCancellation(clerkUserId, context, input, 0, null);
+    // When the expert can't continue, the client gets back exactly the
+    // sessions they won't have: the unused ones (and the booked ones that are
+    // cancelled with the pack). Sessions already held stay paid.
+    if (!allowsPartialRefund(input.reason) && input.refundMode !== 'unused') {
+      return { ok: false, code: 'UNUSED_REFUND_REQUIRED' };
+    }
+    // Already capped at what is still refundable; nothing unused left means
+    // no refund.
+    if (input.refundMode === 'unused') {
+      return runPackCancellation(clerkUserId, context, input, unusedValue, null);
     }
     const decision = resolveRefundAmount({
       reason: input.reason,
-      mode: input.refundMode === 'unused' ? 'partial' : input.refundMode,
-      amount: input.refundMode === 'unused' ? unusedValue : input.refundAmount,
+      mode: input.refundMode,
+      amount: input.refundAmount,
       maxRefund: context.maxRefund,
     });
     if (!decision.ok) return { ok: false, code: decision.code };

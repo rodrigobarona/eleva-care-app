@@ -40,7 +40,7 @@ type PreviewState =
 
 /**
  * "Cancel pack" on a pack sale: the pack code stops working, and the expert
- * chooses the refund (all of it when they can't provide the sessions) and
+ * chooses the refund (the unused sessions when they can't provide them) and
  * whether sessions already booked with the pack still happen.
  */
 export function CancelPackDialog({
@@ -193,8 +193,9 @@ function PackForm({
     timeStyle: 'short',
   });
   const refundable = preview.maxRefund > 0 && preview.payment !== 'free';
+  // The expert can't continue: the client gets back the sessions they won't have.
   const locked = reason !== null && !allowsPartialRefund(reason);
-  const effectiveMode: PackRefundMode = !refundable ? 'none' : locked ? 'full' : mode;
+  const effectiveMode: PackRefundMode = !refundable ? 'none' : locked ? 'unused' : mode;
   const partialCents = parseAmountToCents(amountText);
   const cancelsUpcoming = cancelUpcoming && preview.upcomingSessions.length > 0;
   const sessionsUsed = cancelsUpcoming
@@ -236,7 +237,7 @@ function PackForm({
         <div className="space-y-4">
           {locked ? (
             <p className="rounded-md bg-eleva-primary/5 p-3 text-sm text-eleva-neutral-900">
-              {t('refund.lockedFull', { amount: money(preview.maxRefund) })}
+              {t('pack.lockedUnused', { count: unused, amount: money(unusedValue) })}
             </p>
           ) : (
             <ChoiceButtons<PackRefundMode>

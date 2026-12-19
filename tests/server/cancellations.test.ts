@@ -1,6 +1,7 @@
 import { MeetingTable, PackPurchaseTable, PaymentTransferTable } from '@/drizzle/schema';
 import { triggerWorkflow } from '@/lib/integrations/email';
 import { alertAdmin } from '@/lib/monitoring/admin-alert';
+import { listHeldPacks } from '@/lib/payments/pack-hold';
 import { syncRefundedAmounts } from '@/lib/payments/refund-sync';
 import { recordReleasedShare } from '@/lib/payments/release-share';
 import { cancelPack, cancelSession } from '@/server/cancellations';
@@ -404,6 +405,61 @@ describe('cancelSession', () => {
     expect(updatesOf(MeetingTable)[0]).toMatchObject({ refundedAmount: 6500 });
     expect(updatesOf(MeetingTable)[0]).not.toHaveProperty('stripePaymentStatus');
   });
+
+  it("takes a pack session's refund from that pack's held money, not future earnings", async () => {
+    mockQuery.MeetingTable.findFirst.mockResolvedValue(
+      meeting({
+        stripePaymentIntentId: null,
+        stripeSessionId: 'cs_zero',
+        packPurchaseId: 'pack-1',
+      }),
+    );
+    mockQuery.PackPurchaseTable.findFirst.mockResolvedValue({
+      id: 'pack-1',
+      maxRedemptions: 5,
+      stripePaymentIntentId: 'pi_pack',
+      packNameSnapshot: '5 sessions',
+      currency: 'eur',
+    });
+    mockStripe.paymentIntents.retrieve.mockResolvedValue(
+      paymentIntent({
+        id: 'pi_pack',
+        application_fee_amount: 4875,
+        latest_charge: {
+          id: 'ch_pack',
+          amount: 32500,
+          amount_refunded: 0,
+          currency: 'eur',
+          disputed: false,
+          payment_method_details: { type: 'card' },
+        },
+      }),
+    );
+    (syncRefundedAmounts as jest.Mock).mockResolvedValue(6500);
+    // The only money in the balance is this pack's, still on hold.
+    mockStripe.balance.retrieve.mockResolvedValue({
+      available: [{ amount: 27625, currency: 'eur' }],
+      pending: [{ amount: 0, currency: 'eur' }],
+    });
+    (listHeldPacks as jest.Mock).mockResolvedValueOnce([
+      {
+        id: 'pack-1',
+        paymentIntentId: 'pi_pack',
+        currency: 'eur',
+        grossAmount: 32500,
+        netAmount: 27625,
+        refundedAmount: 0,
+      },
+    ]);
+
+    const result = await cancelSession(EXPERT, {
+      meetingId: meeting().id,
+      reason: 'expert_unavailable',
+      refundMode: 'full',
+    });
+
+    expect(result).toMatchObject({ ok: true, refundedAmount: 6500, fromFutureEarnings: false });
+  });
 });
 
 describe('cancelPack', () => {
@@ -481,7 +537,7 @@ describe('cancelPack', () => {
     });
     const result = await cancelPack(EXPERT, {
       packPurchaseId: pack.id,
-      reason: 'expert_unavailable',
+      reason: 'client_requested',
       refundMode: 'full',
       cancelUpcomingSessions: true,
     });
@@ -502,7 +558,7 @@ describe('cancelPack', () => {
       cancelPack(EXPERT, {
         packPurchaseId: pack.id,
         reason: 'expert_unavailable',
-        refundMode: 'full',
+        refundMode: 'unused',
         cancelUpcomingSessions: true,
       }),
     ).resolves.toEqual({ ok: false, code: 'REFUND_REJECTED' });
@@ -543,17 +599,53 @@ describe('cancelPack', () => {
     expect(updatesOf(MeetingTable)).toEqual([]);
   });
 
-  it('never lets "unused" refund nothing when the expert cannot provide the sessions', async () => {
+  it('refunds only the unused sessions when the expert cannot continue', async () => {
+    // 1 of 5 used: the client gets the other 4 back, the used one stays paid.
+    selectResults.push([{ pack, packName: 'Pack' }], []);
+    const result = await cancelPack(EXPERT, {
+      packPurchaseId: pack.id,
+      reason: 'expert_unavailable',
+      refundMode: 'unused',
+      cancelUpcomingSessions: true,
+    });
+    expect(result).toMatchObject({ ok: true, refundedAmount: 26000 });
+    expect(mockStripe.refunds.create).toHaveBeenCalledWith(
+      expect.objectContaining({ payment_intent: 'pi_pack', amount: 26000 }),
+      expect.anything(),
+    );
+  });
+
+  it.each(['full', 'partial', 'none'] as const)(
+    'refuses a "%s" refund when the expert cannot continue',
+    async (refundMode) => {
+      selectResults.push([{ pack, packName: 'Pack' }], []);
+      await expect(
+        cancelPack(EXPERT, {
+          packPurchaseId: pack.id,
+          reason: 'expert_unavailable',
+          refundMode,
+          refundAmount: refundMode === 'partial' ? 1000 : undefined,
+          cancelUpcomingSessions: true,
+        }),
+      ).resolves.toEqual({ ok: false, code: 'UNUSED_REFUND_REQUIRED' });
+      expect(mockStripe.refunds.create).not.toHaveBeenCalled();
+      expect(updatesOf(PackPurchaseTable)).toEqual([]);
+    },
+  );
+
+  it('refunds nothing when the expert cannot continue but every session was used', async () => {
     selectResults.push([{ pack: { ...pack, redemptionsUsed: 5 }, packName: 'Pack' }], []);
-    await expect(
-      cancelPack(EXPERT, {
-        packPurchaseId: pack.id,
-        reason: 'expert_unavailable',
-        refundMode: 'unused',
-        cancelUpcomingSessions: true,
-      }),
-    ).resolves.toEqual({ ok: false, code: 'FULL_REFUND_REQUIRED' });
+    const result = await cancelPack(EXPERT, {
+      packPurchaseId: pack.id,
+      reason: 'expert_unavailable',
+      refundMode: 'unused',
+      cancelUpcomingSessions: true,
+    });
+    expect(result).toMatchObject({ ok: true, refundedAmount: 0 });
     expect(mockStripe.refunds.create).not.toHaveBeenCalled();
+    expect(updatesOf(PackPurchaseTable)).toContainEqual(
+      expect.objectContaining({ status: 'cancelled', cancellationReason: 'expert_unavailable' }),
+    );
   });
 
   it('refuses an already cancelled pack', async () => {
