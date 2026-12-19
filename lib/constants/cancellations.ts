@@ -1,8 +1,10 @@
 /**
  * Why an expert cancelled a session or a pack.
  *
- * - `expert_unavailable`: the expert can't do it. The client is owed a full
- *   refund (Portuguese consumer law), so the refund is locked at 100%.
+ * - `expert_unavailable`: the expert can't do it. The client is owed back
+ *   everything they won't get (Portuguese consumer law): a session is
+ *   refunded in full; a pack refunds its unused sessions (sessions already
+ *   held stay paid). The expert can't choose another amount.
  * - `client_requested` / `late_cancellation`: the client asked; the expert
  *   chooses how much to refund (none, part or all).
  * - `other`: free choice, a note is required.

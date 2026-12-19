@@ -501,8 +501,8 @@ describe('cancelPack', () => {
   });
 
   it('switches the code off, refunds the unused sessions and cancels the pack', async () => {
-    // loadPackContext, then freeBalanceFor (no unpaid sessions)
-    selectResults.push([{ pack, packName: 'Pack' }], []);
+    // loadPackContext (twice), then freeBalanceFor (no unpaid sessions)
+    selectResults.push([{ pack, packName: 'Pack' }], [{ pack, packName: 'Pack' }], []);
     mockStripe.balance.retrieve.mockResolvedValue({
       available: [{ amount: 0, currency: 'eur' }],
       pending: [{ amount: 27625, currency: 'eur' }],
@@ -530,7 +530,7 @@ describe('cancelPack', () => {
   });
 
   it('warns when the refund takes money already paid out to the bank', async () => {
-    selectResults.push([{ pack, packName: 'Pack' }], []);
+    selectResults.push([{ pack, packName: 'Pack' }], [{ pack, packName: 'Pack' }], []);
     mockStripe.balance.retrieve.mockResolvedValue({
       available: [{ amount: 0, currency: 'eur' }],
       pending: [{ amount: 0, currency: 'eur' }],
@@ -550,7 +550,7 @@ describe('cancelPack', () => {
   });
 
   it('switches the code back on when Stripe refuses the refund', async () => {
-    selectResults.push([{ pack, packName: 'Pack' }], []);
+    selectResults.push([{ pack, packName: 'Pack' }], [{ pack, packName: 'Pack' }], []);
     mockStripe.refunds.create.mockRejectedValue(
       Object.assign(new Error('nope'), { type: 'StripeInvalidRequestError' }),
     );
@@ -571,7 +571,7 @@ describe('cancelPack', () => {
     mockQuery.MeetingTable.findMany.mockResolvedValue([
       meeting({ id: 'm-upcoming', packPurchaseId: pack.id, stripePaymentIntentId: null }),
     ]);
-    selectResults.push([{ pack, packName: 'Pack' }], []);
+    selectResults.push([{ pack, packName: 'Pack' }], [{ pack, packName: 'Pack' }], []);
     const result = await cancelPack(EXPERT, {
       packPurchaseId: pack.id,
       reason: 'client_requested',
@@ -588,7 +588,7 @@ describe('cancelPack', () => {
     mockQuery.MeetingTable.findMany.mockResolvedValue([
       meeting({ id: 'm-upcoming', packPurchaseId: pack.id, stripePaymentIntentId: null }),
     ]);
-    selectResults.push([{ pack, packName: 'Pack' }], []);
+    selectResults.push([{ pack, packName: 'Pack' }], [{ pack, packName: 'Pack' }], []);
     const result = await cancelPack(EXPERT, {
       packPurchaseId: pack.id,
       reason: 'client_requested',
@@ -601,7 +601,7 @@ describe('cancelPack', () => {
 
   it('refunds only the unused sessions when the expert cannot continue', async () => {
     // 1 of 5 used: the client gets the other 4 back, the used one stays paid.
-    selectResults.push([{ pack, packName: 'Pack' }], []);
+    selectResults.push([{ pack, packName: 'Pack' }], [{ pack, packName: 'Pack' }], []);
     const result = await cancelPack(EXPERT, {
       packPurchaseId: pack.id,
       reason: 'expert_unavailable',
@@ -618,7 +618,7 @@ describe('cancelPack', () => {
   it.each(['full', 'partial', 'none'] as const)(
     'refuses a "%s" refund when the expert cannot continue',
     async (refundMode) => {
-      selectResults.push([{ pack, packName: 'Pack' }], []);
+      selectResults.push([{ pack, packName: 'Pack' }], [{ pack, packName: 'Pack' }], []);
       await expect(
         cancelPack(EXPERT, {
           packPurchaseId: pack.id,
@@ -634,7 +634,8 @@ describe('cancelPack', () => {
   );
 
   it('refunds nothing when the expert cannot continue but every session was used', async () => {
-    selectResults.push([{ pack: { ...pack, redemptionsUsed: 5 }, packName: 'Pack' }], []);
+    const used = { pack: { ...pack, redemptionsUsed: 5 }, packName: 'Pack' };
+    selectResults.push([used], [used], []);
     const result = await cancelPack(EXPERT, {
       packPurchaseId: pack.id,
       reason: 'expert_unavailable',
@@ -646,6 +647,58 @@ describe('cancelPack', () => {
     expect(updatesOf(PackPurchaseTable)).toContainEqual(
       expect.objectContaining({ status: 'cancelled', cancellationReason: 'expert_unavailable' }),
     );
+  });
+
+  it('cancels a free pack with nothing to refund when the expert cannot continue', async () => {
+    const free = { pack: { ...pack, stripePaymentIntentId: null }, packName: 'Pack' };
+    selectResults.push([free], [free]);
+    const result = await cancelPack(EXPERT, {
+      packPurchaseId: pack.id,
+      reason: 'expert_unavailable',
+      refundMode: 'none',
+      cancelUpcomingSessions: true,
+    });
+    expect(result).toMatchObject({ ok: true, refundedAmount: 0 });
+    expect(mockStripe.refunds.create).not.toHaveBeenCalled();
+    expect(updatesOf(PackPurchaseTable)).toContainEqual(
+      expect.objectContaining({ status: 'cancelled', cancellationReason: 'expert_unavailable' }),
+    );
+  });
+
+  it('counts a session booked while the dialog was open, once the code is off', async () => {
+    // Read before the lock: 1 of 5 used. Read again after the code is off:
+    // the client booked a second session meanwhile, cancelled with the pack.
+    const booked = { ...pack, redemptionsUsed: 2 };
+    selectResults.push([{ pack, packName: 'Pack' }], [{ pack: booked, packName: 'Pack' }], []);
+    mockQuery.MeetingTable.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        meeting({ id: 'm-new', packPurchaseId: pack.id, stripePaymentIntentId: null }),
+      ]);
+    const result = await cancelPack(EXPERT, {
+      packPurchaseId: pack.id,
+      reason: 'expert_unavailable',
+      refundMode: 'unused',
+      cancelUpcomingSessions: true,
+    });
+    // 1 held + the new booking cancelled with the pack: 4 sessions back.
+    expect(result).toMatchObject({ ok: true, refundedAmount: 26000 });
+    expect(updatesOf(MeetingTable)).toContainEqual(
+      expect.objectContaining({ cancellationReason: 'expert_unavailable' }),
+    );
+  });
+
+  it('switches the code back on when the pack can no longer be cancelled after re-reading it', async () => {
+    selectResults.push([{ pack, packName: 'Pack' }], []);
+    const result = await cancelPack(EXPERT, {
+      packPurchaseId: pack.id,
+      reason: 'client_requested',
+      refundMode: 'unused',
+      cancelUpcomingSessions: true,
+    });
+    expect(result).toEqual({ ok: false, code: 'NOT_FOUND' });
+    expect(mockStripe.promotionCodes.update).toHaveBeenLastCalledWith('promo_1', { active: true });
+    expect(mockStripe.refunds.create).not.toHaveBeenCalled();
   });
 
   it('refuses an already cancelled pack', async () => {

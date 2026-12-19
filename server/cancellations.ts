@@ -1054,28 +1054,66 @@ export async function cancelPack(
       return runPackCancellation(clerkUserId, context, input, existing.amount, existing);
     }
 
-    const unusedValue = input.cancelUpcomingSessions
-      ? context.unusedValueIfUpcomingCancelled
-      : context.unusedValue;
-    // When the expert can't continue, the client gets back exactly the
-    // sessions they won't have: the unused ones (and the booked ones that are
-    // cancelled with the pack). Sessions already held stay paid.
-    if (!allowsPartialRefund(input.reason) && input.refundMode !== 'unused') {
-      return { ok: false, code: 'UNUSED_REFUND_REQUIRED' };
+    // Check what the expert asked before anything changes.
+    const choice = packRefundAmount(context, input);
+    if (!choice.ok) return { ok: false, code: choice.code };
+
+    // The code stops working first, then the pack is read again: a session
+    // booked while the dialog was open counts as used (or is cancelled with
+    // the pack) instead of being refunded as unused and still happening.
+    await setPromotionCodeActive(context.pack.stripePromotionCodeId, false);
+    let keepCodeOff = false;
+    try {
+      const current = await loadPackContext(input.packPurchaseId, clerkUserId);
+      if ('error' in current) return { ok: false, code: current.error };
+      const blocker = packBlocker(current);
+      if (blocker) {
+        keepCodeOff = blocker === 'ALREADY_CANCELLED';
+        return { ok: false, code: blocker };
+      }
+      const amount = packRefundAmount(current, input);
+      if (!amount.ok) return { ok: false, code: amount.code };
+      // From here runPackCancellation switches the code back on if needed.
+      keepCodeOff = true;
+      return await runPackCancellation(clerkUserId, current, input, amount.amount, null);
+    } finally {
+      if (!keepCodeOff) {
+        await setPromotionCodeActive(context.pack.stripePromotionCodeId, true).catch((error) =>
+          console.error(`Could not re-activate the code of pack ${context.pack.id}:`, error),
+        );
+      }
     }
-    // Already capped at what is still refundable; nothing unused left means
-    // no refund.
-    if (input.refundMode === 'unused') {
-      return runPackCancellation(clerkUserId, context, input, unusedValue, null);
-    }
-    const decision = resolveRefundAmount({
-      reason: input.reason,
-      mode: input.refundMode,
-      amount: input.refundAmount,
-      maxRefund: context.maxRefund,
-    });
-    if (!decision.ok) return { ok: false, code: decision.code };
-    return runPackCancellation(clerkUserId, context, input, decision.amount, null);
+  });
+}
+
+/**
+ * The refund for a pack cancellation, checked against the rules. When the
+ * expert can't continue, the client gets back exactly the sessions they
+ * won't have: the unused ones (and the booked ones cancelled with the pack);
+ * sessions already held stay paid. With nothing left to refund (a free pack,
+ * or one already refunded) any choice means no refund.
+ */
+function packRefundAmount(
+  context: PackContext,
+  input: CancelPackInput,
+): { ok: true; amount: number } | { ok: false; code: CancellationErrorCode } {
+  const unusedValue = input.cancelUpcomingSessions
+    ? context.unusedValueIfUpcomingCancelled
+    : context.unusedValue;
+  if (
+    !allowsPartialRefund(input.reason) &&
+    input.refundMode !== 'unused' &&
+    context.maxRefund > 0
+  ) {
+    return { ok: false, code: 'UNUSED_REFUND_REQUIRED' };
+  }
+  // Already capped at what is still refundable; nothing unused means no refund.
+  if (input.refundMode === 'unused') return { ok: true, amount: unusedValue };
+  return resolveRefundAmount({
+    reason: input.reason,
+    mode: input.refundMode,
+    amount: input.refundAmount,
+    maxRefund: context.maxRefund,
   });
 }
 
