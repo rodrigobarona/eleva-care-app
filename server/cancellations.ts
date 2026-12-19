@@ -904,6 +904,8 @@ type PackContext = {
   unusedValueIfUpcomingCancelled: number;
   upcoming: Array<typeof MeetingTable.$inferSelect>;
   unlinkedSessions: number;
+  /** Every session linked to the pack when it was read. */
+  linkedMeetingIds: string[];
 };
 
 async function loadPackContext(
@@ -969,6 +971,7 @@ async function loadPackContext(
     unusedValueIfUpcomingCancelled: unusedValueFor(sessionsUsedIfUpcomingCancelled),
     upcoming,
     unlinkedSessions: Math.max(pack.redemptionsUsed - linkedMeetings.length, 0),
+    linkedMeetingIds: linkedMeetings.map((meeting) => meeting.id),
   };
 }
 
@@ -1259,6 +1262,7 @@ async function runPackCancellation(
     if (updated.length > 0) cancelled.push(meeting);
   }
   const calendarRemoved = (await Promise.all(cancelled.map(removeInvite))).every(Boolean);
+  await reportLatePackBookings(context);
 
   const meta = await requestMeta();
   after(async () => {
@@ -1298,6 +1302,33 @@ async function runPackCancellation(
     calendarRemoved,
     fromFutureEarnings,
   };
+}
+
+/**
+ * A checkout that applied the pack code before it was switched off can link
+ * its session to the pack after the pack was read, but before it was marked
+ * cancelled (the webhook alerts when it links after). Such a session wasn't
+ * priced into the refund nor cancelled with the pack: an admin decides.
+ */
+async function reportLatePackBookings(context: PackContext) {
+  try {
+    const known = new Set(context.linkedMeetingIds);
+    const linked = await db.query.MeetingTable.findMany({
+      where: eq(MeetingTable.packPurchaseId, context.pack.id),
+      columns: { id: true, cancelledAt: true, stripePaymentStatus: true },
+    });
+    const late = linked.filter((meeting) => !known.has(meeting.id) && isMeetingHappening(meeting));
+    if (late.length === 0) return;
+    await alertAdmin({
+      key: `pack-booking-after-cancellation:${context.pack.id}`,
+      title: 'A session was booked with a pack code while the pack was being cancelled',
+      action:
+        "Ask the expert whether the session goes ahead. If not, cancel it from Bookings with no refund (the pack refund may already have paid it back: check the pack's refund in Stripe). If it does, decide whether to recover its share.",
+      details: { packPurchaseId: context.pack.id, meetingIds: late.map((meeting) => meeting.id) },
+    });
+  } catch (error) {
+    console.error(`Could not check pack ${context.pack.id} for late bookings:`, error);
+  }
 }
 
 async function sendPackCancellationEmails({

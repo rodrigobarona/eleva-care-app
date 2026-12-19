@@ -763,6 +763,29 @@ describe('cancelPack', () => {
     expect(updatesOf(MeetingTable)).toEqual([]);
   });
 
+  it('alerts an admin about a session linked to the pack while it was being cancelled', async () => {
+    selectResults.push([{ pack, packName: 'Pack' }], [{ pack, packName: 'Pack' }], []);
+    mockQuery.MeetingTable.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        meeting({ id: 'm-late', packPurchaseId: pack.id, stripePaymentIntentId: null }),
+      ]);
+    const result = await cancelPack(EXPERT, {
+      packPurchaseId: pack.id,
+      reason: 'client_requested',
+      refundMode: 'unused',
+      cancelUpcomingSessions: true,
+    });
+    expect(result).toMatchObject({ ok: true });
+    expect(alertAdmin).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: `pack-booking-after-cancellation:${pack.id}`,
+        details: expect.objectContaining({ meetingIds: ['m-late'] }),
+      }),
+    );
+  });
+
   it('refuses an already cancelled pack', async () => {
     selectResults.push([{ pack: { ...pack, status: 'cancelled' }, packName: 'Pack' }]);
     await expect(
