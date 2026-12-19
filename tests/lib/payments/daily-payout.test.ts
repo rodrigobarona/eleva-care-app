@@ -194,13 +194,20 @@ describe('packHoldEndsAt', () => {
     expect(packHoldEndsAt(base, 24)).toBe(Number.POSITIVE_INFINITY);
   });
 
-  it('releases a cancelled pack straight away', () => {
+  it('releases a cancelled pack straight away when no session goes ahead', () => {
     const cancelledAt = new Date(NOW);
     expect(
       packHoldEndsAt(
-        { cancelledAt, firstSessionEndsAt: new Date(NOW + 5 * day), expiresAt: null },
+        { cancelledAt, firstSessionEndsAt: null, expiresAt: new Date(NOW + 180 * day) },
         24,
       ),
     ).toBe(NOW);
+  });
+
+  it('keeps holding a cancelled pack until the day after a session it kept', () => {
+    const kept = new Date(NOW + 5 * day);
+    expect(
+      packHoldEndsAt({ cancelledAt: new Date(NOW), firstSessionEndsAt: kept, expiresAt: null }, 24),
+    ).toBe(kept.getTime() + day);
   });
 });

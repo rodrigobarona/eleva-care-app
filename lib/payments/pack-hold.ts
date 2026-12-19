@@ -3,7 +3,7 @@ import { MeetingTable, PackPurchaseTable } from '@/drizzle/schema';
 import { packHoldEndsAt } from '@/lib/payments/daily-payout';
 import { PAYOUT_COMPLAINT_WINDOW_HOURS } from '@/lib/payments/payout-timeline';
 import { meetingHoldsSlot } from '@/lib/utils/server/meeting-slot';
-import { and, eq, inArray, isNotNull, min, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, min } from 'drizzle-orm';
 
 export type HeldPack = {
   id: string;
@@ -16,7 +16,8 @@ export type HeldPack = {
 
 /**
  * An expert's pack sales whose money is still held in their Stripe balance:
- * sold with the hold and its hold (see `packHoldEndsAt`) not over yet.
+ * sold with the hold and its hold (see `packHoldEndsAt`) not over yet. A
+ * cancelled pack stays held while a session booked with it still goes ahead.
  */
 export async function listHeldPacks(expertClerkUserId: string, now: Date): Promise<HeldPack[]> {
   const packs = await db
@@ -36,7 +37,6 @@ export async function listHeldPacks(expertClerkUserId: string, now: Date): Promi
         eq(PackPurchaseTable.expertClerkUserId, expertClerkUserId),
         eq(PackPurchaseTable.payoutHeld, true),
         isNotNull(PackPurchaseTable.stripePaymentIntentId),
-        ne(PackPurchaseTable.status, 'cancelled'),
       ),
     );
   if (packs.length === 0) return [];

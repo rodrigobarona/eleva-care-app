@@ -1260,6 +1260,23 @@ async function handleCheckoutSession(
               continue;
             }
 
+            // The expert cancelled the pack while this checkout was still
+            // open: the cancellation didn't see this session (its refund
+            // counted it as unused), yet it is booked.
+            if (packPurchase && packPurchase.status === 'cancelled') {
+              await alertAdmin({
+                key: `pack-booking-after-cancellation:${bookedMeetingId}`,
+                title: 'A session was booked with a pack code after the pack was cancelled',
+                action:
+                  "Ask the expert whether the session goes ahead. If not, cancel it from Bookings with no refund (the pack refund may already have paid it back: check the pack's refund in Stripe). If it does, decide whether to recover its share.",
+                details: {
+                  packPurchaseId: packPurchase.id,
+                  meetingId: bookedMeetingId,
+                  checkoutSessionId: session.id,
+                },
+              });
+            }
+
             if (packPurchase && packPurchase.status === 'active') {
               const updated = await db
                 .update(PackPurchaseTable)

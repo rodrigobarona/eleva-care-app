@@ -1051,7 +1051,20 @@ export async function cancelPack(
         )
       : null;
     if (existing) {
-      return runPackCancellation(clerkUserId, context, input, existing.amount, existing);
+      // Keep the choice the refund was priced on (cancel the booked sessions
+      // or not), whatever this retry asked.
+      const pricedChoice = existing.metadata?.cancel_upcoming;
+      const cancelUpcomingSessions =
+        pricedChoice === 'true' || pricedChoice === 'false'
+          ? pricedChoice === 'true'
+          : input.cancelUpcomingSessions;
+      return runPackCancellation(
+        clerkUserId,
+        context,
+        { ...input, cancelUpcomingSessions },
+        existing.amount,
+        existing,
+      );
     }
 
     // Check what the expert asked before anything changes.
@@ -1136,14 +1149,28 @@ async function runPackCancellation(
   const { pack, expert, charge } = context;
   const now = new Date();
 
-  const fresh = await db.query.PackPurchaseTable.findFirst({
-    where: eq(PackPurchaseTable.id, pack.id),
-    columns: { status: true },
-  });
-  if (!fresh || fresh.status === 'cancelled') return { ok: false, code: 'ALREADY_CANCELLED' };
+  let refund: Stripe.Refund | null = existingRefund;
+  // Until money moves nothing is cancelled: a failure switches the code back on.
+  const reactivateUnlessRefunded = async () => {
+    if (refund) return;
+    await setPromotionCodeActive(pack.stripePromotionCodeId, true).catch((error) =>
+      console.error(`Could not re-activate the code of pack ${pack.id}:`, error),
+    );
+  };
 
-  // The code stops working first, so no session can be booked meanwhile.
-  await setPromotionCodeActive(pack.stripePromotionCodeId, false);
+  try {
+    const fresh = await db.query.PackPurchaseTable.findFirst({
+      where: eq(PackPurchaseTable.id, pack.id),
+      columns: { status: true },
+    });
+    if (!fresh || fresh.status === 'cancelled') return { ok: false, code: 'ALREADY_CANCELLED' };
+
+    // The code stops working first, so no session can be booked meanwhile.
+    await setPromotionCodeActive(pack.stripePromotionCodeId, false);
+  } catch (error) {
+    await reactivateUnlessRefunded();
+    throw error;
+  }
 
   const split = charge
     ? splitRefund({
@@ -1166,7 +1193,6 @@ async function runPackCancellation(
     split && freeBalance !== null && split.expertGivesBack > Math.max(freeBalance, 0),
   );
 
-  let refund: Stripe.Refund | null = existingRefund;
   try {
     if (charge && pack.stripePaymentIntentId && refundAmount > 0 && !existingRefund) {
       const outcome = await refundOrReport(
@@ -1179,15 +1205,15 @@ async function runPackCancellation(
             cancellation_reason: input.reason,
             refund_percentage: String(refundPercentage(refundAmount, context.grossAmount)),
             cancelled_by: clerkUserId,
+            // The refund was priced on this choice: a retry must keep it.
+            cancel_upcoming: String(input.cancelUpcomingSessions),
           },
         },
         { packPurchaseId: pack.id, expert: clerkUserId },
       );
       if (!outcome.ok) {
         // Nothing was cancelled: the code works again.
-        await setPromotionCodeActive(pack.stripePromotionCodeId, true).catch((error) =>
-          console.error(`Could not re-activate the code of pack ${pack.id}:`, error),
-        );
+        await reactivateUnlessRefunded();
         return outcome;
       }
       refund = outcome.refund;
@@ -1196,11 +1222,7 @@ async function runPackCancellation(
   } catch (error) {
     // Nothing was cancelled (or the refund is retried with the same key): the
     // code works again until the cancellation goes through.
-    if (!refund) {
-      await setPromotionCodeActive(pack.stripePromotionCodeId, true).catch((reactivateError) =>
-        console.error(`Could not re-activate the code of pack ${pack.id}:`, reactivateError),
-      );
-    }
+    await reactivateUnlessRefunded();
     throw error;
   }
 
